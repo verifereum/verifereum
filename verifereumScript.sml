@@ -1,7 +1,7 @@
 (* Dummy theory that depends on all the targets in the project,
    for ease of "building everything" *)
 open HolKernel
-  contractABITheory contractABISyntax
+  contractABITheory contractABIPropsTheory contractABISyntax
   vfmDomainCollectionTheory vfmTotalBalanceTheory vfmCalldataBoundTheory
   vfmReturndataBoundTheory vfmToDeleteTheory vfmDeletionQueueTheory
   vfmTestRunTheory vfmTestDefLib vfmTestResultLib vfmChainIdTheory
