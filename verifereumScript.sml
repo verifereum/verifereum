@@ -8,10 +8,10 @@ open HolKernel
   vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
   vfmCreateCollisionTheory vfmDepositLogTheory vfmSystemTransactionTheory
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
-  vfmSystemContractsTheory
+  vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
   vfmOriginalStateTheory vfmOriginalAccountsTheory
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory
-  vfmProgTheory vfmProgCallTheory
+  vfmProgTheory vfmProgCallTheory vfmTransactionFrameTheory vfmBlockFrameTheory
 
 val () = new_theory "verifereum";
 
