@@ -6,19 +6,6 @@ Libs
   cv_transLib
   wordsLib
 
-(*
-Definition iv_def:
-  iv: word64 list = [
-     0x6A09E667F3BCC908w; 0xBB67AE8584CAA73Bw;
-     0x3C6EF372FE94F82Bw; 0xA54FF53A5F1D36F1w;
-     0x510E527FADE682D1w; 0x9B05688C2B3E6C1Fw;
-     0x1F83D9ABFB41BD6Bw; 0x5BE0CD19137E2179w]
-End
-
-EVAL“0x1F83D9ABFB41BD6Bw ??
-    (0xFFFFFFFFFFFFFFFFw:word64)”
-*)
-
 Definition rotr_def:
   rotr n (x: word64) = x >>> n ?? x << (64 - n)
 End
