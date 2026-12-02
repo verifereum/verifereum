@@ -43,7 +43,7 @@ Proof
 QED
 
 (* The snapshot precedes the value transfer, including on creation. *)
-Triviality run_create_entry_fields:
+Theorem run_create_entry_fields:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) ==>
   ?start ctxt rb accesses debited authAccesses authRefund.
     initial_state dom static chainId ph blk accs tx = SOME start /\

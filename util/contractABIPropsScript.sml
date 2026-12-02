@@ -58,7 +58,7 @@ Proof
   asm_simp_tac bool_ss [fcpTheory.FCP_BETA]
 QED
 
-Theorem abi_encoder_round_mask_n2w[local]:
+Theorem abi_encoder_round_mask_n2w:
   n < dimword (:256) ==>
   (0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w:bytes32) && n2w n =
     n2w (32 * (n DIV 32))
@@ -263,7 +263,7 @@ Proof
   decide_tac
 QED
 
-Theorem canonical_dynamic_head_sum[local]:
+Theorem canonical_dynamic_head_sum:
   !ts. any_dynamic ts ==> 32 <= SUM (MAP abi_member_head_size ts)
 Proof
   Induct >> simp[is_dynamic_def] >> qx_gen_tac `head` >>
@@ -291,7 +291,7 @@ Proof
   `0 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >> decide_tac
 QED
 
-Theorem canonical_dynamic_array_head_min[local]:
+Theorem canonical_dynamic_array_head_min:
   has_type (Array bound ty) av /\
   is_dynamic (Array bound ty) /\ bound <> SOME 0 ==>
   32 <= LENGTH (enc (Array bound ty) av)
@@ -595,7 +595,7 @@ Proof
   irule word_bytes_roundtrip_256 >> simp[LENGTH_TAKE_EQ]
 QED
 
-Theorem abi_zero_bytes_replicate[local]:
+Theorem abi_zero_bytes_replicate:
   !bs:word8 list. EVERY ((=) 0w) bs ==> bs = REPLICATE (LENGTH bs) 0w
 Proof
   Induct >> simp[] >> rpt strip_tac >> gvs[]
