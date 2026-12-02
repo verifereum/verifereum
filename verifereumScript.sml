@@ -1,17 +1,17 @@
 (* Dummy theory that depends on all the targets in the project,
    for ease of "building everything" *)
 open HolKernel
-  contractABITheory contractABISyntax
+  contractABITheory contractABIPropsTheory contractABISyntax
   vfmDomainCollectionTheory vfmTotalBalanceTheory vfmCalldataBoundTheory
   vfmReturndataBoundTheory vfmToDeleteTheory vfmDeletionQueueTheory
   vfmTestRunTheory vfmTestDefLib vfmTestResultLib vfmChainIdTheory
   vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
   vfmCreateCollisionTheory vfmDepositLogTheory vfmSystemTransactionTheory
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
-  vfmSystemContractsTheory
+  vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
   vfmOriginalStateTheory vfmOriginalAccountsTheory
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory
-  vfmProgTheory vfmProgCallTheory
+  vfmProgTheory vfmProgCallTheory vfmTransactionFrameTheory vfmBlockFrameTheory
 
 val () = new_theory "verifereum";
 

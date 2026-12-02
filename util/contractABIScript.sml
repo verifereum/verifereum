@@ -186,6 +186,20 @@ End
 
 val () = cv_auto_trans head_lengths_def;
 
+(* The head of an aggregate stores a 32-byte offset for each dynamic
+   member. A standalone dynamic byte string or array has no such head. *)
+Definition abi_static_length_def:
+  abi_static_length (Tuple ts) = head_lengths ts 0 ∧
+  abi_static_length (Array (SOME n) t) =
+    n * (if is_dynamic t then 32 else static_length t) ∧
+  abi_static_length (Array NONE _) = 0 ∧
+  abi_static_length (Bytes NONE) = 0 ∧
+  abi_static_length String = 0 ∧
+  abi_static_length t = static_length t
+End
+
+val () = cv_auto_trans abi_static_length_def;
+
 Definition enc_number_def[simp]:
   enc_number (Uint n) (NumV v) =
     word_to_bytes (n2w v : bytes32) T ∧
@@ -503,6 +517,21 @@ Proof
   \\ pop_assum(fn th => simp[Once th] \\ simp[Once th, SimpRHS])
 QED
 
+Theorem head_lengths_static[local]:
+  !ts. ~any_dynamic ts ==> head_lengths ts 0 = static_length (Tuple ts)
+Proof
+  Induct >> rw[head_lengths_def] >>
+  once_rewrite_tac[head_lengths_add] >> simp[]
+QED
+
+Theorem abi_static_length_static[simp]:
+  !at. ~is_dynamic at ==> abi_static_length at = static_length at
+Proof
+  Cases >> simp[abi_static_length_def, head_lengths_static]
+  >~ [`Bytes b`] >- (Cases_on `b` >> simp[abi_static_length_def])
+  >~ [`Array b _`] >> Cases_on `b` >> gvs[abi_static_length_def]
+QED
+
 Theorem head_lengths_REPLICATE:
   ∀ts a n t.
   ts = REPLICATE n t ⇒
@@ -534,6 +563,31 @@ Proof
   \\ rw[Abbr`nn`] \\ gvs[]
   \\ drule_then drule $ cj 1 enc_has_static_length
   \\ rw[]
+QED
+
+Theorem abi_static_length_le_enc:
+  !at av. has_type at av ==> abi_static_length at <= LENGTH (enc at av)
+Proof
+  rpt strip_tac >> Cases_on `is_dynamic at`
+  >- (Cases_on `at` >> gvs[abi_static_length_def]
+      >~ [`Bytes b`] >- (Cases_on `b` >> gvs[abi_static_length_def])
+      >~ [`Array b t`]
+      >- (Cases_on `b` >> gvs[abi_static_length_def] >>
+          Cases_on `av` >> gvs[] >>
+          rename1 `has_types (REPLICATE (LENGTH vs) t) vs` >>
+          qspecl_then [`REPLICATE (LENGTH vs) t`, `vs`,
+                       `head_lengths (REPLICATE (LENGTH vs) t) 0`, `0`,
+                       `[]`, `[]`, `0`] mp_tac head_lengths_leq_LENGTH_enc_tuple >>
+          qspecl_then [`REPLICATE (LENGTH vs) t`, `0`, `LENGTH vs`, `t`]
+            mp_tac head_lengths_REPLICATE >>
+          simp[])
+      >~ [`Tuple ts`]
+      >- (Cases_on `av` >> gvs[] >>
+          rename1 `has_types ts vs` >>
+          qspecl_then [`ts`, `vs`, `head_lengths ts 0`, `0`, `[]`, `[]`, `0`]
+            mp_tac head_lengths_leq_LENGTH_enc_tuple >>
+          simp[]))
+  >> drule (cj 1 enc_has_static_length) >> simp[]
 QED
 
 Theorem enc_tuple_append:
