@@ -28,7 +28,7 @@
  * Downstream theories (`vfmStepLength`, `vfmHandleStep`,
  * `vfmRunWithinFrame`, `vfmRunCall`, ...) use this relation and its
  * companion frameworks to lift preservation properties through
- * `run_within_frame`, `run_call`, and `run`.
+ * `run_call` and `run`.
  *
  * Companion theories:
  *   - `vfmStepLength` adds `same_frame_or_grow` / `psf_or_grow` /
@@ -37,8 +37,8 @@
  *     through handle_step.
  *   - `vfmHandleStep` proves handle-layer same-frame and pop-effect
  *     lemmas.
- *   - `vfmRunWithinFrame` composes all of the above into the
- *     `run_within_frame_preserves_*` headline theorems.
+ *   - `vfmRunWithinFrame` proves that one step at unchanged context depth
+ *     preserves the same-frame relation.
  *)
 Theory vfmSameFrame
 Ancestors

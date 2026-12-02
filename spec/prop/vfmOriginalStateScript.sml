@@ -214,12 +214,6 @@ Definition stack_original_run_call_def:
            (stack_original_step o SND) (INL (), es)
 End
 
-Definition stack_original_run_within_frame_def:
-  stack_original_run_within_frame es =
-    OWHILE (λ(r, s). ISL r ∧ LENGTH s.contexts = LENGTH es.contexts)
-           (stack_original_step o SND) (INL (), es)
-End
-
 Definition stack_original_run_create_def:
   stack_original_run_create dom static chainId prevHashes blk accounts tx =
   case initial_state dom static chainId prevHashes blk accounts tx of
@@ -616,13 +610,6 @@ Proof
        orig_exec_bind, orig_exec_ignore_bind, orig_exec_context_reads,
        orig_exec_get_accounts, orig_exec_get_tStorage, orig_exec_set_tStorage,
        orig_exec_update_accounts, orig_exec_assert, orig_exec_return]
-QED
-
-Theorem orig_exec_set_domain[local]:
-  orig_exec_rel (set_domain d) (set_domain d)
-Proof
-  simp[orig_exec_rel_def, set_domain_def, return_def,
-       original_state_rel_def]
 QED
 
 Theorem orig_exec_domain_check[local]:
@@ -1174,20 +1161,6 @@ Proof
   simp[UNCURRY] >> metis_tac[original_state_step]
 QED
 
-Theorem original_state_run_within_frame:
-  original_state_rel old new ⇒
-  OPTREL (λ(r, s) (r', s'). r = r' ∧ original_state_rel s s')
-    (stack_original_run_within_frame old) (run_within_frame new)
-Proof
-  strip_tac >> drule original_state_rel_length >> strip_tac >>
-  rewrite_tac[stack_original_run_within_frame_def, run_within_frame_def] >>
-  irule original_owhile_rel >> simp[] >> conj_tac
-  >- (rpt gen_tac >> PairCases_on `x` >> PairCases_on `y` >>
-      simp[] >> metis_tac[original_state_rel_length]) >>
-  rpt gen_tac >> PairCases_on `x` >> PairCases_on `y` >>
-  simp[UNCURRY] >> metis_tac[original_state_step]
-QED
-
 (* Initialization and settlement observations. *)
 Theorem original_state_initial[local]:
   initial_state dom static chainId prevHashes blk accounts tx = SOME s ==>
@@ -1288,4 +1261,4 @@ val _ = List.app (fn th =>
     then () else raise Fail "original-state proof integrity audit"
   end)
   [original_state_step, original_state_run, original_state_run_call,
-   original_state_run_within_frame, original_state_run_transaction];
+   original_state_run_transaction];

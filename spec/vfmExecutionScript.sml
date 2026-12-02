@@ -1810,14 +1810,6 @@ Definition run_call_def:
            (step o SND) (INL (), es)
 End
 
-(* Run ordinary steps only while this frame stays at the top; stop on a push,
-   a return, or an exception, without running a newly entered callee. *)
-Definition run_within_frame_def:
-  run_within_frame es =
-    OWHILE (λ(r, s). ISL r ∧ LENGTH s.contexts = LENGTH es.contexts)
-           (step o SND) (INL (), es)
-End
-
 Datatype:
   transaction_result =
   <| gasUsed  : num
