@@ -26,7 +26,7 @@ deps = ["vfmUncheckedEmitTheory"]
 
 [dependencies.hol]
 git = "https://github.com/HOL-Theorem-Prover/HOL.git"
-rev = "5da890e716bb47caff1dd1adb23f074a83dd9ec2"
+rev = "b52e106143e7d6fda11aaf426167a010ee47cef1"
 
 [dependencies.holexamples]
 from = "hol"
