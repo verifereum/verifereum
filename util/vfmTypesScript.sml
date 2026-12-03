@@ -36,8 +36,6 @@ Proof
           stringTheory.ORD_BOUND]
 QED
 
-val vars = List.tabulate(32, fn n => mk_var("w" ^ Int.toString n, “:256 word”))
-
 Theorem word_to_bytes_word_of_bytes_256[simp]:
   word_of_bytes be (0w:256 word) (word_to_bytes w be) = w
 Proof
