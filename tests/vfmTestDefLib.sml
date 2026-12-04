@@ -510,14 +510,6 @@ structure vfmTestDefLib :> vfmTestDefLib = struct
     ])
   end
 
-  val domain_ty = mk_thy_type{Thy="vfmContext",Tyop="domain",Args=[]}
-  val domain_mode_ty = mk_thy_type{Thy="vfmContext",Tyop="domain_mode",Args=[]}
-  val Collect_tm =
-    mk_thy_const{Thy="vfmContext",Name="Collect",Ty=domain_ty --> domain_mode_ty}
-  val empty_domain_tm =
-    mk_thy_const{Thy="vfmContext",Name="empty_domain",Ty=domain_ty}
-  val Collect_empty_dom_tm = mk_comb(Collect_tm, empty_domain_tm)
-
   val block_ty = mk_thy_type{Thy="vfmContext",Tyop="block",Args=[]}
 
 
