@@ -321,7 +321,8 @@ Definition process_authorization_def:
     if ¬NULL acc.code ∧ ¬is_delegation acc.code then (accs, newAccesses, refund) else
     if acc.nonce ≠ authNonce then (accs, newAccesses, refund) else
     let newCode = if delegate = 0w then [] else make_delegation delegate in
-    let newAcc = acc with <| code := newCode; nonce := SUC acc.nonce |> in
+    let newAcc = acc with <| code := newCode; nonce := SUC acc.nonce;
+                            present := T |> in
     let newAccs = update_account authority newAcc accs in
     let newRefund = if account_empty acc then refund
                     else refund + (new_account_cost - per_auth_base_cost) in
@@ -419,7 +420,8 @@ Definition pre_transaction_updates_def:
   if sender.balance < fee + t.value then NONE else
   let updatedSender = sender with <|
     nonce := SUC sender.nonce;
-    balance := sender.balance - fee
+    balance := sender.balance - fee;
+    present := T
   |> in
   SOME $ update_account t.from updatedSender a
 End

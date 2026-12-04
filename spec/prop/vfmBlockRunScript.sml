@@ -969,7 +969,7 @@ Proof
   simp[process_withdrawals_def, process_withdrawal_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum drule >> strip_tac >>
-  gvs[total_balance_add_balance, GSYM ADD_ASSOC] >>
+  gvs[total_balance_add_balance_present, GSYM ADD_ASSOC] >>
   conj_tac
   >- (gen_tac >> first_x_assum (qspec_then ‘a’ mp_tac) >>
       rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]) >>

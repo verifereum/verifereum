@@ -321,7 +321,8 @@ structure vfmTestDefLib :> vfmTestDefLib = struct
       ("balance", num_from_hex balance),
       ("nonce", num_from_hex nonce),
       ("code", cached_bytes_from_hex code),
-      ("storage", mk_storage_tm_from_list storage)
+      ("storage", mk_storage_tm_from_list storage),
+      ("present", boolSyntax.T)
     ])
 
 

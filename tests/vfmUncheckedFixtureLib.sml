@@ -107,7 +107,7 @@ structure vfmUncheckedFixtureLib :> vfmUncheckedFixtureLib = struct
 
   fun account ({balance, code, nonce, storage = slots} : Fixture.account) =
     ML.account {balance = num balance, nonce = num nonce,
-                code = bytes code, storage = storage slots}
+                code = bytes code, storage = storage slots, present = num "1"}
 
   fun accounts (state : Fixture.state) =
     List.foldr (fn ((key, value), rest) =>

@@ -1095,6 +1095,12 @@ Proof
   rw[wf_account_state_def]
 QED
 
+Theorem wf_account_state_with_present[simp]:
+  wf_account_state (a with present := p) = wf_account_state a
+Proof
+  rw[wf_account_state_def]
+QED
+
 Theorem preserves_wf_accounts_step_self_destruct[simp]:
   preserves_wf_accounts step_self_destruct
 Proof
@@ -2248,26 +2254,31 @@ Proof
 QED
 
 Theorem lookup_account_two_credits:
+  let after_refund = update_account sender
+        ((lookup_account sender accounts) with <|
+          balance updated_by $+ refund;
+          present := ((lookup_account sender accounts).present ∨ 0 < refund) |>)
+        accounts in
   lookup_account addr
     (update_account recipient
-      ((lookup_account recipient
-        (update_account sender
-          ((lookup_account sender accounts) with balance updated_by $+ refund)
-          accounts)) with balance updated_by $+ fee)
-      (update_account sender
-        ((lookup_account sender accounts) with balance updated_by $+ refund)
-        accounts)) =
-    (lookup_account addr accounts) with balance :=
-      (lookup_account addr accounts).balance +
-      (if addr = sender then refund else 0) +
-      (if addr = recipient then fee else 0)
+      ((lookup_account recipient after_refund) with <|
+        balance updated_by $+ fee;
+        present := ((lookup_account recipient after_refund).present ∨ 0 < fee) |>)
+      after_refund) =
+    (lookup_account addr accounts) with <|
+      balance := (lookup_account addr accounts).balance +
+        (if addr = sender then refund else 0) +
+        (if addr = recipient then fee else 0);
+      present := ((lookup_account addr accounts).present ∨
+        (addr = sender ∧ 0 < refund) ∨ (addr = recipient ∧ 0 < fee)) |>
 Proof
   Cases_on `sender = recipient`
   >> Cases_on `addr = sender`
   >> Cases_on `addr = recipient`
   >> gvs[lookup_account_update_account_same,
          lookup_account_update_account_other, LET_THM]
-  >> simp[account_state_component_equality, AC ADD_ASSOC ADD_COMM]
+  >> simp[account_state_component_equality, AC ADD_ASSOC ADD_COMM,
+          AC DISJ_ASSOC DISJ_COMM]
 QED
 
 (* Lemma: lookup_account is preserved by process_deletions for non-deleted addresses *)

@@ -188,6 +188,7 @@ Proof
   \\ simp[from_list_def]
 QED
 
+(* Presence selects trie membership, not the four-field consensus account RLP. *)
 Definition encode_account_def:
   encode_account a = rlp_encode $ RLPL [
     rlp_number a.nonce;
@@ -196,6 +197,14 @@ Definition encode_account_def:
     RLPB $ Keccak_256_w64 a.code
   ]
 End
+
+Theorem encode_account_with_present[simp]:
+  encode_account (a with present := p) = encode_account a
+Proof
+  simp[encode_account_def]
+QED
+
+(* Full-default exclusion retains storage-only and explicitly present defaults. *)
 
 Definition accounts_fmap_def:
   accounts_fmap (a: evm_accounts) : address |-> account_state =

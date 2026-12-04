@@ -57,6 +57,16 @@ correctly signed authorization with a matching nonce of 2⁶⁴ − 1 decodes bu
 leaves account state, accesses, and refund unchanged. These are numeric-bound
 regressions, not leading-zero integer canonicality checks.
 
+## Focused account-presence regressions
+
+`holbuild build vfmAccountPresenceTheory` checks the fixture loader's distinction
+between an absent account and an explicitly listed all-default account, trie
+membership and marker-independent account RLP, and complete transaction
+poststates against fixture-loaded accounts. Nondefault and storage-only
+accounts still exist without requiring the marker on hand-built records.
+This change leaves the authorization-refund condition unchanged; fixing that
+condition is a separate change that uses the new existence representation.
+
 ## Fixtures
 
 The EEST release is `fixtures_version` in `vfmTestAuxLib.sml` (currently

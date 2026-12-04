@@ -207,6 +207,8 @@ Datatype:
    ; balance : num
    ; storage : storage
    ; code    : byte list
+   (* Explicit default-valued accounts must remain distinct from absence. *)
+   ; present : bool
    |>
 End
 
@@ -216,12 +218,27 @@ Definition empty_account_state_def:
      ; balance := 0
      ; storage := empty_storage
      ; code := []
+     ; present := F
      |>
 End
 
 Definition account_empty_def:
   account_empty a ⇔ a.balance = 0 ∧ a.nonce = 0 ∧ NULL a.code
 End
+
+Definition account_exists_def:
+  account_exists a ⇔
+    a.present ∨ ¬account_empty a ∨ ¬storage_empty a.storage
+End
+
+Theorem account_exists_iff:
+  account_exists a ⇔ a ≠ empty_account_state
+Proof
+  simp[account_exists_def, account_empty_def, storage_empty_def,
+       empty_account_state_def,
+       DB.fetch "vfmState" "account_state_component_equality", listTheory.NULL_EQ]
+  \\ metis_tac[]
+QED
 
 Type evm_accounts = “:address -> account_state”
 

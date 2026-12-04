@@ -61,10 +61,12 @@ Definition transaction_accounting_inline_def:
   let accounts = if result = NONE then t.rollback.accounts else acc in
   let sender = lookup_account tx.from accounts in
   let accounts = update_account tx.from
-    (sender with balance updated_by $+ refundEther) accounts in
+    (sender with <| balance updated_by $+ refundEther;
+       present := (sender.present ∨ 0 < refundEther) |>) accounts in
   let feeRecipient = lookup_account blk.coinBase accounts in
   let accounts = update_account blk.coinBase
-    (feeRecipient with balance updated_by $+ transactionFee) accounts in
+    (feeRecipient with <| balance updated_by $+ transactionFee;
+       present := (feeRecipient.present ∨ 0 < transactionFee) |>) accounts in
   let newAccounts = if result = NONE
                     then process_deletions t.rollback.toDelete accounts
                     else accounts in

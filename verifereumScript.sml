@@ -9,6 +9,7 @@ open HolKernel
   vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
   vfmCreateCollisionTheory vfmDepositLogTheory vfmSystemTransactionTheory
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
+  vfmAccountPresenceTheory
   vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
   vfmOriginalStateTheory vfmOriginalAccountsTheory
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory

@@ -198,24 +198,25 @@ Proof
   gvs[code_from_tx_def, get_delegate_def]
 QED
 
-(* Settlement credits only balances and empties accounts in a successful
-   frame's deletion queue. *)
+(* Settlement changes balances and presence, and empties accounts in a
+   successful frame's deletion queue. *)
 Theorem post_transaction_accounting_lookup:
   post_transaction_accounting blk tx e acc s = (r,acc') ==>
-  !a. ?balance.
+  !a. ?balance present.
     lookup_account a acc' =
     if e = NONE /\ MEM a s.rollback.toDelete then empty_account_state
     else
       (lookup_account a (if e = NONE then s.rollback.accounts else acc))
-        with balance := balance
+        with <| balance := balance; present := present |>
 Proof
   simp[post_transaction_accounting_def] >> strip_tac >>
   rpt (pairarg_tac >> gvs[]) >>
   gen_tac >>
   Cases_on `e` >> Cases_on `MEM a s.rollback.toDelete` >>
-  gvs[vfmExecutionPropTheory.lookup_account_two_credits, account_state_component_equality,
-       vfmExecutionPropTheory.lookup_account_process_deletions_other,
-       vfmExecutionPropTheory.lookup_account_process_deletions_deleted]
+  gvs[SIMP_RULE std_ss [LET_THM] vfmExecutionPropTheory.lookup_account_two_credits,
+      account_state_component_equality,
+      vfmExecutionPropTheory.lookup_account_process_deletions_other,
+      vfmExecutionPropTheory.lookup_account_process_deletions_deleted]
 QED
 
 Triviality wf_post_transaction_accounting:
@@ -227,7 +228,7 @@ Proof
   qmatch_asmsub_abbrev_tac `wf_accounts accounts` >>
   gvs[wf_accounts_def] >>
   gen_tac >> rename1 `wf_account_state (acc' a)` >>
-  qpat_x_assum `!a. ?balance. lookup_account a acc' = _`
+  qpat_x_assum `!a. ?balance present. lookup_account a acc' = _`
     (qspec_then `a` strip_assume_tac) >>
   qpat_x_assum `!x. wf_account_state (accounts x)` (qspec_then `a` assume_tac) >>
   Cases_on `e = NONE /\ MEM a s.rollback.toDelete` >>

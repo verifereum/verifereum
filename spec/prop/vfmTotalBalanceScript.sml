@@ -751,6 +751,18 @@ Proof
   \\ simp[]
 QED
 
+Theorem total_balance_add_balance_present:
+  total_balance
+    (update_account x
+      (lookup_account x a with <| balance updated_by $+ n; present := p |>) a) =
+  total_balance a + n
+Proof
+  qspecl_then
+    [`x`, `lookup_account x a with <| balance updated_by $+ n; present := p |>`, `a`]
+    mp_tac (GEN_ALL total_balance_update_account)
+  \\ simp[]
+QED
+
 Theorem total_balance_post_transaction_accounting:
   post_transaction_accounting blk tx result acc t = (r, a') ∧
   calldata_floor_cost tx.data ≤ tx.gasLimit ∧
@@ -761,9 +773,9 @@ Proof
   \\ rpt (pairarg_tac \\ gvs[])
   \\ drule_all transaction_gas_accounting_le \\ strip_tac
   \\ qabbrev_tac `fee = tx.gasLimit * tx.gasPrice`
-  \\ Cases_on `result` \\ gvs[total_balance_add_balance]
+  \\ Cases_on `result` \\ gvs[total_balance_add_balance_present]
   \\ irule LESS_EQ_TRANS \\ irule_at Any total_balance_process_deletions
-  \\ simp[total_balance_add_balance]
+  \\ simp[total_balance_add_balance_present]
 QED
 
 Theorem post_transaction_accounting_le:

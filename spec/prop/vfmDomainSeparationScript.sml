@@ -1369,7 +1369,8 @@ Theorem self_destruct_helper:
     if account_empty originalContract then
       do
         update_accounts
-          (λa. (senderAddress =+ a senderAddress with balance := 0) a);
+          (λa. (senderAddress =+ a senderAddress with <|
+            balance := 0; present := sender.present |>) a);
         add_to_delete senderAddress
       od
     else return ();
@@ -1491,7 +1492,9 @@ Proof
       simp[Abbr`a1`,Abbr`a2`]
       \\ gvs[fIN_IN, accounts_agree_modulo_storage_def,
              account_state_component_equality, account_empty_def])
-    \\ simp[Abbr`lhs`] )
+    \\ simp[Abbr`lhs`, Abbr`u1`]
+    \\ gvs[fIN_IN, accounts_agree_modulo_storage_def,
+           account_state_component_equality] )
   \\ qx_gen_tac`balance`
   \\ simp[ignore_bind_def]
   \\ irule ignores_extra_domain_imp_pred_bind \\ simp[]

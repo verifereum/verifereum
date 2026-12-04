@@ -603,8 +603,10 @@ Definition transfer_value_def:
   if value = 0 ∨ fromAddress = toAddress then accounts else
     let sender = lookup_account fromAddress accounts in
     let recipient = lookup_account toAddress accounts in
-    let newSender = sender with balance updated_by flip $- value in
-    let newRecipient = recipient with balance updated_by $+ value in
+    let newSender = sender with <|
+      balance updated_by flip $- value; present := T |> in
+    let newRecipient = recipient with <|
+      balance updated_by $+ value; present := T |> in
       update_account toAddress newRecipient $
       update_account fromAddress newSender $ accounts
 End
@@ -612,7 +614,8 @@ End
 Definition increment_nonce_def:
   increment_nonce address accounts =
   let account = lookup_account address accounts in
-    update_account address (account with nonce updated_by SUC) accounts
+    update_account address
+      (account with <| nonce updated_by SUC; present := T |>) accounts
 End
 
 Definition clear_storage_def:
@@ -1835,10 +1838,12 @@ Definition post_transaction_accounting_def:
   let accounts = if result = NONE then t.rollback.accounts else acc in
   let sender = lookup_account tx.from accounts in
   let accounts = update_account tx.from
-    (sender with balance updated_by $+ refundEther) accounts in
+    (sender with <| balance updated_by $+ refundEther;
+       present := (sender.present ∨ 0 < refundEther) |>) accounts in
   let feeRecipient = lookup_account blk.coinBase accounts in
   let accounts = update_account blk.coinBase
-    (feeRecipient with balance updated_by $+ transactionFee) accounts in
+    (feeRecipient with <| balance updated_by $+ transactionFee;
+       present := (feeRecipient.present ∨ 0 < transactionFee) |>) accounts in
   let newAccounts = if result = NONE
                     then process_deletions t.rollback.toDelete accounts
                     else accounts in
@@ -1981,8 +1986,9 @@ Definition process_withdrawal_def:
            if fIN addr d.addresses then SOME $ Enforce d else NONE)
     (λdm. SOME (
       update_account addr
-        (lookup_account addr a with balance updated_by
-         (+) (w.withdrawalAmount * 10 ** 9)) a,
+        (lookup_account addr a with <|
+          balance updated_by (+) (w.withdrawalAmount * 10 ** 9);
+          present := ((lookup_account addr a).present ∨ 0 < w.withdrawalAmount) |>) a,
       dm))
 End
 
