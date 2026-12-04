@@ -349,7 +349,11 @@ val () = cv_trans dbl6_def;
 Definition add6_def:
   add6 (rx, (ry, rz)) (qx,qy) = let
     t0 = f2sub ry (f2mul qy rz);
-    t1 = f2sub rx (f2mul qx rz);
+    t1 = f2sub rx (f2mul qx rz)
+  in
+    (* Equal represented points require doubling, not the chord formula. *)
+    if t0 = f2zero ∧ t1 = f2zero then dbl6 (rx, (ry, rz))
+    else let
     t2 = f2sqr t1;
     t3 = f2mul t2 t1;
     t4 = f2mul t2 rx;
