@@ -3295,6 +3295,83 @@ Proof
   >> metis_tac[]
 QED
 
+Triviality step_contexts_upper_bound:
+  step s = (r,t) ⇒ LENGTH t.contexts ≤ LENGTH s.contexts + 1
+Proof
+  Cases_on `s.contexts = []`
+  >- (simp[step_def, handle_def, bind_def, get_current_context_def,
+           fail_def, handle_step_def, reraise_def] >>
+      strip_tac >> gvs[])
+  >> Cases_on `step_inner s`
+  >> rename1 `step_inner s = (q,u)`
+  >> `LENGTH u.contexts ≤ LENGTH s.contexts + 1` by
+       (Cases_on `LENGTH s.contexts < LENGTH u.contexts` >-
+          (qpat_x_assum `step_inner s = _` mp_tac >>
+           simp[step_inner_def] >> strip_tac >>
+           drule step_inner_grows_by_exactly_one >> simp[GREATER_DEF]) >>
+        decide_tac)
+  >> Cases_on `q` >> simp[step_eq_handle_step_inner, handle_def]
+  >- (strip_tac >> gvs[])
+  >> strip_tac
+  >> `u.contexts ≠ []` by
+       (strip_tac >>
+        qpat_assum `step_inner s = _`
+          (mp_then (Pat `m s = _`) mp_tac same_frame_or_grow_length) >>
+        Cases_on `s.contexts` >> gvs[])
+  >> drule handle_step_shrinks_by_one >> simp[] >> decide_tac
+QED
+
+Theorem run_call_within_frame:
+  run_within_frame es = SOME (r,s) ⇒
+  run_call es =
+    if ISR r ∨ LENGTH s.contexts < LENGTH es.contexts then SOME (r,s)
+    else case run_call s of
+         | NONE => NONE
+         | SOME (q,t) =>
+             if ISL q ∧ LENGTH t.contexts = LENGTH es.contexts
+             then run_call t else SOME (q,t)
+Proof
+  simp[run_within_frame_def, ELIM_UNCURRY]
+  >> disch_then (strip_assume_tac o MATCH_MP OWHILE_finite_trace)
+  >> `run_call es =
+        OWHILE (λ(q,t). ISL q ∧ LENGTH es.contexts ≤ LENGTH t.contexts)
+          (step o SND) (r,s)` by
+       (simp[run_call_def, GREATER_EQ] >>
+        qpat_x_assum `FUNPOW _ _ _ = (r,s)` (SUBST1_TAC o SYM) >>
+        irule OWHILE_trace_continuation >> qexists_tac `n` >>
+        simp[ELIM_UNCURRY] >> rpt strip_tac >>
+        first_x_assum drule >> simp[])
+  >> qpat_x_assum `run_call es = _` (fn th => PURE_ONCE_REWRITE_TAC [th])
+  >> Cases_on `ISR r ∨ LENGTH s.contexts < LENGTH es.contexts`
+  >- (simp[Once OWHILE_THM] >> Cases_on `r` >> gs[])
+  >> `r = INL ()` by (Cases_on `r` >> gvs[])
+  >> `LENGTH s.contexts = LENGTH es.contexts + 1` by
+       (`LENGTH s.contexts ≤ LENGTH es.contexts + 1` suffices_by
+          (fs[] >> decide_tac) >>
+        Cases_on `n` >- fs[] >>
+        rename1 `FUNPOW (step o SND) (SUC k) (INL (),es) = _` >>
+        qpat_x_assum `∀i. i < SUC k ⇒ _` (qspec_then `k` mp_tac) >>
+        fs[FUNPOW_SUC] >> strip_tac >>
+        drule step_contexts_upper_bound >> simp[])
+  >> Cases_on `run_call s` >- fs[run_call_eq_tr]
+  >> rename1 `run_call s = SOME p`
+  >> PairCases_on `p`
+  >> rename1 `run_call s = SOME (q,t)`
+  >> `OWHILE (λ(q,t). ISL q ∧ LENGTH es.contexts ≤ LENGTH t.contexts)
+        (step o SND) (INL (),s) =
+      OWHILE (λ(q,t). ISL q ∧ LENGTH es.contexts ≤ LENGTH t.contexts)
+        (step o SND) (q,t)` by
+       (irule run_call_child_continuation >> simp[])
+  >> fs[]
+  >> Cases_on `ISL q ∧ LENGTH t.contexts = LENGTH es.contexts`
+  >- (`q = INL ()` by (Cases_on `q` >> gvs[]) >>
+      simp[run_call_def, GREATER_EQ])
+  >> `¬(ISL q ∧ LENGTH es.contexts ≤ LENGTH t.contexts)` by
+       (drule run_call_finite_trace >> strip_tac >>
+        Cases_on `q` >> gvs[] >> decide_tac)
+  >> simp[Once OWHILE_THM]
+QED
+
 (* The finite-trace core of the rely form, for any predicate Q of rollbacks
  * that survives what a frame not executing as `a` does: a foreign balance
  * change to `a`'s account with its transient storage unchanged. *)
