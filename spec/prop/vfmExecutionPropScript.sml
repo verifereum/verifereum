@@ -298,22 +298,16 @@ QED
 
 (* Layer 1: Primitives *)
 
-Theorem return_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (return x s)).contexts ≠ []
+Theorem pure_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (return x s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (fail e s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (assert b e s)).contexts ≠ [])
+  ∧ (∀e. (s.contexts ≠ [] ⇒ (SND (reraise e s)).contexts ≠ []))
+  ∧ (s.contexts ≠ [] ⇒ (SND (finish s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (revert s)).contexts ≠ [])
 Proof
-  rw[return_def]
-QED
-
-Theorem fail_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (fail e s)).contexts ≠ []
-Proof
-  rw[fail_def]
-QED
-
-Theorem assert_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (assert b e s)).contexts ≠ []
-Proof
-  rw[assert_def]
+  rpt conj_tac
+  \\ rw[return_def, fail_def, assert_def, reraise_def, finish_def, revert_def]
 QED
 
 (* Layer 2: Core state operations *)
@@ -417,52 +411,23 @@ val extended_preserves_tac = rpt (
 
 (* Layer 4: Higher-level operations *)
 
-Theorem consume_gas_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (consume_gas n s)).contexts ≠ []
+Theorem head_context_ops_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (consume_gas n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (set_return_data rd s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (inc_pc s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (push_stack w s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (write_memory off data s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (pop_stack n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (set_jump_dest d s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (push_logs ls s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (unuse_gas n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (expand_memory n s)).contexts ≠ [])
 Proof
-  rw[consume_gas_def] \\ preserves_nonempty_tac
-QED
-
-Theorem set_return_data_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (set_return_data rd s)).contexts ≠ []
-Proof
-  rw[set_return_data_def] \\ preserves_nonempty_tac
-QED
-
-Theorem reraise_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (reraise e s)).contexts ≠ []
-Proof
-  rw[reraise_def]
-QED
-
-Theorem inc_pc_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (inc_pc s)).contexts ≠ []
-Proof
-  rw[inc_pc_def] \\ preserves_nonempty_tac
-QED
-
-Theorem push_stack_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (push_stack w s)).contexts ≠ []
-Proof
-  rw[push_stack_def] \\ preserves_nonempty_tac
-QED
-
-Theorem write_memory_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (write_memory off data s)).contexts ≠ []
-Proof
-  rw[write_memory_def] \\ preserves_nonempty_tac
-QED
-
-Theorem finish_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (finish s)).contexts ≠ []
-Proof
-  rw[finish_def]
-QED
-
-Theorem revert_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (revert s)).contexts ≠ []
-Proof
-  rw[revert_def]
+  rpt conj_tac
+  \\ rw[consume_gas_def, set_return_data_def, inc_pc_def, push_stack_def,
+        write_memory_def, pop_stack_def, set_jump_dest_def, push_logs_def,
+        unuse_gas_def, expand_memory_def]
+  \\ preserves_nonempty_tac
 QED
 
 Theorem handle_create_preserves_nonempty_contexts[simp]:
@@ -504,60 +469,22 @@ Proof
   \\ rpt CASE_TAC \\ simp[]
 QED
 
-Theorem pop_stack_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (pop_stack n s)).contexts ≠ []
-Proof
-  rw[pop_stack_def] \\ preserves_nonempty_tac
-QED
-
-(* Helper functions for step_* operations *)
-
-Theorem set_jump_dest_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (set_jump_dest d s)).contexts ≠ []
-Proof
-  rw[set_jump_dest_def] \\ preserves_nonempty_tac
-QED
-
-Theorem push_logs_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (push_logs ls s)).contexts ≠ []
-Proof
-  rw[push_logs_def] \\ preserves_nonempty_tac
-QED
-
 Theorem update_gas_refund_preserves_nonempty_contexts[simp]:
   s.contexts ≠ [] ⇒ (SND (update_gas_refund r s)).contexts ≠ []
 Proof
   Cases_on `r` \\ rw[update_gas_refund_def] \\ preserves_nonempty_tac
 QED
 
-Theorem unuse_gas_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (unuse_gas n s)).contexts ≠ []
+Theorem create_and_abort_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (abort_unuse n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (abort_create_exists a s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (proceed_create a b c d e s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (abort_call_value n s)).contexts ≠ [])
 Proof
-  rw[unuse_gas_def] \\ preserves_nonempty_tac
-QED
-
-Theorem abort_unuse_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (abort_unuse n s)).contexts ≠ []
-Proof
-  rw[abort_unuse_def] \\ preserves_nonempty_tac
-QED
-
-Theorem abort_create_exists_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (abort_create_exists a s)).contexts ≠ []
-Proof
-  rw[abort_create_exists_def] \\ preserves_nonempty_tac
-QED
-
-Theorem proceed_create_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (proceed_create a b c d e s)).contexts ≠ []
-Proof
-  rw[proceed_create_def] \\ preserves_nonempty_tac
-QED
-
-Theorem abort_call_value_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (abort_call_value n s)).contexts ≠ []
-Proof
-  rw[abort_call_value_def] \\ preserves_nonempty_tac
+  rpt conj_tac
+  \\ rw[abort_unuse_def, abort_create_exists_def, proceed_create_def,
+        abort_call_value_def]
+  \\ preserves_nonempty_tac
 QED
 
 Theorem precompiles_preserve_nonempty_contexts[simp]:
@@ -615,12 +542,6 @@ Proof
   \\ rw[ignore_bind_def, bind_def, set_domain_def, return_def, fail_def]
 QED
 
-Theorem expand_memory_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (expand_memory n s)).contexts ≠ []
-Proof
-  rw[expand_memory_def] \\ preserves_nonempty_tac
-QED
-
 Theorem copy_to_memory_preserves_nonempty_contexts:
   (∀s. s.contexts ≠ [] ⇒ (SND (f s)).contexts ≠ []) ⇒
   s.contexts ≠ [] ⇒ (SND (copy_to_memory g off soff sz (SOME f) s)).contexts ≠ []
@@ -636,94 +557,19 @@ Proof
   \\ rw[] \\ preserves_nonempty_tac
 QED
 
-Theorem write_storage_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (write_storage addr key val s)).contexts ≠ []
+Theorem storage_writes_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (write_storage addr key val s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (write_transient_storage addr key val s)).contexts ≠ [])
 Proof
-  rw[write_storage_def] \\ preserves_nonempty_tac
-QED
-
-Theorem write_transient_storage_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (write_transient_storage addr key val s)).contexts ≠ []
-Proof
-  rw[write_transient_storage_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_context_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_context op f s)).contexts ≠ []
-Proof
-  rw[step_context_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_msgParams_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_msgParams op f s)).contexts ≠ []
-Proof
-  rw[step_msgParams_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_txParams_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_txParams op f s)).contexts ≠ []
-Proof
-  rw[step_txParams_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_binop_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_binop op f s)).contexts ≠ []
-Proof
-  rw[step_binop_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_monop_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_monop op f s)).contexts ≠ []
-Proof
-  rw[step_monop_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_modop_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_modop op f s)).contexts ≠ []
-Proof
-  rw[step_modop_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_exp_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_exp s)).contexts ≠ []
-Proof
-  rw[step_exp_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_keccak256_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_keccak256 s)).contexts ≠ []
-Proof
-  rw[step_keccak256_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_sload_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_sload b s)).contexts ≠ []
-Proof
-  rw[step_sload_def] \\ preserves_nonempty_tac
+  rpt conj_tac
+  \\ rw[write_storage_def, write_transient_storage_def]
+  \\ preserves_nonempty_tac
 QED
 
 Theorem step_sstore_gas_consumption_preserves_nonempty_contexts[simp]:
   s.contexts ≠ [] ⇒ (SND (step_sstore_gas_consumption a k v s)).contexts ≠ []
 Proof
   rw[step_sstore_gas_consumption_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_sstore_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_sstore b s)).contexts ≠ []
-Proof
-  rw[step_sstore_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_balance_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_balance s)).contexts ≠ []
-Proof
-  rw[step_balance_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_call_data_load_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_call_data_load s)).contexts ≠ []
-Proof
-  rw[step_call_data_load_def] \\ preserves_nonempty_tac
 QED
 
 Theorem step_copy_to_memory_preserves_nonempty_contexts:
@@ -741,135 +587,72 @@ Proof
   rw[step_copy_to_memory_def] \\ preserves_nonempty_tac
 QED
 
-Theorem step_copy_to_memory_get_call_data_preserves[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_copy_to_memory op (SOME get_call_data) s)).contexts ≠ []
+Theorem step_copy_getters_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (step_copy_to_memory op (SOME get_call_data) s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_copy_to_memory op (SOME get_current_code) s)).contexts ≠ [])
 Proof
-  rw[] \\ irule step_copy_to_memory_preserves_nonempty_contexts \\ rw[]
+  rpt conj_tac
+  \\ rw[] \\ irule step_copy_to_memory_preserves_nonempty_contexts \\ rw[]
 QED
 
-Theorem step_copy_to_memory_get_current_code_preserves[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_copy_to_memory op (SOME get_current_code) s)).contexts ≠ []
+Theorem step_copy_external_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (step_return_data_copy s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_ext_code_copy s)).contexts ≠ [])
 Proof
-  rw[] \\ irule step_copy_to_memory_preserves_nonempty_contexts \\ rw[]
+  rpt conj_tac
+  \\ rw[step_return_data_copy_def, step_ext_code_copy_def]
+  \\ preserves_nonempty_tac \\ irule copy_to_memory_preserves_nonempty_contexts \\ rw[]
 QED
 
-Theorem step_return_data_copy_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_return_data_copy s)).contexts ≠ []
+Theorem opcodes_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (step_create b s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_context op f s)).contexts ≠ [])
+  ∧ (∀f. (s.contexts ≠ [] ⇒ (SND (step_txParams op f s)).contexts ≠ []))
+  ∧ (∀f. (s.contexts ≠ [] ⇒ (SND (step_binop op f s)).contexts ≠ []))
+  ∧ (∀f. (s.contexts ≠ [] ⇒ (SND (step_monop op f s)).contexts ≠ []))
+  ∧ (∀f. (s.contexts ≠ [] ⇒ (SND (step_modop op f s)).contexts ≠ []))
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_exp s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_keccak256 s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_sload b s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_sstore b s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_balance s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_call_data_load s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_ext_code_size s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_ext_code_hash s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_block_hash s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_blob_hash s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_self_balance s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_mload s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_mstore op s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_jump s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_jumpi s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_push n ws s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_pop s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_dup n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_swap n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_log n s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_return b s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (step_self_destruct s)).contexts ≠ [])
 Proof
-  rw[step_return_data_copy_def]
-  \\ irule bind_preserves_nonempty_contexts \\ rw[]
-  \\ irule copy_to_memory_preserves_nonempty_contexts \\ rw[]
+  rpt conj_tac
+  \\ rw[step_context_def, step_txParams_def, step_binop_def, step_monop_def,
+        step_modop_def, step_exp_def, step_keccak256_def, step_sload_def,
+        step_sstore_def, step_balance_def, step_call_data_load_def,
+        step_ext_code_size_def, step_ext_code_hash_def, step_block_hash_def,
+        step_blob_hash_def, step_self_balance_def, step_mload_def, step_mstore_def,
+        step_jump_def, step_jumpi_def, step_push_def, step_pop_def, step_dup_def,
+        step_swap_def, step_log_def, step_return_def, step_self_destruct_def,
+        step_create_def]
+  \\ preserves_nonempty_tac
 QED
 
-Theorem step_ext_code_size_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_ext_code_size s)).contexts ≠ []
-Proof
-  rw[step_ext_code_size_def] \\ preserves_nonempty_tac
-QED
+Theorem step_create_preserves_nonempty_contexts =
+  CONJUNCT1 opcodes_preserve_nonempty_contexts;
 
-Theorem step_ext_code_copy_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_ext_code_copy s)).contexts ≠ []
+Theorem step_msgParams_preserves_nonempty_contexts[simp]:
+  s.contexts ≠ [] ⇒ (SND (step_msgParams op f s)).contexts ≠ []
 Proof
-  rw[step_ext_code_copy_def]
-  \\ irule bind_preserves_nonempty_contexts \\ rw[]
-  \\ irule bind_preserves_nonempty_contexts \\ rw[]
-  \\ irule copy_to_memory_preserves_nonempty_contexts \\ rw[]
-QED
-
-Theorem step_ext_code_hash_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_ext_code_hash s)).contexts ≠ []
-Proof
-  rw[step_ext_code_hash_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_block_hash_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_block_hash s)).contexts ≠ []
-Proof
-  rw[step_block_hash_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_blob_hash_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_blob_hash s)).contexts ≠ []
-Proof
-  rw[step_blob_hash_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_self_balance_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_self_balance s)).contexts ≠ []
-Proof
-  rw[step_self_balance_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_mload_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_mload s)).contexts ≠ []
-Proof
-  rw[step_mload_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_mstore_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_mstore op s)).contexts ≠ []
-Proof
-  rw[step_mstore_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_jump_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_jump s)).contexts ≠ []
-Proof
-  rw[step_jump_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_jumpi_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_jumpi s)).contexts ≠ []
-Proof
-  rw[step_jumpi_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_push_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_push n ws s)).contexts ≠ []
-Proof
-  rw[step_push_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_pop_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_pop s)).contexts ≠ []
-Proof
-  rw[step_pop_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_dup_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_dup n s)).contexts ≠ []
-Proof
-  rw[step_dup_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_swap_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_swap n s)).contexts ≠ []
-Proof
-  rw[step_swap_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_log_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_log n s)).contexts ≠ []
-Proof
-  rw[step_log_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_return_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_return b s)).contexts ≠ []
-Proof
-  rw[step_return_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_self_destruct_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_self_destruct s)).contexts ≠ []
-Proof
-  rw[step_self_destruct_def] \\ preserves_nonempty_tac
-QED
-
-Theorem step_create_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (step_create b s)).contexts ≠ []
-Proof
-  rw[step_create_def] \\ preserves_nonempty_tac
+  rw[step_msgParams_def] \\ preserves_nonempty_tac
 QED
 
 Theorem step_call_preserves_nonempty_contexts[simp]:
