@@ -353,7 +353,7 @@ Proof
   >> metis_tac[step_preserves_wf_state, SND]
 QED
 
-Theorem OWHILE_nested_trace[local]:
+Theorem OWHILE_nested_trace:
   (∀z. H z ⇒ G z) ∧ ¬G (FUNPOW f n x) ⇒
   ∃m. m ≤ n ∧
       OWHILE H f x = SOME (FUNPOW f m x) ∧
