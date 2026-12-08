@@ -1795,137 +1795,36 @@ Proof
   rw[ignores_extra_domain_def, fail_def]
 QED
 
-Theorem precompile_ecrecover_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_ecrecover
+Theorem precompiles_ignore_extra_domain[simp]:
+    ignores_extra_domain precompile_ecrecover
+  ∧ ignores_extra_domain precompile_ripemd_160
+  ∧ ignores_extra_domain precompile_sha2_256
+  ∧ ignores_extra_domain precompile_identity
+  ∧ ignores_extra_domain precompile_modexp
+  ∧ ignores_extra_domain precompile_ecadd
+  ∧ ignores_extra_domain precompile_ecmul
+  ∧ ignores_extra_domain precompile_ecpairing
+  ∧ ignores_extra_domain precompile_point_eval
+  ∧ ignores_extra_domain precompile_blake2f
+  ∧ ignores_extra_domain precompile_bls_g1add
+  ∧ ignores_extra_domain precompile_bls_g1msm
+  ∧ ignores_extra_domain precompile_bls_g2add
+  ∧ ignores_extra_domain precompile_bls_g2msm
+  ∧ ignores_extra_domain precompile_bls_pairing
+  ∧ ignores_extra_domain precompile_bls_map_fp_to_g1
+  ∧ ignores_extra_domain precompile_bls_map_fp2_to_g2
+  ∧ ignores_extra_domain precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ tac
-QED
-
-Theorem precompile_ripemd_160_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_sha2_256_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def] \\ tac
-QED
-
-Theorem precompile_identity_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_identity
-Proof
-  rw[precompile_identity_def] \\ tac
-QED
-
-Theorem precompile_modexp_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_modexp
-Proof
-  rw[precompile_modexp_def] \\ tac
-QED
-
-Theorem precompile_ecadd_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_ecadd
-Proof
-  rw[precompile_ecadd_def] \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem precompile_ecmul_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_ecmul
-Proof
-  rw[precompile_ecmul_def] \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem precompile_ecpairing_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def] \\ tac
-  \\ CASE_TAC \\ rw[]
-  \\ tac
-QED
-
-Theorem precompile_point_eval_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_point_eval
-Proof
-  rw[precompile_point_eval_def] \\ tac
-  \\ CASE_TAC \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ tac
-QED
-
-Theorem precompile_blake2f_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_blake2f
-Proof
-  rw[precompile_blake2f_def] \\ tac
-QED
-
-Theorem precompile_bls_g1add_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_g1msm_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_g2add_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_g2msm_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_pairing_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_map_fp_to_g1_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_bls_map_fp2_to_g2_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem precompile_p256verify_ignores_extra_domain[simp]:
-  ignores_extra_domain precompile_p256verify
-Proof
-  rw[precompile_p256verify_def] \\ tac
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_ripemd_160_def,
+     precompile_sha2_256_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_point_eval_def, precompile_blake2f_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
+  \\ tac \\ rpt (CASE_TAC \\ rw[] \\ tac)
 QED
 
 Theorem dispatch_precompiles_ignores_extra_domain[simp]:

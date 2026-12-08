@@ -718,129 +718,43 @@ Proof
   simp[step_self_destruct_def] >> td_compose td_primitives
 QED
 
-Theorem TD_exec_precompile_ecrecover[local]:
-  TD_exec (=) precompile_ecrecover precompile_ecrecover
+Theorem TD_exec_precompiles[local]:
+    TD_exec (=) precompile_ecrecover precompile_ecrecover
+  ∧ TD_exec (=) precompile_identity precompile_identity
+  ∧ TD_exec (=) precompile_modexp precompile_modexp
+  ∧ TD_exec (=) precompile_sha2_256 precompile_sha2_256
+  ∧ TD_exec (=) precompile_ripemd_160 precompile_ripemd_160
+  ∧ TD_exec (=) precompile_ecadd precompile_ecadd
+  ∧ TD_exec (=) precompile_ecmul precompile_ecmul
+  ∧ TD_exec (=) precompile_ecpairing precompile_ecpairing
+  ∧ TD_exec (=) precompile_blake2f precompile_blake2f
+  ∧ TD_exec (=) precompile_point_eval precompile_point_eval
+  ∧ TD_exec (=) precompile_bls_g1add precompile_bls_g1add
+  ∧ TD_exec (=) precompile_bls_g1msm precompile_bls_g1msm
+  ∧ TD_exec (=) precompile_bls_g2add precompile_bls_g2add
+  ∧ TD_exec (=) precompile_bls_g2msm precompile_bls_g2msm
+  ∧ TD_exec (=) precompile_bls_pairing precompile_bls_pairing
+  ∧ TD_exec (=) precompile_bls_map_fp_to_g1 precompile_bls_map_fp_to_g1
+  ∧ TD_exec (=) precompile_bls_map_fp2_to_g2 precompile_bls_map_fp2_to_g2
+  ∧ TD_exec (=) precompile_p256verify precompile_p256verify
 Proof
-  simp[precompile_ecrecover_def] >> td_compose td_primitives
+  rpt conj_tac
+  \\ simp[precompile_ecrecover_def, precompile_identity_def,
+       precompile_modexp_def, precompile_sha2_256_def,
+       precompile_ripemd_160_def, precompile_ecadd_def, precompile_ecmul_def,
+       precompile_ecpairing_def, precompile_blake2f_def,
+       precompile_point_eval_def, precompile_bls_g1add_def,
+       precompile_bls_g1msm_def, precompile_bls_g2add_def,
+       precompile_bls_g2msm_def, precompile_bls_pairing_def,
+       precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def,
+       precompile_p256verify_def]
+  \\ td_compose td_primitives
 QED
-
-Theorem TD_exec_precompile_identity[local]:
-  TD_exec (=) precompile_identity precompile_identity
-Proof
-  simp[precompile_identity_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_modexp[local]:
-  TD_exec (=) precompile_modexp precompile_modexp
-Proof
-  simp[precompile_modexp_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_sha2_256[local]:
-  TD_exec (=) precompile_sha2_256 precompile_sha2_256
-Proof
-  simp[precompile_sha2_256_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ripemd_160[local]:
-  TD_exec (=) precompile_ripemd_160 precompile_ripemd_160
-Proof
-  simp[precompile_ripemd_160_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecadd[local]:
-  TD_exec (=) precompile_ecadd precompile_ecadd
-Proof
-  simp[precompile_ecadd_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecmul[local]:
-  TD_exec (=) precompile_ecmul precompile_ecmul
-Proof
-  simp[precompile_ecmul_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecpairing[local]:
-  TD_exec (=) precompile_ecpairing precompile_ecpairing
-Proof
-  simp[precompile_ecpairing_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_blake2f[local]:
-  TD_exec (=) precompile_blake2f precompile_blake2f
-Proof
-  simp[precompile_blake2f_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_point_eval[local]:
-  TD_exec (=) precompile_point_eval precompile_point_eval
-Proof
-  simp[precompile_point_eval_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g1add[local]:
-  TD_exec (=) precompile_bls_g1add precompile_bls_g1add
-Proof
-  simp[precompile_bls_g1add_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g1msm[local]:
-  TD_exec (=) precompile_bls_g1msm precompile_bls_g1msm
-Proof
-  simp[precompile_bls_g1msm_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g2add[local]:
-  TD_exec (=) precompile_bls_g2add precompile_bls_g2add
-Proof
-  simp[precompile_bls_g2add_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g2msm[local]:
-  TD_exec (=) precompile_bls_g2msm precompile_bls_g2msm
-Proof
-  simp[precompile_bls_g2msm_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_pairing[local]:
-  TD_exec (=) precompile_bls_pairing precompile_bls_pairing
-Proof
-  simp[precompile_bls_pairing_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_map_fp_to_g1[local]:
-  TD_exec (=) precompile_bls_map_fp_to_g1 precompile_bls_map_fp_to_g1
-Proof
-  simp[precompile_bls_map_fp_to_g1_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_map_fp2_to_g2[local]:
-  TD_exec (=) precompile_bls_map_fp2_to_g2 precompile_bls_map_fp2_to_g2
-Proof
-  simp[precompile_bls_map_fp2_to_g2_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_p256verify[local]:
-  TD_exec (=) precompile_p256verify precompile_p256verify
-Proof
-  simp[precompile_p256verify_def] >> td_compose td_primitives
-QED
-
-val td_precompiles =
-  [TD_exec_precompile_ecrecover, TD_exec_precompile_identity,
-   TD_exec_precompile_modexp, TD_exec_precompile_sha2_256,
-   TD_exec_precompile_ripemd_160, TD_exec_precompile_ecadd,
-   TD_exec_precompile_ecmul, TD_exec_precompile_ecpairing,
-   TD_exec_precompile_blake2f, TD_exec_precompile_point_eval,
-   TD_exec_precompile_bls_g1add, TD_exec_precompile_bls_g1msm,
-   TD_exec_precompile_bls_g2add, TD_exec_precompile_bls_g2msm,
-   TD_exec_precompile_bls_pairing, TD_exec_precompile_bls_map_fp_to_g1,
-   TD_exec_precompile_bls_map_fp2_to_g2, TD_exec_precompile_p256verify];
 
 Theorem TD_exec_dispatch_precompiles[local]:
   TD_exec (=) (dispatch_precompiles a) (dispatch_precompiles a)
 Proof
-  rewrite_tac[dispatch_precompiles_def] >> td_compose td_precompiles
+  rewrite_tac[dispatch_precompiles_def] >> td_compose (CONJUNCTS TD_exec_precompiles)
 QED
 
 Theorem TD_exec_inc_pc[local]:

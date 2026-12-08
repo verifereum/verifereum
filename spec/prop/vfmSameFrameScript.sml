@@ -1067,126 +1067,38 @@ QED
 
 (* --- Precompiles --- *)
 
-Theorem preserves_same_frame_precompile_ecrecover[simp]:
-  preserves_same_frame precompile_ecrecover
+Theorem preserves_same_frame_precompiles[simp]:
+    preserves_same_frame precompile_ecrecover
+  ∧ preserves_same_frame precompile_sha2_256
+  ∧ preserves_same_frame precompile_ripemd_160
+  ∧ preserves_same_frame precompile_identity
+  ∧ preserves_same_frame precompile_modexp
+  ∧ preserves_same_frame precompile_ecadd
+  ∧ preserves_same_frame precompile_ecmul
+  ∧ preserves_same_frame precompile_ecpairing
+  ∧ preserves_same_frame precompile_blake2f
+  ∧ preserves_same_frame precompile_point_eval
+  ∧ preserves_same_frame precompile_bls_g1add
+  ∧ preserves_same_frame precompile_bls_g1msm
+  ∧ preserves_same_frame precompile_bls_g2add
+  ∧ preserves_same_frame precompile_bls_g2msm
+  ∧ preserves_same_frame precompile_bls_pairing
+  ∧ preserves_same_frame precompile_bls_map_fp_to_g1
+  ∧ preserves_same_frame precompile_bls_map_fp2_to_g2
+  ∧ preserves_same_frame precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  \\ rpt (irule preserves_same_frame_bind \\ rw[])
-  \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
-  \\ Cases_on `ecrecover hash v r s'` \\ rw[]
-  \\ rpt (irule preserves_same_frame_bind \\ rw[])
-  \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
-QED
-
-Theorem preserves_same_frame_precompile_sha2_256[simp]:
-  preserves_same_frame precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def]
-QED
-
-Theorem preserves_same_frame_precompile_ripemd_160[simp]:
-  preserves_same_frame precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def]
-QED
-
-Theorem preserves_same_frame_precompile_identity[simp]:
-  preserves_same_frame precompile_identity
-Proof
-  rw[precompile_identity_def]
-QED
-
-Theorem preserves_same_frame_precompile_modexp[simp]:
-  preserves_same_frame precompile_modexp
-Proof
-  rw[precompile_modexp_def]
-QED
-
-Theorem preserves_same_frame_precompile_ecadd[simp]:
-  preserves_same_frame precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_ecmul[simp]:
-  preserves_same_frame precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_ecpairing[simp]:
-  preserves_same_frame precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_blake2f[simp]:
-  preserves_same_frame precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_point_eval[simp]:
-  preserves_same_frame precompile_point_eval
-Proof
-  rw[precompile_point_eval_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g1add[simp]:
-  preserves_same_frame precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g1msm[simp]:
-  preserves_same_frame precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g2add[simp]:
-  preserves_same_frame precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g2msm[simp]:
-  preserves_same_frame precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_pairing[simp]:
-  preserves_same_frame precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_map_fp_to_g1[simp]:
-  preserves_same_frame precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_same_frame precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-QED
-
-Theorem preserves_same_frame_precompile_p256verify[simp]:
-  preserves_same_frame precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  >> irule preserves_same_frame_bind >> rw[]
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
+  \\ rpt ((irule preserves_same_frame_bind \\ rw[]) ORELSE
+          (irule preserves_same_frame_ignore_bind \\ rw[]) ORELSE
+          (CASE_TAC \\ rw[]))
 QED
 
 Theorem preserves_same_frame_dispatch_precompiles[simp]:
