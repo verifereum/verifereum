@@ -358,71 +358,8 @@ End
 
 val () = cv_trans fleg_def;
 
-Definition sqrtS_def:
-  sqrtS = 6n
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtS_def;
-
-Definition sqrtQ_def:
-  sqrtQ =  p1mod2 ** sqrtS
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtQ_def;
-
-Definition Q1div2_def:
-  Q1div2 = (sqrtQ + 1) DIV 2
-End
-
-val () = cv_trans_deep_embedding EVAL Q1div2_def;
-
-Definition sqrtZ_def:
-  sqrtZ = 5n
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtZ_def;
-
-Definition sqrtcc_def:
-  sqrtcc = fpow sqrtZ sqrtQ
-End
-
-val () = cv_trans_deep_embedding cv_eval sqrtcc_def;
-
-Definition fsqrt_inner_loop_def:
-  fsqrt_inner_loop M t i =
-  if i ≥ M then M else
-  if t = 1 then i else
-    fsqrt_inner_loop M (fmul t t) (SUC i)
-Termination
-  WF_REL_TAC ‘measure (λ(m,t,i). m - i)’
-End
-
-val () = cv_trans fsqrt_inner_loop_def;
-
-Definition fsqrt_loop_def:
-  fsqrt_loop M c t R =
-  if t = 1 then R else
-  if t = 0 then 0 else let
-  i = fsqrt_inner_loop M (fmul t t) 1;
-  exponent = 2 ** (M - i - 1);
-  b = fpow c exponent;
-  c = fmul b b;
-  t = fmul t c;
-  R = fmul R b
-  in if i ≥ M then 0 else fsqrt_loop i c t R
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val () = cv_trans fsqrt_loop_def;
-
 Definition fsqrt_def:
-  fsqrt n =
-  if n = 0 then n else let
-  M = sqrtS;
-  t = fpow n sqrtQ;
-  R = fpow n Q1div2 in
-    fsqrt_loop M sqrtcc t R
+  fsqrt n = fpow n ((secp256k1P + 1) DIV 4)
 End
 
 val () = cv_trans fsqrt_def;
