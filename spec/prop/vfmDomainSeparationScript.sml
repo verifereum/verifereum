@@ -402,10 +402,15 @@ Proof
   \\ first_x_assum drule \\ rw[]
 QED
 
-Theorem return_ignores_extra_domain[simp]:
-  ignores_extra_domain (return x)
+Theorem ignores_extra_domain_pure[simp]:
+    ignores_extra_domain (return x)
+  ∧ ignores_extra_domain (assert e n)
+  ∧ (∀n. ignores_extra_domain (reraise n))
+  ∧ ignores_extra_domain finish
+  ∧ ignores_extra_domain revert
 Proof
-  rw[return_def, ignores_extra_domain_def]
+  rpt conj_tac
+  \\ rw[return_def, assert_def, reraise_def, finish_def, revert_def, ignores_extra_domain_def]
 QED
 
 val tac = rpt (
@@ -423,16 +428,21 @@ Proof
   \\ Cases_on`s.contexts` \\ gs[] \\ Cases_on`s'.contexts` \\ gs[]
 QED
 
-Theorem get_gas_left_ignores_extra_domain[simp]:
-  ignores_extra_domain get_gas_left
+Theorem ignores_extra_domain_context_reads[simp]:
+    ignores_extra_domain get_gas_left
+  ∧ ignores_extra_domain get_output_to
+  ∧ ignores_extra_domain get_return_data
+  ∧ ignores_extra_domain (get_call_data )
+  ∧ ignores_extra_domain get_callee
+  ∧ ignores_extra_domain get_static
+  ∧ ignores_extra_domain get_current_code
+  ∧ ignores_extra_domain get_caller
+  ∧ ignores_extra_domain get_value
 Proof
-  rw[get_gas_left_def] \\ tac
-QED
-
-Theorem assert_ignores_extra_domain[simp]:
-  ignores_extra_domain (assert e n)
-Proof
-  rw[assert_def, ignores_extra_domain_def]
+  rpt conj_tac
+  \\ rw[get_gas_left_def, get_output_to_def, get_return_data_def, get_call_data_def,
+        get_callee_def, get_static_def, get_current_code_def, get_caller_def, get_value_def]
+        \\ tac
 QED
 
 Theorem set_current_context_ignores_extra_domain[simp]:
@@ -449,40 +459,22 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem consume_gas_ignores_extra_domain[simp]:
-  ignores_extra_domain (consume_gas n)
+Theorem ignores_extra_domain_context_updates[simp]:
+    ignores_extra_domain (consume_gas n)
+  ∧ (∀n. ignores_extra_domain (set_return_data n))
+  ∧ ignores_extra_domain inc_pc
+  ∧ ignores_extra_domain (unuse_gas n)
+  ∧ (∀n. ignores_extra_domain (push_logs n))
+  ∧ (∀n. ignores_extra_domain (push_stack n))
+  ∧ ignores_extra_domain (write_memory n m)
+  ∧ ignores_extra_domain (pop_stack n)
+  ∧ ignores_extra_domain (expand_memory z)
+  ∧ ignores_extra_domain (set_jump_dest i)
 Proof
-  rw[consume_gas_def] \\ tac
-QED
-
-Theorem set_return_data_ignores_extra_domain[simp]:
-  ignores_extra_domain (set_return_data n)
-Proof
-  rw[set_return_data_def] \\ tac
-QED
-
-Theorem reraise_ignores_extra_domain[simp]:
-  ignores_extra_domain (reraise n)
-Proof
-  rw[reraise_def, ignores_extra_domain_def]
-QED
-
-Theorem inc_pc_ignores_extra_domain[simp]:
-  ignores_extra_domain inc_pc
-Proof
-  rw[inc_pc_def] \\ tac
-QED
-
-Theorem get_output_to_ignores_extra_domain[simp]:
-  ignores_extra_domain get_output_to
-Proof
-  rw[get_output_to_def] \\ tac
-QED
-
-Theorem get_return_data_ignores_extra_domain[simp]:
-  ignores_extra_domain get_return_data
-Proof
-  rw[get_return_data_def] \\ tac
+  rpt conj_tac
+  \\ rw[consume_gas_def, set_return_data_def, inc_pc_def, unuse_gas_def, push_logs_def,
+        push_stack_def, write_memory_def, pop_stack_def, expand_memory_def,
+        set_jump_dest_def] \\ tac
 QED
 
 Theorem get_num_contexts_ignores_extra_domain[simp]:
@@ -490,24 +482,6 @@ Theorem get_num_contexts_ignores_extra_domain[simp]:
 Proof
   rw[get_num_contexts_def, ignores_extra_domain_def, return_def]
   \\ irule EQ_SYM \\ irule domain_compatible_lengths \\ rw[]
-QED
-
-Theorem unuse_gas_ignores_extra_domain[simp]:
-  ignores_extra_domain (unuse_gas n)
-Proof
-  rw[unuse_gas_def] \\ tac
-QED
-
-Theorem push_logs_ignores_extra_domain[simp]:
-  ignores_extra_domain (push_logs n)
-Proof
-  rw[push_logs_def] \\ tac
-QED
-
-Theorem push_stack_ignores_extra_domain[simp]:
-  ignores_extra_domain (push_stack n)
-Proof
-  rw[push_stack_def] \\ tac
 QED
 
 Theorem update_gas_refund_ignores_extra_domain[simp]:
@@ -597,12 +571,6 @@ Proof
   \\ gvs[domain_accounts_def]
 QED
 
-Theorem write_memory_ignores_extra_domain[simp]:
-  ignores_extra_domain (write_memory n m)
-Proof
-  rw[write_memory_def] \\ tac
-QED
-
 Theorem handle_exception_ignores_extra_domain[simp]:
   ignores_extra_domain (handle_exception e)
 Proof
@@ -661,46 +629,17 @@ Proof
   \\ tac \\ rw[]
 QED
 
-Theorem finish_ignore_extra_domain[simp]:
-  ignores_extra_domain finish
+Theorem ignores_extra_domain_arithmetic_and_context[simp]:
+    ignores_extra_domain (step_binop x y)
+  ∧ (∀y. ignores_extra_domain (step_modop x y))
+  ∧ (∀y. ignores_extra_domain (step_monop x y))
+  ∧ (∀y. ignores_extra_domain (step_context x y))
+  ∧ (∀y. ignores_extra_domain (step_msgParams x y))
+  ∧ ignores_extra_domain step_exp
 Proof
-  rw[finish_def, ignores_extra_domain_def]
-QED
-
-Theorem pop_stack_ignores_extra_domain[simp]:
-  ignores_extra_domain (pop_stack n)
-Proof
-  rw[pop_stack_def] \\ tac
-QED
-
-Theorem step_binop_ignore_extra_domain[simp]:
-  ignores_extra_domain (step_binop x y)
-Proof
-  rw[step_binop_def] \\ tac
-QED
-
-Theorem step_modop_ignore_extra_domain[simp]:
-  ignores_extra_domain (step_modop x y)
-Proof
-  rw[step_modop_def] \\ tac
-QED
-
-Theorem step_monop_ignore_extra_domain[simp]:
-  ignores_extra_domain (step_monop x y)
-Proof
-  rw[step_monop_def] \\ tac
-QED
-
-Theorem step_context_ignore_extra_domain[simp]:
-  ignores_extra_domain (step_context x y)
-Proof
-  rw[step_context_def] \\ tac
-QED
-
-Theorem step_msgParams_ignore_extra_domain[simp]:
-  ignores_extra_domain (step_msgParams x y)
-Proof
-  rw[step_msgParams_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_binop_def, step_modop_def, step_monop_def, step_context_def, step_msgParams_def,
+        step_exp_def] \\ tac
 QED
 
 Theorem get_accounts_ignore_extra_domain_slot_bind:
@@ -935,60 +874,40 @@ Proof
   \\ gs[rollback_state_component_equality]
 QED
 
-Theorem step_balance_ignore_extra_domain[simp]:
-  ignores_extra_domain step_balance
+Theorem ignores_extra_domain_account_queries[simp]:
+    ignores_extra_domain step_balance
+  ∧ ignores_extra_domain step_ext_code_size
 Proof
-  rw[step_balance_def]
-  \\ irule bind_ignores_extra_domain \\ rw[]
-  \\ irule access_address_ignore_extra_domain_bind \\ rw[]
-  \\ rw[ignore_bind_def]
-  \\ irule ignores_extra_domain_imp_pred_bind
-  \\ reverse(rw[])
-  >- (
-    gs[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
-       return_def, fail_def, assert_def, CaseEq"sum", CaseEq"prod", CaseEq"bool"]
-    \\ pop_assum mp_tac \\ rw[]
-    \\ pop_assum mp_tac \\ rw[]
-    \\ pop_assum mp_tac
-    \\ rw[set_current_context_def, return_def] )
-  \\ irule get_accounts_ignore_extra_domain_pred_bind
-  \\ rw[]
-  >- gs[domain_compatible_def, states_agree_modulo_accounts_def]
-  >- (
-    gs[accounts_agree_modulo_storage_def, lookup_account_def,
-       account_state_component_equality, fIN_IN] )
-  \\ irule ignores_extra_domain_pred_imp
-  \\ rw[]
+  rpt conj_tac
+  \\ (rw[step_balance_def, step_ext_code_size_def]
+    \\ irule bind_ignores_extra_domain \\ rw[]
+    \\ irule access_address_ignore_extra_domain_bind \\ rw[]
+    \\ rw[ignore_bind_def]
+    \\ irule ignores_extra_domain_imp_pred_bind
+    \\ reverse(rw[])
+    >- (
+      gs[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
+         return_def, fail_def, assert_def, CaseEq"sum", CaseEq"prod", CaseEq"bool"]
+      \\ pop_assum mp_tac \\ rw[]
+      \\ pop_assum mp_tac \\ rw[]
+      \\ pop_assum mp_tac
+      \\ rw[set_current_context_def, return_def] )
+    \\ irule get_accounts_ignore_extra_domain_pred_bind
+    \\ rw[]
+    >- gs[domain_compatible_def, states_agree_modulo_accounts_def]
+    >- (
+      gs[accounts_agree_modulo_storage_def, lookup_account_def,
+         account_state_component_equality, fIN_IN] )
+    \\ irule ignores_extra_domain_pred_imp
+    \\ rw[] )
 QED
 
-Theorem step_exp_ignore_extra_domain[simp]:
-  ignores_extra_domain step_exp
+Theorem ignores_extra_domain_memory_reads[simp]:
+    ignores_extra_domain (read_memory y z)
+  ∧ ignores_extra_domain (memory_expansion_info y z)
 Proof
-  rw[step_exp_def] \\ tac
-QED
-
-Theorem expand_memory_ignores_extra_domain[simp]:
-  ignores_extra_domain (expand_memory z)
-Proof
-  rw[expand_memory_def] \\ tac
-QED
-
-Theorem read_memory_ignores_extra_domain[simp]:
-  ignores_extra_domain (read_memory y z)
-Proof
-  rw[read_memory_def] \\ tac
-QED
-
-Theorem memory_expansion_info_ignores_extra_domain[simp]:
-  ignores_extra_domain (memory_expansion_info y z)
-Proof
-  rw[memory_expansion_info_def] \\ tac
-QED
-
-Theorem step_keccak256_ignore_extra_domain[simp]:
-  ignores_extra_domain step_keccak256
-Proof
-  rw[step_keccak256_def] \\ tac
+  rpt conj_tac
+  \\ rw[read_memory_def, memory_expansion_info_def] \\ tac
 QED
 
 Theorem copy_to_memory_ignore_extra_domain[simp]:
@@ -997,50 +916,6 @@ Theorem copy_to_memory_ignore_extra_domain[simp]:
 Proof
   rw[copy_to_memory_def, max_expansion_range_def] \\ tac
   \\ BasicProvers.TOP_CASE_TAC \\ gvs[] \\ tac
-QED
-
-Theorem step_copy_to_memory_ignore_extra_domain[simp]:
-  (∀f. y = SOME f ⇒ ignores_extra_domain f) ⇒
-  ignores_extra_domain (step_copy_to_memory x y)
-Proof
-  rw[step_copy_to_memory_def] \\ tac
-QED
-
-Theorem get_call_data_ignores_extra_domain[simp]:
-  ignores_extra_domain (get_call_data )
-Proof
-  rw[get_call_data_def] \\ tac
-QED
-
-Theorem step_call_data_load_ignore_extra_domain[simp]:
-  ignores_extra_domain step_call_data_load
-Proof
-  rw[step_call_data_load_def] \\ tac
-QED
-
-Theorem step_ext_code_size_ignore_extra_domain[simp]:
-  ignores_extra_domain step_ext_code_size
-Proof
-  rw[step_ext_code_size_def]
-  \\ irule bind_ignores_extra_domain \\ rw[]
-  \\ irule access_address_ignore_extra_domain_bind \\ rw[]
-  \\ rw[ignore_bind_def]
-  \\ irule ignores_extra_domain_imp_pred_bind
-  \\ reverse(rw[])
-  >- (
-    gs[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
-       return_def, fail_def, assert_def, CaseEq"sum", CaseEq"prod", CaseEq"bool"]
-    \\ pop_assum mp_tac \\ rw[]
-    \\ pop_assum mp_tac \\ rw[]
-    \\ pop_assum mp_tac
-    \\ rw[set_current_context_def, return_def] )
-  \\ irule get_accounts_ignore_extra_domain_pred_bind \\ rw[]
-  >- gs[domain_compatible_def, states_agree_modulo_accounts_def]
-  >- (
-    gs[accounts_agree_modulo_storage_def, lookup_account_def,
-       account_state_component_equality, fIN_IN] )
-  \\ irule ignores_extra_domain_pred_imp
-  \\ rw[]
 QED
 
 Theorem step_ext_code_hash_ignore_extra_domain[simp]:
@@ -1128,40 +1003,36 @@ Proof
   \\ gvs[domain_compatible_def, states_agree_modulo_accounts_def]
 QED
 
-Theorem step_txParams_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_txParams x y)
+Theorem ignores_extra_domain_block_queries[simp]:
+    ignores_extra_domain (step_txParams x y)
+  ∧ ignores_extra_domain step_block_hash
+  ∧ ignores_extra_domain step_blob_hash
 Proof
-  rw[step_txParams_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_txParams_def, step_block_hash_def, step_blob_hash_def] \\ tac
 QED
 
-Theorem get_return_data_check_ignores_extra_domain[simp]:
-  ignores_extra_domain (get_return_data_check x y)
+Theorem ignores_extra_domain_handler_checks[simp]:
+    ignores_extra_domain (get_return_data_check x y)
+  ∧ ignores_extra_domain assert_not_static
 Proof
-  rw[get_return_data_check_def] \\ tac
+  rpt conj_tac
+  \\ rw[get_return_data_check_def, assert_not_static_def] \\ tac
 QED
 
-Theorem step_return_data_copy_ignore_extra_domain[simp]:
-  ignores_extra_domain step_return_data_copy
+Theorem ignores_extra_domain_memory_and_data_steps[simp]:
+    ignores_extra_domain step_keccak256
+  ∧ (∀x y. ((∀f. y = SOME f ⇒ ignores_extra_domain f) ⇒
+       ignores_extra_domain (step_copy_to_memory x y)))
+  ∧ ignores_extra_domain step_call_data_load
+  ∧ ignores_extra_domain step_return_data_copy
+  ∧ ignores_extra_domain step_mload
+  ∧ ignores_extra_domain (step_mstore x)
+  ∧ (∀n. ignores_extra_domain (step_return n))
 Proof
-  rw[step_return_data_copy_def] \\ tac
-QED
-
-Theorem step_block_hash_ignore_extra_domain[simp]:
-  ignores_extra_domain step_block_hash
-Proof
-  rw[step_block_hash_def] \\ tac
-QED
-
-Theorem step_blob_hash_ignore_extra_domain[simp]:
-  ignores_extra_domain step_blob_hash
-Proof
-  rw[step_blob_hash_def] \\ tac
-QED
-
-Theorem get_callee_ignores_extra_domain[simp]:
-  ignores_extra_domain get_callee
-Proof
-  rw[get_callee_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_keccak256_def, step_copy_to_memory_def, step_call_data_load_def,
+        step_return_data_copy_def, step_mload_def, step_mstore_def, step_return_def] \\ tac
 QED
 
 Theorem step_self_balance_ignore_extra_domain:
@@ -1202,22 +1073,17 @@ Proof
   )
 QED
 
-Theorem step_pop_ignores_extra_domain[simp]:
-  ignores_extra_domain step_pop
+Theorem ignores_extra_domain_stack_and_jump_steps[simp]:
+    ignores_extra_domain step_pop
+  ∧ ignores_extra_domain step_jump
+  ∧ ignores_extra_domain step_jumpi
+  ∧ ignores_extra_domain (step_push x y)
+  ∧ (∀x. ignores_extra_domain (step_dup x))
+  ∧ ignores_extra_domain (step_swap n)
 Proof
-  rw[step_pop_def] \\ tac
-QED
-
-Theorem step_mload_ignores_extra_domain[simp]:
-  ignores_extra_domain step_mload
-Proof
-  rw[step_mload_def] \\ tac
-QED
-
-Theorem step_mstore_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_mstore x)
-Proof
-  rw[step_mstore_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_pop_def, step_jump_def, step_jumpi_def, step_push_def, step_dup_def,
+        step_swap_def] \\ tac
 QED
 
 Theorem get_tStorage_ignores_extra_domain[simp]:
@@ -1252,78 +1118,6 @@ Proof
   >- ( irule ignores_extra_domain_pred_imp \\ rw[])
 QED
 
-Theorem set_jump_dest_ignores_extra_domain[simp]:
-  ignores_extra_domain (set_jump_dest i)
-Proof
-  rw[set_jump_dest_def] \\ tac
-QED
-
-Theorem step_jump_ignores_extra_domain[simp]:
-  ignores_extra_domain step_jump
-Proof
-  rw[step_jump_def] \\ tac
-QED
-
-Theorem step_jumpi_ignores_extra_domain[simp]:
-  ignores_extra_domain step_jumpi
-Proof
-  rw[step_jumpi_def] \\ tac
-QED
-
-Theorem step_push_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_push x y)
-Proof
-  rw[step_push_def] \\ tac
-QED
-
-Theorem step_dup_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_dup x)
-Proof
-  rw[step_dup_def] \\ tac
-QED
-
-Theorem get_static_ignores_extra_domain[simp]:
-  ignores_extra_domain get_static
-Proof
-  rw[get_static_def] \\ tac
-QED
-
-Theorem assert_not_static_ignores_extra_domain[simp]:
-  ignores_extra_domain assert_not_static
-Proof
-  rw[assert_not_static_def] \\ tac
-QED
-
-Theorem step_log_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_log x)
-Proof
-  rw[step_log_def] \\ tac
-QED
-
-Theorem step_swap_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_swap n)
-Proof
-  rw[step_swap_def] \\ tac
-QED
-
-Theorem revert_ignores_extra_domain[simp]:
-  ignores_extra_domain revert
-Proof
-  rw[ignores_extra_domain_def, revert_def]
-QED
-
-Theorem step_return_ignores_extra_domain[simp]:
-  ignores_extra_domain (step_return n)
-Proof
-  rw[step_return_def] \\ tac
-QED
-
-Theorem get_current_code_ignores_extra_domain[simp]:
-  ignores_extra_domain get_current_code
-Proof
-  rw[get_current_code_def] \\ tac
-QED
-
 Theorem set_tStorage_ignores_extra_domain[simp]:
   ignores_extra_domain (set_tStorage z)
 Proof
@@ -1334,10 +1128,12 @@ Proof
   \\ CASE_TAC \\ gs[]
 QED
 
-Theorem write_transient_storage_ignores_extra_domain[simp]:
-  ignores_extra_domain (write_transient_storage x y z)
+Theorem ignores_extra_domain_log_and_storage[simp]:
+    (∀x. ignores_extra_domain (step_log x))
+  ∧ ignores_extra_domain (write_transient_storage x y z)
 Proof
-  rw[write_transient_storage_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_log_def, write_transient_storage_def] \\ tac
 QED
 
 Theorem get_original_ignores_extra_domain_pred_bind:
@@ -1749,16 +1545,12 @@ Proof
   \\ gvs[account_state_component_equality] \\ rw[]
 QED
 
-Theorem abort_unuse_ignores_extra_domain[simp]:
-  ignores_extra_domain (abort_unuse x)
+Theorem ignores_extra_domain_aborts[simp]:
+    ignores_extra_domain (abort_unuse x)
+  ∧ ignores_extra_domain (abort_call_value x)
 Proof
-  rw[abort_unuse_def] \\ tac
-QED
-
-Theorem abort_call_value_ignores_extra_domain[simp]:
-  ignores_extra_domain (abort_call_value x)
-Proof
-  rw[abort_call_value_def] \\ tac
+  rpt conj_tac
+  \\ rw[abort_unuse_def, abort_call_value_def] \\ tac
 QED
 
 Theorem abort_create_exists_ignores_extra_domain[simp]:
@@ -1774,18 +1566,6 @@ Proof
   \\ gvs[accounts_agree_modulo_storage_def, update_account_def,
          APPLY_UPDATE_THM, account_state_component_equality]
   \\ rw[]
-QED
-
-Theorem get_caller_ignores_extra_domain[simp]:
-  ignores_extra_domain get_caller
-Proof
-  rw[get_caller_def] \\ tac
-QED
-
-Theorem get_value_ignores_extra_domain[simp]:
-  ignores_extra_domain get_value
-Proof
-  rw[get_value_def] \\ tac
 QED
 
 Theorem fail_ignores_extra_domain[simp]:
