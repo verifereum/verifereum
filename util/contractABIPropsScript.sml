@@ -576,15 +576,6 @@ Overload abi_static_prefix[local] =
   “λat. ∀bs. valid_enc at bs ∧ static_length at ≤ LENGTH bs ⇒
        enc at (dec at bs) = TAKE (static_length at) bs”
 
-Theorem word_bytes_roundtrip_256[local]:
-  LENGTH bs = 32 ==>
-  word_to_bytes (word_of_bytes T (0w : bytes32) bs) T = bs
-Proof
-  rw[LIST_EQ_REWRITE, LENGTH_word_to_bytes] >>
-  simp[word_to_bytes_def, EL_word_to_bytes_aux, get_byte_word_of_bytes_be,
-       first_byte_at_0w, dimword_def]
-QED
-
 Theorem abi_static_prefix_numbers[local]:
   (!n. abi_static_prefix (Uint n)) /\ (!n. abi_static_prefix (Int n)) /\
   abi_static_prefix Address /\ abi_static_prefix Bool /\
@@ -592,7 +583,7 @@ Theorem abi_static_prefix_numbers[local]:
 Proof
   rpt conj_tac >> rpt gen_tac >>
   simp[BETA_THM] >> rpt strip_tac >>
-  irule word_bytes_roundtrip_256 >> simp[LENGTH_TAKE_EQ]
+  irule byteTheory.word_to_bytes_word_of_bytes >> simp[LENGTH_TAKE_EQ]
 QED
 
 Theorem abi_zero_bytes_replicate:
@@ -749,7 +740,7 @@ Theorem abi_valid_array_count_bytes[local]:
   word_to_bytes (n2w (abi_head_word bs):bytes32) T = TAKE 32 bs
 Proof
   strip_tac >> simp[dec_number_def] >>
-  irule word_bytes_roundtrip_256 >> simp[LENGTH_TAKE_EQ]
+  irule byteTheory.word_to_bytes_word_of_bytes >> simp[LENGTH_TAKE_EQ]
 QED
 
 Theorem enc_static_dynarray_tuple[local]:
