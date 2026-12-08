@@ -1093,10 +1093,17 @@ Proof
   \\ simp[preserves_wf_accounts_def, SND_readers]
 QED
 
-Theorem preserves_wf_accounts_assert[simp]:
-  preserves_wf_accounts (assert b e)
+Theorem preserves_wf_accounts_pure[simp]:
+    preserves_wf_accounts (assert b e)
+  ∧ preserves_wf_accounts (return x)
+  ∧ (∀x. preserves_wf_accounts (fail x))
+  ∧ preserves_wf_accounts finish
+  ∧ preserves_wf_accounts revert
+  ∧ (∀e. preserves_wf_accounts (reraise e))
 Proof
-  rw[preserves_wf_accounts_def, assert_def]
+  rpt conj_tac
+  \\ rw[preserves_wf_accounts_def, assert_def, return_def, fail_def, finish_def,
+        revert_def, reraise_def]
 QED
 
 Theorem preserves_wf_accounts_set_current_context[simp]:
@@ -1108,96 +1115,27 @@ Proof
   \\ Cases_on`s.contexts` \\ gs[]
 QED
 
-Theorem preserves_wf_accounts_return[simp]:
-  preserves_wf_accounts (return x)
-Proof
-  rw[return_def, preserves_wf_accounts_def]
-QED
-
-Theorem preserves_wf_accounts_fail[simp]:
-  preserves_wf_accounts (fail x)
-Proof
-  rw[fail_def, preserves_wf_accounts_def]
-QED
-
 val tac =
   rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
        (irule preserves_wf_accounts_ignore_bind \\ rw[]));
 
-Theorem preserves_wf_accounts_pop_stack[simp]:
-  preserves_wf_accounts (pop_stack n)
+Theorem preserves_wf_accounts_head_context_ops[simp]:
+    preserves_wf_accounts (pop_stack n)
+  ∧ preserves_wf_accounts (consume_gas n)
+  ∧ (∀n. preserves_wf_accounts (push_stack n))
+  ∧ preserves_wf_accounts (write_memory c e)
+  ∧ preserves_wf_accounts (expand_memory c)
+  ∧ (∀x. preserves_wf_accounts (set_jump_dest x))
+  ∧ (∀x. preserves_wf_accounts (push_logs x))
+  ∧ (∀x. preserves_wf_accounts (set_return_data x))
+  ∧ preserves_wf_accounts (unuse_gas x)
+  ∧ preserves_wf_accounts inc_pc
 Proof
-  rw[pop_stack_def] \\ tac
-QED
-
-Theorem preserves_wf_accounts_consume_gas[simp]:
-  preserves_wf_accounts (consume_gas n)
-Proof
-  rw[consume_gas_def] \\ tac
-QED
-
-Theorem preserves_wf_accounts_push_stack[simp]:
-  preserves_wf_accounts (push_stack n)
-Proof
-  rw[push_stack_def] \\ tac
-QED
-
-Theorem preserves_wf_accounts_step_binop[simp]:
-  preserves_wf_accounts (step_binop x y)
-Proof
-  rw[step_binop_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_modop[simp]:
-  preserves_wf_accounts (step_modop x y)
-Proof
-  rw[step_modop_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_monop[simp]:
-  preserves_wf_accounts (step_monop x y)
-Proof
-  rw[step_monop_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_txParams[simp]:
-  preserves_wf_accounts (step_txParams x y)
-Proof
-  rw[step_txParams_def]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_context[simp]:
-  preserves_wf_accounts (step_context x y)
-Proof
-  rw[step_context_def]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_msgParams[simp]:
-  preserves_wf_accounts (step_msgParams x y)
-Proof
-  rw[step_msgParams_def]
-QED
-
-Theorem preserves_wf_accounts_write_memory[simp]:
-  preserves_wf_accounts (write_memory c e)
-Proof
-  rw[write_memory_def] \\ tac
-QED
-
-Theorem preserves_wf_accounts_expand_memory[simp]:
-  preserves_wf_accounts (expand_memory c)
-Proof
-  rw[expand_memory_def] \\ tac
+  rpt conj_tac
+  \\ rw[pop_stack_def, consume_gas_def, push_stack_def, write_memory_def,
+        expand_memory_def, set_jump_dest_def, push_logs_def, set_return_data_def,
+        unuse_gas_def, inc_pc_def]
+  \\ tac
 QED
 
 Theorem preserves_wf_accounts_copy_to_memory[simp]:
@@ -1222,58 +1160,60 @@ Proof
   \\ irule preserves_wf_accounts_bind \\ rw[]
 QED
 
-Theorem preserves_wf_accounts_step_exp[simp]:
-  preserves_wf_accounts step_exp
+Theorem preserves_wf_accounts_access[simp]:
+    preserves_wf_accounts (access_address a)
+  ∧ (∀a. preserves_wf_accounts (access_slot a))
 Proof
-  rw[step_exp_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_keccak256[simp]:
-  preserves_wf_accounts step_keccak256
-Proof
-  rw[step_keccak256_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_access_address[simp]:
-  preserves_wf_accounts (access_address a)
-Proof
-  rw[access_address_def, preserves_wf_accounts_def, return_def, fail_def,
-     domain_check_def, bind_def, ignore_bind_def, set_domain_def]
+  rpt conj_tac
+  \\ rw[access_address_def, access_slot_def, preserves_wf_accounts_def, return_def,
+        fail_def, domain_check_def, bind_def, ignore_bind_def, set_domain_def]
   \\ rw[] \\ TOP_CASE_TAC \\ rw[] \\ gs[all_accounts_def]
 QED
 
-Theorem preserves_wf_accounts_access_slot[simp]:
-  preserves_wf_accounts (access_slot a)
+Theorem preserves_wf_accounts_opcodes[simp]:
+    preserves_wf_accounts (step_binop x y)
+  ∧ (∀x y. preserves_wf_accounts (step_modop x y))
+  ∧ (∀x y. preserves_wf_accounts (step_monop x y))
+  ∧ (∀x y. preserves_wf_accounts (step_txParams x y))
+  ∧ (∀x y. preserves_wf_accounts (step_context x y))
+  ∧ preserves_wf_accounts step_exp
+  ∧ preserves_wf_accounts step_keccak256
+  ∧ preserves_wf_accounts step_balance
+  ∧ preserves_wf_accounts step_call_data_load
+  ∧ preserves_wf_accounts step_ext_code_size
+  ∧ preserves_wf_accounts step_ext_code_hash
+  ∧ preserves_wf_accounts step_block_hash
+  ∧ preserves_wf_accounts step_self_balance
+  ∧ preserves_wf_accounts step_pop
+  ∧ preserves_wf_accounts step_mload
+  ∧ (∀x. preserves_wf_accounts (step_mstore x))
+  ∧ (∀x. preserves_wf_accounts (step_sload x))
+  ∧ preserves_wf_accounts step_jump
+  ∧ preserves_wf_accounts step_jumpi
+  ∧ (∀x y. preserves_wf_accounts (step_push x y))
+  ∧ (∀x. preserves_wf_accounts (step_dup x))
+  ∧ (∀x. preserves_wf_accounts (step_swap x))
+  ∧ (∀x. preserves_wf_accounts (step_log x))
+  ∧ (∀x. preserves_wf_accounts (step_return x))
+  ∧ preserves_wf_accounts step_blob_hash
+  ∧ (∀x. preserves_wf_accounts (abort_unuse x))
+  ∧ (∀x. preserves_wf_accounts (abort_call_value x))
 Proof
-  rw[access_slot_def, preserves_wf_accounts_def, return_def, fail_def,
-     domain_check_def, bind_def, ignore_bind_def, set_domain_def]
-  \\ rw[] \\ TOP_CASE_TAC \\ rw[] \\ gs[all_accounts_def]
+  rpt conj_tac
+  \\ rw[step_binop_def, step_modop_def, step_monop_def, step_txParams_def,
+        step_context_def, step_exp_def, step_keccak256_def, step_balance_def,
+        step_call_data_load_def, step_ext_code_size_def, step_ext_code_hash_def,
+        step_block_hash_def, step_self_balance_def, step_pop_def, step_mload_def,
+        step_mstore_def, step_sload_def, step_jump_def, step_jumpi_def, step_push_def,
+        step_dup_def, step_swap_def, step_log_def, step_return_def,
+        step_blob_hash_def, abort_unuse_def, abort_call_value_def]
+  \\ tac
 QED
 
-Theorem preserves_wf_accounts_step_balance[simp]:
-  preserves_wf_accounts step_balance
+Theorem preserves_wf_accounts_step_msgParams[simp]:
+  preserves_wf_accounts (step_msgParams x y)
 Proof
-  rw[step_balance_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_call_data_load[simp]:
-  preserves_wf_accounts step_call_data_load
-Proof
-  rw[step_call_data_load_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
+  rw[step_msgParams_def]
 QED
 
 Theorem preserves_wf_accounts_step_ext_code_copy[simp]:
@@ -1286,26 +1226,6 @@ Proof
   \\ rw[]
 QED
 
-Theorem preserves_wf_accounts_step_ext_code_size[simp]:
-  preserves_wf_accounts step_ext_code_size
-Proof
-  rw[step_ext_code_size_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_ext_code_hash[simp]:
-  preserves_wf_accounts step_ext_code_hash
-Proof
-  rw[step_ext_code_hash_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
 Theorem preserves_wf_accounts_step_return_data_copy[simp]:
   preserves_wf_accounts step_return_data_copy
 Proof
@@ -1313,60 +1233,6 @@ Proof
   \\ irule preserves_wf_accounts_bind \\ rw[]
   \\ irule preserves_wf_accounts_copy_to_memory
   \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_block_hash[simp]:
-  preserves_wf_accounts step_block_hash
-Proof
-  rw[step_block_hash_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_self_balance[simp]:
-  preserves_wf_accounts step_self_balance
-Proof
-  rw[step_self_balance_def]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_pop[simp]:
-  preserves_wf_accounts step_pop
-Proof
-  rw[step_pop_def]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_mload[simp]:
-  preserves_wf_accounts step_mload
-Proof
-  rw[step_mload_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_mstore[simp]:
-  preserves_wf_accounts (step_mstore x)
-Proof
-  rw[step_mstore_def]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-  \\ irule preserves_wf_accounts_ignore_bind \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_step_sload[simp]:
-  preserves_wf_accounts (step_sload x)
-Proof
-  rw[step_sload_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
 QED
 
 Theorem preserves_wf_accounts_bind_get_rollback:
@@ -1387,76 +1253,13 @@ val tac =
        (irule preserves_wf_accounts_bind \\ rw[]) ORELSE
        (irule preserves_wf_accounts_ignore_bind \\ rw[]));
 
-Theorem preserves_wf_accounts_set_jump_dest[simp]:
-  preserves_wf_accounts (set_jump_dest x)
+Theorem preserves_wf_accounts_rollback_updates[simp]:
+    (∀x. preserves_wf_accounts (set_tStorage x))
+  ∧ preserves_wf_accounts (add_to_delete x)
 Proof
-  rw[set_jump_dest_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_step_jump[simp]:
-  preserves_wf_accounts step_jump
-Proof
-  rw[step_jump_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_step_jumpi[simp]:
-  preserves_wf_accounts step_jumpi
-Proof
-  rw[step_jumpi_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_step_push[simp]:
-  preserves_wf_accounts (step_push x y)
-Proof
-  rw[step_push_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_step_dup[simp]:
-  preserves_wf_accounts (step_dup x)
-Proof
-  rw[step_dup_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_step_swap[simp]:
-  preserves_wf_accounts (step_swap x)
-Proof
-  rw[step_swap_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_push_logs[simp]:
-  preserves_wf_accounts (push_logs x)
-Proof
-  rw[push_logs_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_step_log[simp]:
-  preserves_wf_accounts (step_log x)
-Proof
-  rw[step_log_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_set_tStorage[simp]:
-  preserves_wf_accounts (set_tStorage x)
-Proof
-  rw[set_tStorage_def, preserves_wf_accounts_def, return_def, all_accounts_def]
-QED
-
-Theorem preserves_wf_accounts_write_transient_storage[simp]:
-  preserves_wf_accounts (write_transient_storage x y z)
-Proof
-  rw[write_transient_storage_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
+  rpt conj_tac
+  \\ rw[set_tStorage_def, add_to_delete_def, preserves_wf_accounts_def, return_def,
+        all_accounts_def]
 QED
 
 Theorem preserves_wf_accounts_write_storage[simp]:
@@ -1477,12 +1280,13 @@ Proof
   tac
 QED
 
-Theorem preserves_wf_accounts_step_sstore_gas_consumption[simp]:
-  preserves_wf_accounts (step_sstore_gas_consumption x y z)
+Theorem preserves_wf_accounts_sstore_helpers[simp]:
+    preserves_wf_accounts (write_transient_storage x y z)
+  ∧ preserves_wf_accounts (step_sstore_gas_consumption x y z)
 Proof
-  rw[step_sstore_gas_consumption_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
+  rpt conj_tac
+  \\ rw[write_transient_storage_def, step_sstore_gas_consumption_def]
+  \\ tac
 QED
 
 Theorem preserves_wf_accounts_step_sstore[simp]:
@@ -1491,38 +1295,6 @@ Proof
   rw[step_sstore_def] >>
   rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
        (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_finish[simp]:
-  preserves_wf_accounts finish
-Proof
-  rw[finish_def, preserves_wf_accounts_def]
-QED
-
-Theorem preserves_wf_accounts_revert[simp]:
-  preserves_wf_accounts revert
-Proof
-  rw[revert_def, preserves_wf_accounts_def]
-QED
-
-Theorem preserves_wf_accounts_set_return_data[simp]:
-  preserves_wf_accounts (set_return_data x)
-Proof
-  rw[set_return_data_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_step_return[simp]:
-  preserves_wf_accounts (step_return x)
-Proof
-  rw[step_return_def] >>
-  rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_add_to_delete[simp]:
-  preserves_wf_accounts (add_to_delete x)
-Proof
-  rw[add_to_delete_def, preserves_wf_accounts_def, return_def, all_accounts_def]
 QED
 
 val defs = [bind_def, ignore_bind_def, access_address_def,
@@ -1556,30 +1328,6 @@ Proof
   \\ gs[wf_accounts_def, update_account_def, transfer_value_def,
         all_accounts_def, lookup_account_def]
   \\ rw[APPLY_UPDATE_THM, lookup_account_def] \\ rw[]
-QED
-
-Theorem preserves_wf_accounts_unuse_gas[simp]:
-  preserves_wf_accounts (unuse_gas x)
-Proof
-  rw[unuse_gas_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_inc_pc[simp]:
-  preserves_wf_accounts inc_pc
-Proof
-  rw[inc_pc_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_abort_unuse[simp]:
-  preserves_wf_accounts (abort_unuse x)
-Proof
-  rw[abort_unuse_def] >> tac
-QED
-
-Theorem preserves_wf_accounts_abort_call_value[simp]:
-  preserves_wf_accounts (abort_call_value x)
-Proof
-  rw[abort_call_value_def] >> tac
 QED
 
 Theorem preserves_wf_accounts_set_rollback:
@@ -1909,12 +1657,6 @@ Proof
   \\ gvs[lookup_account_def]
 QED
 
-Theorem preserves_wf_accounts_step_blob_hash[simp]:
-  preserves_wf_accounts step_blob_hash
-Proof
-  rw[step_blob_hash_def] \\ tac
-QED
-
 Theorem preserves_wf_accounts_step_inst[simp]:
   preserves_wf_accounts (step_inst op)
 Proof
@@ -1949,12 +1691,6 @@ Proof
   \\ gs[all_accounts_def]
   \\ Cases_on`s.contexts` \\ gs[set_rollback_def, return_def]
   \\ Cases_on`t` \\ gs[]
-QED
-
-Theorem preserves_wf_accounts_reraise[simp]:
-  preserves_wf_accounts (reraise e)
-Proof
-  rw[reraise_def, preserves_wf_accounts_def]
 QED
 
 Theorem preserves_wf_accounts_step[simp]:
@@ -2100,10 +1836,17 @@ Proof
   \\ simp[limits_num_contexts_def, SND_readers, SND_contexts_update]
 QED
 
-Theorem limits_num_contexts_assert[simp]:
-  limits_num_contexts n n (assert b e)
+Theorem limits_num_contexts_pure[simp]:
+    limits_num_contexts n n (assert b e)
+  ∧ limits_num_contexts n n (return x)
+  ∧ (∀x. limits_num_contexts n n (fail x))
+  ∧ limits_num_contexts n n finish
+  ∧ limits_num_contexts n n revert
+  ∧ (∀e. limits_num_contexts n n (reraise e))
 Proof
-  rw[limits_num_contexts_def, assert_def]
+  rpt conj_tac
+  \\ rw[limits_num_contexts_def, assert_def, return_def, fail_def, finish_def,
+        revert_def, reraise_def]
 QED
 
 Theorem limits_num_contexts_set_current_context[simp]:
@@ -2115,87 +1858,28 @@ Proof
   \\ Cases_on`s.contexts` \\ gs[]
 QED
 
-Theorem limits_num_contexts_return[simp]:
-  limits_num_contexts n n (return x)
-Proof
-  rw[return_def, limits_num_contexts_def]
-QED
-
-Theorem limits_num_contexts_fail[simp]:
-  limits_num_contexts n n (fail x)
-Proof
-  rw[fail_def, limits_num_contexts_def]
-QED
-
 val tac = rpt (
   (irule limits_num_contexts_bind_same \\ rw[]) ORELSE
   (irule limits_num_contexts_ignore_bind_same \\ rw[])
 )
 
-Theorem limits_num_contexts_pop_stack[simp]:
-  limits_num_contexts n n (pop_stack m)
+Theorem limits_num_contexts_head_context_ops[simp]:
+    limits_num_contexts n n (pop_stack m)
+  ∧ limits_num_contexts n n (consume_gas m)
+  ∧ (∀m. limits_num_contexts n n (push_stack m))
+  ∧ limits_num_contexts n n (write_memory c e)
+  ∧ limits_num_contexts n n (expand_memory c)
+  ∧ (∀x. limits_num_contexts n n (set_jump_dest x))
+  ∧ (∀x. limits_num_contexts n n (push_logs x))
+  ∧ (∀x. limits_num_contexts n n (set_return_data x))
+  ∧ limits_num_contexts n n (unuse_gas x)
+  ∧ limits_num_contexts n n inc_pc
 Proof
-  rw[pop_stack_def] \\ tac
-QED
-
-Theorem limits_num_contexts_consume_gas[simp]:
-  limits_num_contexts n n (consume_gas m)
-Proof
-  rw[consume_gas_def] \\ tac
-QED
-
-Theorem limits_num_contexts_push_stack[simp]:
-  limits_num_contexts n n (push_stack m)
-Proof
-  rw[push_stack_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_binop[simp]:
-  limits_num_contexts n n (step_binop x y)
-Proof
-  rw[step_binop_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_modop[simp]:
-  limits_num_contexts n n (step_modop x y)
-Proof
-  rw[step_modop_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_monop[simp]:
-  limits_num_contexts n n (step_monop x y)
-Proof
-  rw[step_monop_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_txParams[simp]:
-  limits_num_contexts n n (step_txParams x y)
-Proof
-  rw[step_txParams_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_context[simp]:
-  limits_num_contexts n n (step_context x y)
-Proof
-  rw[step_context_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_msgParams[simp]:
-  limits_num_contexts n n (step_msgParams x y)
-Proof
-  rw[step_msgParams_def]
-QED
-
-Theorem limits_num_contexts_write_memory[simp]:
-  limits_num_contexts n n (write_memory c e)
-Proof
-  rw[write_memory_def] \\ tac
-QED
-
-Theorem limits_num_contexts_expand_memory[simp]:
-  limits_num_contexts n n (expand_memory c)
-Proof
-  rw[expand_memory_def] \\ tac
+  rpt conj_tac
+  \\ rw[pop_stack_def, consume_gas_def, push_stack_def, write_memory_def,
+        expand_memory_def, set_jump_dest_def, push_logs_def, set_return_data_def,
+        unuse_gas_def, inc_pc_def]
+  \\ tac
 QED
 
 Theorem limits_num_contexts_copy_to_memory[simp]:
@@ -2219,142 +1903,53 @@ Proof
   rw[step_copy_to_memory_def] \\ tac
 QED
 
-Theorem limits_num_contexts_step_exp[simp]:
-  limits_num_contexts n n step_exp
+Theorem limits_num_contexts_opcodes[simp]:
+    limits_num_contexts n n (step_binop x y)
+  ∧ (∀x y. limits_num_contexts n n (step_modop x y))
+  ∧ (∀x y. limits_num_contexts n n (step_monop x y))
+  ∧ (∀x y. limits_num_contexts n n (step_txParams x y))
+  ∧ (∀x y. limits_num_contexts n n (step_context x y))
+  ∧ limits_num_contexts n n step_exp
+  ∧ limits_num_contexts n n step_keccak256
+  ∧ limits_num_contexts n n step_balance
+  ∧ limits_num_contexts n n step_call_data_load
+  ∧ limits_num_contexts n n step_ext_code_size
+  ∧ limits_num_contexts n n step_ext_code_hash
+  ∧ limits_num_contexts n n step_block_hash
+  ∧ limits_num_contexts n n step_self_balance
+  ∧ limits_num_contexts n n step_pop
+  ∧ limits_num_contexts n n step_mload
+  ∧ (∀x. limits_num_contexts n n (step_mstore x))
+  ∧ (∀x. limits_num_contexts n n (step_sload x))
+  ∧ limits_num_contexts n n step_jump
+  ∧ limits_num_contexts n n step_jumpi
+  ∧ (∀x y. limits_num_contexts n n (step_push x y))
+  ∧ (∀x. limits_num_contexts n n (step_dup x))
+  ∧ (∀x. limits_num_contexts n n (step_swap x))
+  ∧ (∀x. limits_num_contexts n n (step_log x))
+  ∧ (∀x. limits_num_contexts n n (step_return x))
+  ∧ limits_num_contexts n n step_blob_hash
+  ∧ (∀x. limits_num_contexts n n (abort_unuse x))
+  ∧ (∀x. limits_num_contexts n n (abort_call_value x))
+  ∧ limits_num_contexts n n step_ext_code_copy
+  ∧ limits_num_contexts n n step_return_data_copy
 Proof
-  rw[step_exp_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_binop_def, step_modop_def, step_monop_def, step_txParams_def,
+        step_context_def, step_exp_def, step_keccak256_def, step_balance_def,
+        step_call_data_load_def, step_ext_code_size_def, step_ext_code_hash_def,
+        step_block_hash_def, step_self_balance_def, step_pop_def, step_mload_def,
+        step_mstore_def, step_sload_def, step_jump_def, step_jumpi_def, step_push_def,
+        step_dup_def, step_swap_def, step_log_def, step_return_def,
+        step_blob_hash_def, abort_unuse_def, abort_call_value_def,
+        step_ext_code_copy_def, step_return_data_copy_def]
+  \\ tac
 QED
 
-Theorem limits_num_contexts_step_keccak256[simp]:
-  limits_num_contexts n n step_keccak256
+Theorem limits_num_contexts_step_msgParams[simp]:
+  limits_num_contexts n n (step_msgParams x y)
 Proof
-  rw[step_keccak256_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_balance[simp]:
-  limits_num_contexts n n step_balance
-Proof
-  rw[step_balance_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_call_data_load[simp]:
-  limits_num_contexts n n step_call_data_load
-Proof
-  rw[step_call_data_load_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_ext_code_copy[simp]:
-  limits_num_contexts n n step_ext_code_copy
-Proof
-  rw[step_ext_code_copy_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_ext_code_size[simp]:
-  limits_num_contexts n n step_ext_code_size
-Proof
-  rw[step_ext_code_size_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_ext_code_hash[simp]:
-  limits_num_contexts n n step_ext_code_hash
-Proof
-  rw[step_ext_code_hash_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_return_data_copy[simp]:
-  limits_num_contexts n n step_return_data_copy
-Proof
-  rw[step_return_data_copy_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_block_hash[simp]:
-  limits_num_contexts n n step_block_hash
-Proof
-  rw[step_block_hash_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_self_balance[simp]:
-  limits_num_contexts n n step_self_balance
-Proof
-  rw[step_self_balance_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_pop[simp]:
-  limits_num_contexts n n step_pop
-Proof
-  rw[step_pop_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_mload[simp]:
-  limits_num_contexts n n step_mload
-Proof
-  rw[step_mload_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_mstore[simp]:
-  limits_num_contexts n n (step_mstore x)
-Proof
-  rw[step_mstore_def] \\ tac
-QED
-
-Theorem limits_num_contexts_step_sload[simp]:
-  limits_num_contexts n n (step_sload x)
-Proof
-  rw[step_sload_def] >> tac
-QED
-
-Theorem limits_num_contexts_set_jump_dest[simp]:
-  limits_num_contexts n n (set_jump_dest x)
-Proof
-  rw[set_jump_dest_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_jump[simp]:
-  limits_num_contexts n n step_jump
-Proof
-  rw[step_jump_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_jumpi[simp]:
-  limits_num_contexts n n step_jumpi
-Proof
-  rw[step_jumpi_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_push[simp]:
-  limits_num_contexts n n (step_push x y)
-Proof
-  rw[step_push_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_dup[simp]:
-  limits_num_contexts n n (step_dup x)
-Proof
-  rw[step_dup_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_swap[simp]:
-  limits_num_contexts n n (step_swap x)
-Proof
-  rw[step_swap_def] >> tac
-QED
-
-Theorem limits_num_contexts_push_logs[simp]:
-  limits_num_contexts n n (push_logs x)
-Proof
-  rw[push_logs_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_log[simp]:
-  limits_num_contexts n n (step_log x)
-Proof
-  rw[step_log_def] >> tac
-QED
-
-Theorem limits_num_contexts_write_transient_storage[simp]:
-  limits_num_contexts n n (write_transient_storage x y z)
-Proof
-  rw[write_transient_storage_def] >> tac
+  rw[step_msgParams_def]
 QED
 
 Theorem limits_num_contexts_write_storage[simp]:
@@ -2372,10 +1967,13 @@ Proof
   tac
 QED
 
-Theorem limits_num_contexts_step_sstore_gas_consumption[simp]:
-  limits_num_contexts n n (step_sstore_gas_consumption x y z)
+Theorem limits_num_contexts_sstore_helpers[simp]:
+    limits_num_contexts n n (write_transient_storage x y z)
+  ∧ limits_num_contexts n n (step_sstore_gas_consumption x y z)
 Proof
-  rw[step_sstore_gas_consumption_def] >> tac
+  rpt conj_tac
+  \\ rw[write_transient_storage_def, step_sstore_gas_consumption_def]
+  \\ tac
 QED
 
 Theorem limits_num_contexts_step_sstore[simp]:
@@ -2384,60 +1982,12 @@ Proof
   rw[step_sstore_def] >> tac
 QED
 
-Theorem limits_num_contexts_finish[simp]:
-  limits_num_contexts n n finish
-Proof
-  rw[finish_def, limits_num_contexts_def]
-QED
-
-Theorem limits_num_contexts_revert[simp]:
-  limits_num_contexts n n revert
-Proof
-  rw[revert_def, limits_num_contexts_def]
-QED
-
-Theorem limits_num_contexts_set_return_data[simp]:
-  limits_num_contexts n n (set_return_data x)
-Proof
-  rw[set_return_data_def] >> tac
-QED
-
-Theorem limits_num_contexts_step_return[simp]:
-  limits_num_contexts n n (step_return x)
-Proof
-  rw[step_return_def] >> tac
-QED
-
 Theorem limits_num_contexts_step_self_destruct[simp]:
   limits_num_contexts n n step_self_destruct
 Proof
   rw[step_self_destruct_def] \\ tac
   \\ rw[update_accounts_def, limits_num_contexts_def,
         return_def]
-QED
-
-Theorem limits_num_contexts_unuse_gas[simp]:
-  limits_num_contexts n n (unuse_gas x)
-Proof
-  rw[unuse_gas_def] >> tac
-QED
-
-Theorem limits_num_contexts_inc_pc[simp]:
-  limits_num_contexts n n inc_pc
-Proof
-  rw[inc_pc_def] >> tac
-QED
-
-Theorem limits_num_contexts_abort_unuse[simp]:
-  limits_num_contexts n n (abort_unuse x)
-Proof
-  rw[abort_unuse_def] >> tac
-QED
-
-Theorem limits_num_contexts_abort_call_value[simp]:
-  limits_num_contexts n n (abort_call_value x)
-Proof
-  rw[abort_call_value_def] >> tac
 QED
 
 Theorem limits_num_contexts_push_context[simp]:
@@ -2654,12 +2204,6 @@ Proof
   \\ gs[]
 QED
 
-Theorem limits_num_contexts_step_blob_hash[simp]:
-  limits_num_contexts n n step_blob_hash
-Proof
-  rw[step_blob_hash_def] \\ tac
-QED
-
 Theorem limits_num_contexts_step_inst:
   n = context_limit + 2 ⇒
   limits_num_contexts n n (step_inst op)
@@ -2696,12 +2240,6 @@ Proof
         push_logs_def, set_rollback_def]
   \\ rw[] \\ rw[]
   \\ Cases_on`s.contexts` \\ gs[]
-QED
-
-Theorem limits_num_contexts_reraise[simp]:
-  limits_num_contexts n n (reraise e)
-Proof
-  rw[reraise_def, limits_num_contexts_def]
 QED
 
 Theorem limits_num_contexts_step[simp]:
