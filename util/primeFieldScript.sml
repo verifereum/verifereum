@@ -6,6 +6,8 @@ Definition field_mul_def:
   field_mul modulus x y = (x * y) MOD modulus
 End
 
+val () = cv_trans field_mul_def;
+
 Definition field_add_def:
   field_add modulus x y = (x + y) MOD modulus
 End
@@ -14,6 +16,8 @@ Definition field_sub_def:
   field_sub modulus x y =
     if x < y then x + modulus - y else (x - y) MOD modulus
 End
+
+val () = cv_trans field_sub_def;
 
 Definition field_neg_def:
   field_neg (modulus:num) x = if x = 0 then 0 else modulus - x
@@ -33,8 +37,7 @@ Termination
 End
 
 val field_inv_loop_pre_def =
-  cv_trans_pre "field_inv_loop_pre" $
-    REWRITE_RULE[field_sub_def, field_mul_def] field_inv_loop_def;
+  cv_trans_pre "field_inv_loop_pre" field_inv_loop_def;
 
 Theorem field_inv_loop_pre[cv_pre]:
   ∀modulus a b x y u v. field_inv_loop_pre modulus a b x y u v
@@ -42,7 +45,7 @@ Proof
   ho_match_mp_tac field_inv_loop_ind
   \\ rw[]
   \\ rw[Once field_inv_loop_pre_def]
-  \\ gvs[field_sub_def, field_mul_def]
+  \\ gvs[]
 QED
 
 Definition field_inv_def:
