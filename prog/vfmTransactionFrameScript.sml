@@ -5,7 +5,7 @@ Ancestors
   vfmState vfmContext vfmBuffer vfmConstants vfmExecution
   vfmExecutionProp vfmRunCall vfmTotalBalance vfmCalldataBound
   vfmReturndataBound vfmAccountFrame vfmSameFrame vfmStoragePredicates
-  vfmProg[qualified,ignore_grammar] vfmAccountDeletion vfmCodeFrame
+  vfmAccountDeletion vfmCodeFrame
 
 Triviality initial_state_entry:
   initial_state dom static chainId ph blk accs tx = SOME s ==>
@@ -151,10 +151,10 @@ Triviality initial_state_contract_fields:
 Proof
   strip_tac >>
   drule initial_state_entry >> strip_tac >>
-  drule vfmProgTheory.pre_transaction_updates_contract >>
+  drule vfmExecutionPropTheory.pre_transaction_updates_contract >>
   disch_then (qspec_then `a` strip_assume_tac) >>
   `lookup_account a start.originalAccounts = lookup_account a debited` by
-    (drule vfmProgTheory.process_authorizations_contract >> simp[NULL_EQ]) >>
+    (drule vfmExecutionPropTheory.process_authorizations_contract >> simp[NULL_EQ]) >>
   gvs[initial_rollback_def]
 QED
 
@@ -213,9 +213,9 @@ Proof
   rpt (pairarg_tac >> gvs[]) >>
   gen_tac >>
   Cases_on `e` >> Cases_on `MEM a s.rollback.toDelete` >>
-  gvs[vfmProgTheory.lookup_account_two_credits, account_state_component_equality,
-       vfmProgTheory.lookup_account_process_deletions_other,
-       vfmProgTheory.lookup_account_process_deletions_deleted]
+  gvs[vfmExecutionPropTheory.lookup_account_two_credits, account_state_component_equality,
+       vfmExecutionPropTheory.lookup_account_process_deletions_other,
+       vfmExecutionPropTheory.lookup_account_process_deletions_deleted]
 QED
 
 Triviality wf_post_transaction_accounting:

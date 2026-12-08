@@ -1,6 +1,6 @@
 Theory secp256k1
 Ancestors
-  vfmTypes
+  vfmTypes primeField
 Libs
   cv_transLib
   wordsLib
@@ -51,23 +51,28 @@ End
 
 val () = cv_trans_deep_embedding EVAL zero_def;
 
-Definition fmul_def:
-  fmul x y = (x * y) MOD secp256k1P
+Definition fmul_field_def:
+  fmul x y = field_mul secp256k1P x y
 End
 
+Theorem fmul_def =
+  REWRITE_RULE[field_mul_def] fmul_field_def;
 val () = cv_trans fmul_def;
 
-Definition fadd_def:
-  fadd x y = (x + y) MOD secp256k1P
+Definition fadd_field_def:
+  fadd x y = field_add secp256k1P x y
 End
 
+Theorem fadd_def =
+  REWRITE_RULE[field_add_def] fadd_field_def;
 val () = cv_trans fadd_def;
 
-Definition fsub_def:
-  fsub x y = if x < y then x + secp256k1P - y
-             else (x - y) MOD secp256k1P
+Definition fsub_field_def:
+  fsub x y = field_sub secp256k1P x y
 End
 
+Theorem fsub_def =
+  REWRITE_RULE[field_sub_def] fsub_field_def;
 val () = cv_trans fsub_def;
 
 Definition add_def:
@@ -179,17 +184,20 @@ End
 
 val () = cv_trans divNearest_def;
 
-Definition nmul_def:
-  nmul x y = (x * y) MOD secp256k1N
+Definition nmul_field_def:
+  nmul x y = field_mul secp256k1N x y
 End
 
+Theorem nmul_def =
+  REWRITE_RULE[field_mul_def] nmul_field_def;
 val () = cv_trans nmul_def;
 
-Definition nsub_def:
-  nsub x y = if x < y then x + secp256k1N - y
-             else (x - y) MOD secp256k1N
+Definition nsub_field_def:
+  nsub x y = field_sub secp256k1N x y
 End
 
+Theorem nsub_def =
+  REWRITE_RULE[field_sub_def] nsub_field_def;
 val () = cv_trans nsub_def;
 
 Definition endo_def:
@@ -257,62 +265,14 @@ End
 
 val () = cv_trans mul_def;
 
-Definition finv_loop_def:
-  finv_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = fsub x (fmul u q);
-    n = fsub y (fmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      finv_loop a b x y u v
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val finv_loop_pre_def = cv_trans_pre "finv_loop_pre" finv_loop_def;
-
-Theorem finv_loop_pre[cv_pre]:
-  ∀a b x y u v. finv_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac finv_loop_ind
-  \\ rw[]
-  \\ rw[Once finv_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition finv_def:
-  finv n = finv_loop n secp256k1P 0 1 1 0
+  finv n = field_inv secp256k1P n
 End
 
 val () = cv_trans finv_def;
 
-Definition finvN_loop_def:
-  finvN_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = nsub x (nmul u q);
-    n = nsub y (nmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      finvN_loop a b x y u v
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val finvN_loop_pre_def = cv_trans_pre "finvN_loop_pre" finvN_loop_def;
-
-Theorem finvN_loop_pre[cv_pre]:
-  ∀a b x y u v. finvN_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac finvN_loop_ind
-  \\ rw[]
-  \\ rw[Once finvN_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition finvN_def:
-  finvN n = finvN_loop n secp256k1N 0 1 1 0
+  finvN n = field_inv secp256k1N n
 End
 
 val () = cv_trans finvN_def;
@@ -326,22 +286,11 @@ End
 
 val () = cv_trans weierstrassEquation_def;
 
-Definition fpow_loop_def:
-  fpow_loop p d power =
-  if power = 0 then p else let
-    p = if ODD power then fmul p d else p;
-    d = fmul d d;
-    power = power DIV 2
-  in fpow_loop p d power
-End
-
-val () = cv_trans fpow_loop_def;
-
 Definition fpow_def:
   fpow n p =
-  if p = 0 then 1 else
-  if p = 1 then n else
-  fpow_loop 1 n p
+    if p = 0 then 1 else
+    if p = 1 then n else
+    exp_mod_binary n p secp256k1P
 End
 
 val () = cv_trans fpow_def;
@@ -358,71 +307,8 @@ End
 
 val () = cv_trans fleg_def;
 
-Definition sqrtS_def:
-  sqrtS = 6n
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtS_def;
-
-Definition sqrtQ_def:
-  sqrtQ =  p1mod2 ** sqrtS
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtQ_def;
-
-Definition Q1div2_def:
-  Q1div2 = (sqrtQ + 1) DIV 2
-End
-
-val () = cv_trans_deep_embedding EVAL Q1div2_def;
-
-Definition sqrtZ_def:
-  sqrtZ = 5n
-End
-
-val () = cv_trans_deep_embedding EVAL sqrtZ_def;
-
-Definition sqrtcc_def:
-  sqrtcc = fpow sqrtZ sqrtQ
-End
-
-val () = cv_trans_deep_embedding cv_eval sqrtcc_def;
-
-Definition fsqrt_inner_loop_def:
-  fsqrt_inner_loop M t i =
-  if i ≥ M then M else
-  if t = 1 then i else
-    fsqrt_inner_loop M (fmul t t) (SUC i)
-Termination
-  WF_REL_TAC ‘measure (λ(m,t,i). m - i)’
-End
-
-val () = cv_trans fsqrt_inner_loop_def;
-
-Definition fsqrt_loop_def:
-  fsqrt_loop M c t R =
-  if t = 1 then R else
-  if t = 0 then 0 else let
-  i = fsqrt_inner_loop M (fmul t t) 1;
-  exponent = 2 ** (M - i - 1);
-  b = fpow c exponent;
-  c = fmul b b;
-  t = fmul t c;
-  R = fmul R b
-  in if i ≥ M then 0 else fsqrt_loop i c t R
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val () = cv_trans fsqrt_loop_def;
-
 Definition fsqrt_def:
-  fsqrt n =
-  if n = 0 then n else let
-  M = sqrtS;
-  t = fpow n sqrtQ;
-  R = fpow n Q1div2 in
-    fsqrt_loop M sqrtcc t R
+  fsqrt n = fpow n ((secp256k1P + 1) DIV 4)
 End
 
 val () = cv_trans fsqrt_def;
