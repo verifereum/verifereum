@@ -1,6 +1,6 @@
 Theory bn254 (* aka alt_bn128 *)
 Ancestors
-  vfmTypes
+  vfmTypes primeField
   arithmetic
   list
   rich_list
@@ -36,58 +36,40 @@ End
 
 val () = cv_trans_deep_embedding EVAL zero_def;
 
-Definition fmul_def:
-  fmul x y = (x * y) MOD bn254p
+Definition fmul_field_def:
+  fmul x y = field_mul bn254p x y
 End
 
+Theorem fmul_def =
+  REWRITE_RULE[field_mul_def] fmul_field_def;
 val () = cv_trans fmul_def;
 
-Definition fadd_def:
-  fadd x y = (x + y) MOD bn254p
+Definition fadd_field_def:
+  fadd x y = field_add bn254p x y
 End
 
+Theorem fadd_def =
+  REWRITE_RULE[field_add_def] fadd_field_def;
 val () = cv_trans fadd_def;
 
-Definition fsub_def:
-  fsub x y = if x < y then x + bn254p - y
-             else (x - y) MOD bn254p
+Definition fsub_field_def:
+  fsub x y = field_sub bn254p x y
 End
 
+Theorem fsub_def =
+  REWRITE_RULE[field_sub_def] fsub_field_def;
 val () = cv_trans fsub_def;
 
-Definition fneg_def:
-  fneg x = if x = 0 then 0 else bn254p - x
+Definition fneg_field_def:
+  fneg x = field_neg bn254p x
 End
 
+Theorem fneg_def =
+  REWRITE_RULE[field_neg_def] fneg_field_def;
 val () = cv_trans fneg_def;
 
-(* Extended Euclidean algorithm for modular inverse *)
-Definition finv_loop_def:
-  finv_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = fsub x (fmul u q);
-    n = fsub y (fmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      finv_loop a b x y u v
-Termination
-  WF_REL_TAC `measure FST`
-End
-
-val finv_loop_pre_def = cv_trans_pre "finv_loop_pre" finv_loop_def;
-
-Theorem finv_loop_pre[cv_pre]:
-  ∀a b x y u v. finv_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac finv_loop_ind
-  \\ rw[]
-  \\ rw[Once finv_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition finv_def:
-  finv n = finv_loop n bn254p 0 1 1 0
+  finv n = field_inv bn254p n
 End
 
 val () = cv_trans finv_def;
