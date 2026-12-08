@@ -430,11 +430,27 @@ Proof
   rw[preserves_rollback_eq_preserves, preserves_cond]
 QED
 
-Theorem preserves_rollback_get_current_context[simp]:
-  preserves_rollback get_current_context
+Theorem preserves_rollback_readers[simp]:
+    preserves_rollback get_current_context
+  ∧ preserves_rollback get_static
+  ∧ preserves_rollback (read_memory off sz)
+  ∧ preserves_rollback assert_not_static
+  ∧ preserves_rollback get_callee
+  ∧ preserves_rollback (memory_expansion_info off sz)
+  ∧ preserves_rollback get_accounts
+  ∧ preserves_rollback get_gas_left
+  ∧ preserves_rollback get_original
+  ∧ preserves_rollback get_output_to
+  ∧ preserves_rollback get_return_data
+  ∧ preserves_rollback get_num_contexts
+  ∧ preserves_rollback get_value
+  ∧ preserves_rollback get_caller
+  ∧ preserves_rollback get_rollback
+  ∧ preserves_rollback get_call_data
 Proof
-  rw[preserves_rollback_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()]
+  rpt conj_tac
+  \\ simp[preserves_rollback_eq_preserves, preserves_snd,
+          rollback_rel_refl, SND_readers]
 QED
 
 Theorem preserves_rollback_set_current_context[simp]:
@@ -442,12 +458,6 @@ Theorem preserves_rollback_set_current_context[simp]:
 Proof
   rw[preserves_rollback_def, set_current_context_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_static[simp]:
-  preserves_rollback get_static
-Proof
-  rw[get_static_def] >> irule preserves_rollback_bind >> rw[]
 QED
 
 Theorem preserves_rollback_assert[simp]:
@@ -476,34 +486,10 @@ Proof
   rw[expand_memory_def]
 QED
 
-Theorem preserves_rollback_read_memory[simp]:
-  preserves_rollback (read_memory off sz)
-Proof
-  rw[read_memory_def]
-QED
-
-Theorem preserves_rollback_assert_not_static[simp]:
-  preserves_rollback assert_not_static
-Proof
-  rw[assert_not_static_def]
-QED
-
-Theorem preserves_rollback_get_callee[simp]:
-  preserves_rollback get_callee
-Proof
-  rw[get_callee_def]
-QED
-
 Theorem preserves_rollback_push_logs[simp]:
   preserves_rollback (push_logs ls)
 Proof
   rw[push_logs_def]
-QED
-
-Theorem preserves_rollback_memory_expansion_info[simp]:
-  preserves_rollback (memory_expansion_info off sz)
-Proof
-  rw[memory_expansion_info_def]
 QED
 
 Theorem preserves_rollback_update_gas_refund[simp]:
@@ -606,25 +592,6 @@ Theorem preserves_storage_access_address[simp]:
 Proof
   rw[preserves_storage_def, access_address_def, domain_check_def,
      set_domain_def, return_def, fail_def, ignore_bind_def, bind_def]
-  >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_accounts[simp]:
-  preserves_rollback get_accounts
-Proof
-  rw[preserves_rollback_def, get_accounts_def, return_def]
-QED
-
-Theorem preserves_rollback_get_gas_left[simp]:
-  preserves_rollback get_gas_left
-Proof
-  rw[get_gas_left_def]
-QED
-
-Theorem preserves_rollback_get_original[simp]:
-  preserves_rollback get_original
-Proof
-  rw[preserves_rollback_def, get_original_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
 QED
 
@@ -1130,18 +1097,6 @@ Proof
   rw[same_frame_rel_def]
 QED
 
-Theorem preserves_rollback_get_output_to[simp]:
-  preserves_rollback get_output_to
-Proof
-  rw[get_output_to_def]
-QED
-
-Theorem preserves_rollback_get_return_data[simp]:
-  preserves_rollback get_return_data
-Proof
-  rw[get_return_data_def]
-QED
-
 (* handle_create preserves storage: it may install code at the callee
    but doesn't touch .storage field. *)
 Theorem preserves_storage_handle_create:
@@ -1201,28 +1156,6 @@ Proof
   >> gvs[AllCaseEqs()]
 QED
 
-Theorem preserves_rollback_get_num_contexts[simp]:
-  preserves_rollback get_num_contexts
-Proof
-  rw[preserves_rollback_def, get_num_contexts_def, return_def]
-QED
-
-Theorem preserves_rollback_get_value[simp]:
-  preserves_rollback get_value
-Proof
-  rw[preserves_rollback_def, get_value_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_caller[simp]:
-  preserves_rollback get_caller
-Proof
-  rw[preserves_rollback_def, get_caller_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
-
 Theorem preserves_rollback_set_domain[simp]:
   preserves_rollback (set_domain d)
 Proof
@@ -1245,12 +1178,6 @@ Theorem preserves_rollback_set_original[simp]:
 Proof
   rw[preserves_rollback_def, set_original_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_rollback[simp]:
-  preserves_rollback get_rollback
-Proof
-  rw[preserves_rollback_def, get_rollback_def, return_def]
 QED
 
 Theorem preserves_rollback_abort_call_value[simp]:
@@ -1309,15 +1236,6 @@ QED
  * no proceed_{call,create} ran (which would strictly grow length), so
  * only abort paths took place. These all preserve storage.
  * ===================================================================== *)
-
-(* preserves_rollback_get_call_data: needed for precompile lemmas. *)
-Theorem preserves_rollback_get_call_data[simp]:
-  preserves_rollback get_call_data
-Proof
-  rw[preserves_rollback_def, get_call_data_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
 
 (* Each precompile is preserves_rollback. *)
 Theorem preserves_rollback_precompiles[simp]:

@@ -1,6 +1,6 @@
 Theory vfmDomainSeparation
 Ancestors
-  arithmetic combin list pair pred_set finite_set
+  arithmetic combin list pair pred_set finite_set vfmPreserves
   vfmState vfmContext vfmExecution vfmExecutionProp
 Libs
   BasicProvers
@@ -1086,8 +1086,7 @@ QED
 Theorem SND_memory_expansion_info[simp]:
   SND (memory_expansion_info x y s) = s
 Proof
-  rw[memory_expansion_info_def, get_current_context_def, bind_def,
-     fail_def, return_def]
+  simp[SND_readers]
 QED
 
 Theorem SND_consume_gas_msdomain[simp]:
@@ -2640,12 +2639,31 @@ Proof
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
 QED
 
-Theorem preserves_domain_has_callee_memory_expansion_info[simp]:
-  preserves_domain_has_callee (K T) (memory_expansion_info x y)
+Theorem preserves_domain_has_callee_readers[simp]:
+    preserves_domain_has_callee (K T) (memory_expansion_info x y)
+  ∧ preserves_domain_has_callee (K T) (read_memory x y)
+  ∧ preserves_domain_has_callee (K T) get_tx_params
+  ∧ preserves_domain_has_callee (K T) get_accounts
+  ∧ preserves_domain_has_callee (K T) get_call_data
+  ∧ preserves_domain_has_callee (K T) get_current_code
+  ∧ preserves_domain_has_callee (K T) (get_return_data)
+  ∧ preserves_domain_has_callee (K T) (get_return_data_check x y)
+  ∧ preserves_domain_has_callee (K T) get_callee
+  ∧ preserves_domain_has_callee (K T) get_tStorage
+  ∧ preserves_domain_has_callee (K T) get_static
+  ∧ preserves_domain_has_callee (K T) assert_not_static
+  ∧ preserves_domain_has_callee (K T) get_gas_left
+  ∧ preserves_domain_has_callee (K T) get_original
+  ∧ preserves_domain_has_callee (K T) get_num_contexts
+  ∧ preserves_domain_has_callee (K T) get_rollback
+  ∧ preserves_domain_has_callee (K T) get_caller
+  ∧ preserves_domain_has_callee (K T) get_value
+  ∧ (∀x. preserves_domain_has_callee (K T) (get_code x))
 Proof
-  simp[memory_expansion_info_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ simp[]
+  rpt conj_tac
+  \\ rw[preserves_domain_has_callee_def]
+  \\ qpat_x_assum `_ _ = (_,_)` (mp_tac o Q.AP_TERM `SND`)
+  \\ rw[SND_readers] \\ simp[]
 QED
 
 Theorem preserves_domain_has_callee_expand_memory[simp]:
@@ -2654,13 +2672,6 @@ Proof
   simp[expand_memory_def]
   \\ irule preserves_domain_has_callee_get_current_context_bind \\ rw[]
   \\ irule preserves_domain_has_callee_set_current_context \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_read_memory[simp]:
-  preserves_domain_has_callee (K T) (read_memory x y)
-Proof
-  rw[read_memory_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind \\ rw[]
 QED
 
 Theorem preserves_domain_has_callee_step_keccak256[simp]:
@@ -2688,12 +2699,6 @@ Proof
   rw[step_msgParams_def]
 QED
 
-Theorem preserves_domain_has_callee_get_tx_params[simp]:
-  preserves_domain_has_callee (K T) get_tx_params
-Proof
-  rw[get_tx_params_def, preserves_domain_has_callee_def, return_def]
-QED
-
 Theorem preserves_domain_has_callee_step_txParams[simp]:
   preserves_domain_has_callee (K T) (step_txParams x y)
 Proof
@@ -2711,12 +2716,6 @@ Proof
          ignore_bind_def, return_def]
 QED
 
-Theorem preserves_domain_has_callee_get_accounts[simp]:
-  preserves_domain_has_callee (K T) get_accounts
-Proof
-  rw[get_accounts_def, preserves_domain_has_callee_def, return_def]
-QED
-
 Theorem preserves_domain_has_callee_step_balance[simp]:
   preserves_domain_has_callee (K T) step_balance
 Proof
@@ -2725,14 +2724,6 @@ Proof
   \\ irule preserves_domain_has_callee_bind \\ rw[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_call_data[simp]:
-  preserves_domain_has_callee (K T) get_call_data
-Proof
-  rw[get_call_data_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
 QED
 
 Theorem preserves_domain_has_callee_step_call_data_load[simp]:
@@ -2782,21 +2773,6 @@ Proof
   \\ irule preserves_domain_has_callee_copy_to_memory
 QED
 
-Theorem preserves_domain_has_callee_get_current_code[simp]:
-  preserves_domain_has_callee (K T) get_current_code
-Proof
-  rw[get_current_code_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_code[simp]:
-  preserves_domain_has_callee (K T) (get_code x)
-Proof
-  rw[get_code_def]
-  \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
 Theorem preserves_domain_has_callee_step_ext_code_size[simp]:
   preserves_domain_has_callee (K T) step_ext_code_size
 Proof
@@ -2813,22 +2789,6 @@ Proof
   rw[step_ext_code_copy_def]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_return_data[simp]:
-  preserves_domain_has_callee (K T) (get_return_data)
-Proof
-  rw[get_return_data_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_return_data_check[simp]:
-  preserves_domain_has_callee (K T) (get_return_data_check x y)
-Proof
-  rw[get_return_data_check_def]
-  \\ irule preserves_domain_has_callee_bind \\ rw[]
-  \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
 QED
 
 Theorem preserves_domain_has_callee_step_return_data_copy[simp]:
@@ -2865,14 +2825,6 @@ Proof
   \\ irule preserves_domain_has_callee_bind \\ rw[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_callee[simp]:
-  preserves_domain_has_callee (K T) get_callee
-Proof
-  rw[get_callee_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
 QED
 
 Theorem preserves_domain_has_callee_step_self_balance[simp]:
@@ -2921,12 +2873,6 @@ Proof
   \\ gvs[domain_has_callee_def]
 QED
 
-Theorem preserves_domain_has_callee_get_tStorage[simp]:
-  preserves_domain_has_callee (K T) get_tStorage
-Proof
-  rw[get_tStorage_def, preserves_domain_has_callee_def, return_def]
-QED
-
 Theorem preserves_domain_has_callee_step_sload[simp]:
   preserves_domain_has_callee (K T) (step_sload x)
 Proof
@@ -2937,21 +2883,6 @@ Proof
   \\ reverse conj_tac >- rw[]
   \\ gen_tac
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
-  \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_static[simp]:
-  preserves_domain_has_callee (K T) get_static
-Proof
-  rw[get_static_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_assert_not_static[simp]:
-  preserves_domain_has_callee (K T) assert_not_static
-Proof
-  rw[assert_not_static_def]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
 QED
 
@@ -2967,22 +2898,6 @@ Theorem preserves_domain_has_callee_write_transient_storage[simp]:
 Proof
   rw[write_transient_storage_def]
   \\ irule preserves_domain_has_callee_bind \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_gas_left[simp]:
-  preserves_domain_has_callee (K T) get_gas_left
-Proof
-  rw[get_gas_left_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem preserves_domain_has_callee_get_original[simp]:
-  preserves_domain_has_callee (K T) get_original
-Proof
-  rw[get_original_def, preserves_domain_has_callee_def, CaseEq"bool",
-     return_def, fail_def]
-  \\ gs[domain_has_callee_def]
 QED
 
 Theorem preserves_domain_has_callee_update_gas_refund[simp]:
@@ -3174,12 +3089,6 @@ Proof
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
 QED
 
-Theorem preserves_domain_has_callee_get_num_contexts[simp]:
-  preserves_domain_has_callee (K T) get_num_contexts
-Proof
-  rw[get_num_contexts_def, preserves_domain_has_callee_def, return_def]
-QED
-
 Theorem preserves_domain_has_callee_abort_unuse[simp]:
   preserves_domain_has_callee (K T) (abort_unuse x)
 Proof
@@ -3188,78 +3097,19 @@ Proof
   \\ irule preserves_domain_has_callee_ignore_bind \\ rw[]
 QED
 
-Theorem preserves_domain_has_callee_get_rollback[simp]:
-  preserves_domain_has_callee (K T) get_rollback
+Theorem SND_domain_readers[simp]:
+    SND (get_rollback s) = s
+  ∧ SND (get_current_context s) = s
+  ∧ SND (read_memory x y s) = s
+  ∧ SND (get_caller s) = s
+  ∧ SND (get_value s) = s
+  ∧ SND (get_static s) = s
+  ∧ SND (get_accounts s) = s
+  ∧ SND (get_gas_left s) = s
+  ∧ SND (assert_not_static s) = s
+  ∧ SND (get_num_contexts s) = s
 Proof
-  rw[get_rollback_def, preserves_domain_has_callee_def, return_def]
-QED
-
-Theorem SND_get_rollback[simp]:
-  SND (get_rollback s) = s
-Proof
-  rw[get_rollback_def]
-QED
-
-Theorem SND_get_current_context[simp]:
-  SND (get_current_context s) = s
-Proof
-  rw[get_current_context_def]
-QED
-
-Theorem SND_read_memory[simp]:
-  SND (read_memory x y s) = s
-Proof
-  rw[read_memory_def, bind_def]
-  \\ TOP_CASE_TAC \\ simp[]
-  \\ mp_tac SND_get_current_context
-  \\ asm_rewrite_tac[] \\ rw[]
-  \\ TOP_CASE_TAC \\ simp[]
-QED
-
-Theorem SND_get_caller[simp]:
-  SND (get_caller s) = s
-Proof
-  rw[get_caller_def, bind_def]
-  \\ TOP_CASE_TAC \\ simp[]
-  \\ mp_tac SND_get_current_context
-  \\ asm_rewrite_tac[] \\ rw[]
-  \\ TOP_CASE_TAC \\ simp[]
-QED
-
-Theorem preserves_domain_has_callee_get_caller[simp]:
-  preserves_domain_has_callee (K T) get_caller
-Proof
-  rw[get_caller_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem SND_get_value[simp]:
-  SND (get_value s) = s
-Proof
-  rw[get_value_def, bind_def]
-  \\ TOP_CASE_TAC \\ simp[]
-  \\ mp_tac SND_get_current_context
-  \\ asm_rewrite_tac[] \\ rw[]
-  \\ TOP_CASE_TAC \\ simp[]
-QED
-
-Theorem preserves_domain_has_callee_get_value[simp]:
-  preserves_domain_has_callee (K T) get_value
-Proof
-  rw[get_value_def]
-  \\ irule preserves_domain_has_callee_get_current_context_bind
-  \\ rw[]
-QED
-
-Theorem SND_get_static[simp]:
-  SND (get_static s) = s
-Proof
-  rw[get_static_def, bind_def]
-  \\ TOP_CASE_TAC \\ simp[]
-  \\ mp_tac SND_get_current_context
-  \\ asm_rewrite_tac[] \\ rw[]
-  \\ TOP_CASE_TAC \\ simp[]
+  simp[SND_readers]
 QED
 
 Theorem preserves_domain_has_callee_push_context:
@@ -3400,25 +3250,6 @@ Proof
     \\ gs[domain_has_callee_def, domain_check_def] \\ NO_TAC)
 QED
 
-Theorem SND_get_accounts[simp]:
-  SND (get_accounts s) = s
-Proof
-  rw[get_accounts_def]
-QED
-
-Theorem SND_get_gas_left[simp]:
-  SND (get_gas_left s) = s
-Proof
-  rw[get_gas_left_def, get_current_context_def, bind_def, fail_def, return_def]
-QED
-
-Theorem SND_assert_not_static[simp]:
-  SND (assert_not_static s) = s
-Proof
-  rw[assert_not_static_def, bind_def, ignore_bind_def, get_static_def,
-     get_current_context_def, fail_def, return_def, assert_def]
-QED
-
 Theorem SND_expand_memory_msdomain[simp]:
   (SND (expand_memory x s)).msdomain = s.msdomain
 Proof
@@ -3447,13 +3278,6 @@ Theorem SND_set_return_data_msdomain[simp]:
   (SND (set_return_data x s)).msdomain = s.msdomain
 Proof
   rw[set_return_data_def, bind_def, get_current_context_def,
-     fail_def, return_def]
-QED
-
-Theorem SND_get_num_contexts[simp]:
-  SND (get_num_contexts s) = s
-Proof
-  rw[get_num_contexts_def, bind_def, get_current_context_def,
      fail_def, return_def]
 QED
 

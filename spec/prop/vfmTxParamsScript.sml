@@ -156,11 +156,31 @@ Proof
   >> simp[txParams_rel_refl]
 QED
 
-Theorem preserves_txParams_get_current_context[simp]:
-  preserves_txParams get_current_context
+Theorem preserves_txParams_readers[simp]:
+    preserves_txParams get_current_context
+  ∧ preserves_txParams get_num_contexts
+  ∧ preserves_txParams get_tx_params
+  ∧ preserves_txParams get_accounts
+  ∧ preserves_txParams get_tStorage
+  ∧ preserves_txParams get_rollback
+  ∧ preserves_txParams get_original
+  ∧ preserves_txParams get_gas_left
+  ∧ preserves_txParams (read_memory off sz)
+  ∧ preserves_txParams get_return_data
+  ∧ preserves_txParams (get_return_data_check off sz)
+  ∧ preserves_txParams get_output_to
+  ∧ preserves_txParams (memory_expansion_info off sz)
+  ∧ preserves_txParams assert_not_static
+  ∧ preserves_txParams get_call_data
+  ∧ preserves_txParams get_callee
+  ∧ preserves_txParams get_caller
+  ∧ preserves_txParams get_value
+  ∧ preserves_txParams get_static
+  ∧ preserves_txParams (get_code a)
+  ∧ preserves_txParams get_current_code
 Proof
-  rw[preserves_txParams_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()]
+  rpt conj_tac
+  \\ simp[preserves_txParams_eq_preserves, preserves_snd, SND_readers]
 QED
 
 Theorem preserves_txParams_set_current_context[simp]:
@@ -168,12 +188,6 @@ Theorem preserves_txParams_set_current_context[simp]:
 Proof
   simp[preserves_txParams_def, set_current_context_def, return_def]
   >> rw[] >> gvs[fail_def]
-QED
-
-Theorem preserves_txParams_get_num_contexts[simp]:
-  preserves_txParams get_num_contexts
-Proof
-  rw[preserves_txParams_def, get_num_contexts_def, return_def]
 QED
 
 Theorem preserves_txParams_push_context[simp]:
@@ -189,29 +203,10 @@ Proof
      return_def, fail_def, AllCaseEqs()] >> rw[]
 QED
 
-Theorem preserves_txParams_get_tx_params[simp]:
-  preserves_txParams get_tx_params
-Proof
-  rw[preserves_txParams_def, get_tx_params_def, return_def]
-QED
-
-Theorem preserves_txParams_get_accounts[simp]:
-  preserves_txParams get_accounts
-Proof
-  rw[preserves_txParams_def, get_accounts_def, bind_def,
-     get_rollback_def, return_def, AllCaseEqs()]
-QED
-
 Theorem preserves_txParams_update_accounts[simp]:
   preserves_txParams (update_accounts f)
 Proof
   rw[preserves_txParams_def, update_accounts_def, return_def]
-QED
-
-Theorem preserves_txParams_get_tStorage[simp]:
-  preserves_txParams get_tStorage
-Proof
-  rw[preserves_txParams_def, get_tStorage_def, return_def]
 QED
 
 Theorem preserves_txParams_set_tStorage[simp]:
@@ -220,22 +215,10 @@ Proof
   rw[preserves_txParams_def, set_tStorage_def, return_def]
 QED
 
-Theorem preserves_txParams_get_rollback[simp]:
-  preserves_txParams get_rollback
-Proof
-  rw[preserves_txParams_def, get_rollback_def, return_def]
-QED
-
 Theorem preserves_txParams_set_rollback[simp]:
   preserves_txParams (set_rollback r)
 Proof
   rw[preserves_txParams_def, set_rollback_def, return_def]
-QED
-
-Theorem preserves_txParams_get_original[simp]:
-  preserves_txParams get_original
-Proof
-  rw[preserves_txParams_def, get_original_def, return_def, fail_def, AllCaseEqs()]
 QED
 
 Theorem preserves_txParams_set_original[simp]:
@@ -243,12 +226,6 @@ Theorem preserves_txParams_set_original[simp]:
 Proof
   rw[preserves_txParams_def, set_original_def,
      return_def, fail_def, AllCaseEqs()] >> rw[]
-QED
-
-Theorem preserves_txParams_get_gas_left[simp]:
-  preserves_txParams get_gas_left
-Proof
-  rw[get_gas_left_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_set_domain[simp]:
@@ -297,12 +274,6 @@ Proof
   rw[write_memory_def] >> ptx_tac
 QED
 
-Theorem preserves_txParams_read_memory[simp]:
-  preserves_txParams (read_memory off sz)
-Proof
-  rw[read_memory_def] >> ptx_tac
-QED
-
 Theorem preserves_txParams_expand_memory[simp]:
   preserves_txParams (expand_memory n)
 Proof
@@ -313,24 +284,6 @@ Theorem preserves_txParams_set_return_data[simp]:
   preserves_txParams (set_return_data rd)
 Proof
   rw[set_return_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_return_data[simp]:
-  preserves_txParams get_return_data
-Proof
-  rw[get_return_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_return_data_check[simp]:
-  preserves_txParams (get_return_data_check off sz)
-Proof
-  rw[get_return_data_check_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_output_to[simp]:
-  preserves_txParams get_output_to
-Proof
-  rw[get_output_to_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_unuse_gas[simp]:
@@ -349,12 +302,6 @@ Theorem preserves_txParams_update_gas_refund[simp]:
   preserves_txParams (update_gas_refund p)
 Proof
   Cases_on`p` >> rw[update_gas_refund_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_memory_expansion_info[simp]:
-  preserves_txParams (memory_expansion_info off sz)
-Proof
-  rw[memory_expansion_info_def, LET_THM] >> ptx_tac
 QED
 
 Theorem preserves_txParams_access_address[simp]:
@@ -402,54 +349,6 @@ Theorem preserves_txParams_step_sstore_gas_consumption[simp]:
   preserves_txParams (step_sstore_gas_consumption a k v)
 Proof
   rw[step_sstore_gas_consumption_def, LET_THM, GSYM get_gas_left_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_assert_not_static[simp]:
-  preserves_txParams assert_not_static
-Proof
-  rw[assert_not_static_def, get_static_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_call_data[simp]:
-  preserves_txParams get_call_data
-Proof
-  rw[get_call_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_callee[simp]:
-  preserves_txParams get_callee
-Proof
-  rw[get_callee_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_caller[simp]:
-  preserves_txParams get_caller
-Proof
-  rw[get_caller_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_value[simp]:
-  preserves_txParams get_value
-Proof
-  rw[get_value_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_static[simp]:
-  preserves_txParams get_static
-Proof
-  rw[get_static_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_code[simp]:
-  preserves_txParams (get_code a)
-Proof
-  rw[get_code_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_current_code[simp]:
-  preserves_txParams get_current_code
-Proof
-  rw[get_current_code_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_set_jump_dest[simp]:
