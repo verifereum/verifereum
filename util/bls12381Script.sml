@@ -1,6 +1,6 @@
 Theory bls12381 (* BLS12-381 curve for KZG commitments *)
 Ancestors
-  vfmTypes
+  vfmTypes primeField
   arithmetic
   list
   rich_list
@@ -37,58 +37,40 @@ val () = cv_trans_deep_embedding EVAL bls12381b_def;
 (* Base field arithmetic                                        *)
 (* ============================================================ *)
 
-Definition fmul_def:
-  fmul x y = (x * y) MOD bls12381p
+Definition fmul_field_def:
+  fmul x y = field_mul bls12381p x y
 End
 
+Theorem fmul_def =
+  REWRITE_RULE[field_mul_def] fmul_field_def;
 val () = cv_trans fmul_def;
 
-Definition fadd_def:
-  fadd x y = (x + y) MOD bls12381p
+Definition fadd_field_def:
+  fadd x y = field_add bls12381p x y
 End
 
+Theorem fadd_def =
+  REWRITE_RULE[field_add_def] fadd_field_def;
 val () = cv_trans fadd_def;
 
-Definition fsub_def:
-  fsub x y = if x < y then x + bls12381p - y
-             else (x - y) MOD bls12381p
+Definition fsub_field_def:
+  fsub x y = field_sub bls12381p x y
 End
 
+Theorem fsub_def =
+  REWRITE_RULE[field_sub_def] fsub_field_def;
 val () = cv_trans fsub_def;
 
-Definition fneg_def:
-  fneg x = if x = 0 then 0 else bls12381p - x
+Definition fneg_field_def:
+  fneg x = field_neg bls12381p x
 End
 
+Theorem fneg_def =
+  REWRITE_RULE[field_neg_def] fneg_field_def;
 val () = cv_trans fneg_def;
 
-(* Extended Euclidean algorithm for modular inverse *)
-Definition finv_loop_def:
-  finv_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = fsub x (fmul u q);
-    n = fsub y (fmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      finv_loop a b x y u v
-Termination
-  WF_REL_TAC `measure FST`
-End
-
-val finv_loop_pre_def = cv_trans_pre "finv_loop_pre" finv_loop_def;
-
-Theorem finv_loop_pre[cv_pre]:
-  ∀a b x y u v. finv_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac finv_loop_ind
-  \\ rw[]
-  \\ rw[Once finv_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition finv_def:
-  finv n = finv_loop n bls12381p 0 1 1 0
+  finv n = field_inv bls12381p n
 End
 
 val () = cv_trans finv_def;
@@ -100,19 +82,8 @@ End
 val () = cv_trans fdiv_def;
 
 (* Field exponentiation by squaring *)
-Definition fexp_loop_def:
-  fexp_loop b e acc =
-  if e = 0n then acc
-  else if ODD e then fexp_loop (fmul b b) (e DIV 2) (fmul acc b)
-  else fexp_loop (fmul b b) (e DIV 2) acc
-Termination
-  WF_REL_TAC `measure (FST o SND)`
-End
-
-val () = cv_trans fexp_loop_def;
-
 Definition fexp_def:
-  fexp b e = fexp_loop b e 1n
+  fexp b e = exp_mod_binary b e bls12381p
 End
 
 val () = cv_trans fexp_def;

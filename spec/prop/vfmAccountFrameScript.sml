@@ -3372,19 +3372,17 @@ Proof
   >> simp[Once OWHILE_THM]
 QED
 
-(* The finite-trace core of the rely form, for any predicate Q of rollbacks
- * that survives what a frame not executing as `a` does: a foreign balance
- * change to `a`'s account with its transient storage unchanged. *)
-Theorem run_call_foreign_rollback_trace:
-  (∀rb rb'. Q rb ∧
-     foreign_balance_change (lookup_account a rb.accounts)
-       (lookup_account a rb'.accounts) ∧
-     rb'.tStorage a = rb.tStorage a ⇒ Q rb') ∧
+(* Lift per-step preservation of active rollbacks through a foreign call,
+ * with a separate rely premise for calls into the protected account. *)
+Theorem run_call_foreign_active_trace:
+  (∀d s q t. 0 < d ∧ d ≤ LENGTH s.contexts ∧ wf_state s ∧
+     (FST (HD s.contexts)).msgParams.callee ≠ a ∧
+     EVERY Q (active_rollbacks d s) ∧ step s = (q,t) ⇒
+     EVERY Q (active_rollbacks d t)) ∧
   (∀s c q t.
      run_call_reaches es s ∧ LENGTH es.contexts ≤ LENGTH s.contexts ∧
      wf_state s ∧ (FST (HD s.contexts)).msgParams.callee ≠ a ∧
-     Q s.rollback ∧
-     Q c.rollback ∧
+     Q s.rollback ∧ Q c.rollback ∧
      (2 ≤ LENGTH c.contexts ⇒ Q (SND (HD c.contexts))) ∧
      step s = (INL (),c) ∧ LENGTH s.contexts < LENGTH c.contexts ∧
      (FST (HD c.contexts)).msgParams.callee = a ∧
@@ -3404,8 +3402,7 @@ Proof
   >> Cases_on `step e` >> rename1 `step e = (q,c)`
   >> `wf_state c` by metis_tac[step_preserves_wf_state, SND]
   >> `EVERY Q (active_rollbacks (LENGTH e.contexts) c)`
-       by (irule step_foreign_rollback_invariant >> simp[]
-           >> qexistsl [`a`, `q`, `e`] >> simp[] >> metis_tac[])
+       by (first_x_assum irule >> metis_tac[LESS_EQ_REFL])
   >> `Q e.rollback ∧ Q c.rollback` by
        (conj_tac
         >- (qpat_x_assum `EVERY _ (active_rollbacks _ e)` mp_tac >> simp[active_rollbacks_def])
@@ -3416,7 +3413,7 @@ Proof
   >> gvs[Once OWHILE_THM]
 QED
 
-Resume run_call_foreign_rollback_trace[continuing]:
+Resume run_call_foreign_active_trace[continuing]:
   Cases_on `x` >> gvs[]
   >> Cases_on `LENGTH c.contexts < LENGTH e.contexts`
   >- gvs[Once OWHILE_THM]
@@ -3425,7 +3422,7 @@ Resume run_call_foreign_rollback_trace[continuing]:
   >> suspend "push"
 QED
 
-Resume run_call_foreign_rollback_trace[same_depth]:
+Resume run_call_foreign_active_trace[same_depth]:
   `run_call_reaches es c` by (irule run_call_reaches_step >> metis_tac[])
   >> `(FST (HD c.contexts)).msgParams.callee ≠ a`
        by (drule_all step_same_frame_foreign >> metis_tac[])
@@ -3436,7 +3433,7 @@ Resume run_call_foreign_rollback_trace[same_depth]:
   >> gvs[FUNPOW, combinTheory.o_DEF]
 QED
 
-Resume run_call_foreign_rollback_trace[push]:
+Resume run_call_foreign_active_trace[push]:
   `LENGTH e.contexts < LENGTH c.contexts` by decide_tac
   >> `run_call_reaches es c` by (irule run_call_reaches_step >> metis_tac[])
   >> qpat_x_assum `¬(λ(q,s). _) _` mp_tac
@@ -3451,7 +3448,7 @@ Resume run_call_foreign_rollback_trace[push]:
         >> `TL (active_rollbacks (LENGTH e.contexts) c) =
              SND (HD c.contexts) :: TL (active_rollbacks (LENGTH e.contexts) e)`
              by (irule active_rollbacks_push_tail >> simp[])
-        >> qpat_x_assum `∀rb rb'. Q rb ∧ _ ⇒ _` kall_tac
+        >> qpat_x_assum `∀d s q t. _` kall_tac
         >> qpat_x_assum `∀s c q t. _` kall_tac
         >> qpat_x_assum `∀m. _` kall_tac
         >> Cases_on `active_rollbacks (LENGTH e.contexts) c` >> gvs[])
@@ -3473,7 +3470,7 @@ Resume run_call_foreign_rollback_trace[push]:
   >> gvs[Once OWHILE_THM]
 QED
 
-Resume run_call_foreign_rollback_trace[child_return]:
+Resume run_call_foreign_active_trace[child_return]:
   Cases_on `x` >> gvs[]
   >> drule_all step_push_foreign >> strip_tac
   >> `LENGTH e.contexts ≤ LENGTH v.contexts`
@@ -3507,7 +3504,38 @@ Resume run_call_foreign_rollback_trace[child_return]:
   >> qexistsl_tac [`v`,`r`] >> simp[] >> metis_tac[]
 QED
 
-Finalise run_call_foreign_rollback_trace
+Finalise run_call_foreign_active_trace
+
+(* The finite-trace core of the rely form, for any predicate Q of rollbacks
+ * that survives what a frame not executing as `a` does: a foreign balance
+ * change to `a`'s account with its transient storage unchanged. *)
+Theorem run_call_foreign_rollback_trace:
+  (∀rb rb'. Q rb ∧
+     foreign_balance_change (lookup_account a rb.accounts)
+       (lookup_account a rb'.accounts) ∧
+     rb'.tStorage a = rb.tStorage a ⇒ Q rb') ∧
+  (∀s c q t.
+     run_call_reaches es s ∧ LENGTH es.contexts ≤ LENGTH s.contexts ∧
+     wf_state s ∧ (FST (HD s.contexts)).msgParams.callee ≠ a ∧
+     Q s.rollback ∧
+     Q c.rollback ∧
+     (2 ≤ LENGTH c.contexts ⇒ Q (SND (HD c.contexts))) ∧
+     step s = (INL (),c) ∧ LENGTH s.contexts < LENGTH c.contexts ∧
+     (FST (HD c.contexts)).msgParams.callee = a ∧
+     run_call c = SOME (q,t) ⇒ Q t.rollback) ⇒
+  ∀n e r t.
+    ¬(λ(q,s). ISL q ∧ LENGTH e.contexts ≤ LENGTH s.contexts)
+       (FUNPOW (step o SND) n (INL (),e)) ∧
+    run_call_reaches es e ∧ LENGTH es.contexts ≤ LENGTH e.contexts ∧
+    wf_state e ∧ (FST (HD e.contexts)).msgParams.callee ≠ a ∧
+    EVERY Q (active_rollbacks (LENGTH e.contexts) e) ∧
+    run_call e = SOME (r,t) ⇒ Q t.rollback
+Proof
+  strip_tac >> match_mp_tac run_call_foreign_active_trace
+  >> conj_tac
+  >- (rpt strip_tac >> drule_all step_foreign_rollback_invariant >> simp[])
+  >> first_assum ACCEPT_TAC
+QED
 
 Theorem run_call_foreign_balance_trace:
   (∀acc acc'. P acc ∧ foreign_balance_change acc acc' ⇒ P acc') ∧
