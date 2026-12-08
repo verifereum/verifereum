@@ -739,225 +739,6 @@ Proof
   \\ simp[]
 QED
 
-(* Lemma: initial_state sets callee correctly *)
-Theorem initial_state_callee:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee
-  ⇒
-  (FST (HD s.contexts)).msgParams.callee = callee
-Proof
-  rw[initial_state_def,CaseEq"option"]
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ gvs[apply_intrinsic_cost_def]
-  \\ rw[initial_msg_params_def]
-  \\ rw[callee_from_tx_to_def]
-QED
-
-(* Lemma: run_create for message calls to non-precompiles *)
-Theorem run_create_call:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses
-  ⇒
-  run_create dom static chainId prevHashes blk accounts tx =
-  SOME (INR (s.rollback.accounts,
-             s with rollback updated_by
-               (λr. r with accounts updated_by
-                  transfer_value tx.from callee tx.value),
-             NONE))
-Proof
-  rw[run_create_def]
-  \\ imp_res_tac initial_state_callee
-  \\ gvs[]
-QED
-
-(* The transaction prelude leaves a contract's code and storage alone *)
-Theorem process_authorization_contract:
-  process_authorization c auth (accs, acc, r) = (accs', acc', r') ∧
-  ¬NULL (lookup_account a accs).code ∧
-  ¬is_delegation (lookup_account a accs).code ⇒
-  lookup_account a accs' = lookup_account a accs
-Proof
-  rw[process_authorization_def]
-  \\ gvs[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-  \\ rw[] \\ gvs[]
-QED
-
-Theorem process_authorizations_contract:
-  ∀auths accs acc r accs' acc' r'.
-    process_authorizations c auths accs acc r = (accs', acc', r') ∧
-    ¬NULL (lookup_account a accs).code ∧
-    ¬is_delegation (lookup_account a accs).code ⇒
-    lookup_account a accs' = lookup_account a accs
-Proof
-  Induct \\ rw[process_authorizations_def]
-  \\ pairarg_tac \\ gvs[]
-  \\ drule_all process_authorization_contract \\ strip_tac
-  \\ first_x_assum drule \\ gvs[]
-QED
-
-Theorem pre_transaction_updates_contract:
-  pre_transaction_updates accs b t = SOME accs' ⇒
-  (lookup_account a accs').code = (lookup_account a accs).code ∧
-  (lookup_account a accs').storage = (lookup_account a accs).storage
-Proof
-  rw[pre_transaction_updates_def, CaseEq"bool"]
-  \\ gvs[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-  \\ rw[]
-QED
-
-(* the initial state of a message call to a contract (code that is not a
-   delegation) *)
-Theorem initial_state_call_code:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME addr ∧
-  (lookup_account addr accounts).code = code ∧
-  ¬NULL code ∧ ¬is_delegation code ⇒
-  ∃ctxt.
-    s.contexts = [(ctxt, s.rollback)] ∧ s.msdomain = dom ∧
-    s.rollback.toDelete = [] ∧
-    ctxt.stack = [] ∧ ctxt.memory = empty_buffer ∧ ctxt.pc = 0 ∧
-    ctxt.jumpDest = NONE ∧ ctxt.returnData = [] ∧ ctxt.gasUsed = 0 ∧
-    ctxt.addRefund = 0 ∧ ctxt.subRefund = 0 ∧ ctxt.logs = [] ∧
-    ctxt.msgParams.callee = addr ∧ ctxt.msgParams.code = code ∧
-    ctxt.msgParams.parsed = parse_code 0 FEMPTY code ∧
-    ctxt.msgParams.value = tx.value ∧
-    ctxt.msgParams.data = buffer_of_list tx.data ∧
-    ¬is_code_dest ctxt.msgParams.outputTo ∧
-    LENGTH tx.data ≤ 2 ** 24 ∧
-    (lookup_account addr s.rollback.accounts).storage =
-    (lookup_account addr accounts).storage
-Proof
-  simp[initial_state_def, CaseEq"option"] \\ strip_tac
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ drule pre_transaction_updates_data_length \\ strip_tac
-  \\ drule pre_transaction_updates_contract
-  \\ disch_then (qspec_then `addr` strip_assume_tac)
-  \\ `lookup_account addr postAuthAccounts = lookup_account addr accounts'`
-  by (drule process_authorizations_contract \\ simp[])
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, code_from_tx_def, get_delegate_def,
-         callee_from_tx_to_def, initial_rollback_def,
-         empty_return_destination_def, is_code_dest_def]
-QED
-
-(* Lemma: post_transaction_accounting extracts output and logs correctly on success *)
-Theorem post_transaction_accounting_success:
-  ¬NULL t.contexts ∧
-  NULL (TL t.contexts)
-  ⇒
-  (FST (post_transaction_accounting blk tx NONE acc t)).result = NONE ∧
-  (FST (post_transaction_accounting blk tx NONE acc t)).output =
-    (FST (HD t.contexts)).returnData ∧
-  (FST (post_transaction_accounting blk tx NONE acc t)).logs =
-    (FST (HD t.contexts)).logs
-Proof
-  qmatch_goalsub_abbrev_tac`FST pta`
-  \\ pop_assum mp_tac
-  \\ rewrite_tac[post_transaction_accounting_def, transaction_gas_accounting_def]
-  \\ qmatch_goalsub_abbrev_tac`_ ⇒ conc`
-  \\ BasicProvers.LET_ELIM_TAC
-  \\ gvs[Abbr`conc`, NULL_EQ, Abbr`pta`,Abbr`tr`]
-  \\ strip_tac \\ gvs[]
-QED
-
-(* Lemma: initial_state produces a state with nonempty contexts *)
-Theorem initial_state_nonempty_contexts:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s
-  ⇒
-  s.contexts ≠ []
-Proof
-  rw[initial_state_def, CaseEq"option"]
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-QED
-
-(* Lemma: lookup_account is preserved by update_account for other addresses *)
-Theorem lookup_account_update_account_other:
-  addr ≠ addr' ⇒
-  lookup_account addr (update_account addr' v acc) = lookup_account addr acc
-Proof
-  rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-QED
-
-(* Lemma: lookup_account returns the updated value for the same address *)
-Theorem lookup_account_update_account_same:
-  lookup_account addr (update_account addr v acc) = v
-Proof
-  rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-QED
-
-Theorem lookup_account_two_credits:
-  lookup_account addr
-    (update_account recipient
-      ((lookup_account recipient
-        (update_account sender
-          ((lookup_account sender accounts) with balance updated_by $+ refund)
-          accounts)) with balance updated_by $+ fee)
-      (update_account sender
-        ((lookup_account sender accounts) with balance updated_by $+ refund)
-        accounts)) =
-    (lookup_account addr accounts) with balance :=
-      (lookup_account addr accounts).balance +
-      (if addr = sender then refund else 0) +
-      (if addr = recipient then fee else 0)
-Proof
-  Cases_on `sender = recipient`
-  >> Cases_on `addr = sender`
-  >> Cases_on `addr = recipient`
-  >> gvs[lookup_account_update_account_same,
-         lookup_account_update_account_other, LET_THM]
-  >> simp[account_state_component_equality, AC ADD_ASSOC ADD_COMM]
-QED
-
-(* Lemma: lookup_account is preserved by process_deletions for non-deleted addresses *)
-Theorem lookup_account_process_deletions_other:
-  ¬MEM addr toDelete ⇒
-  lookup_account addr (process_deletions toDelete acc) = lookup_account addr acc
-Proof
-  qid_spec_tac `acc`
-  \\ Induct_on `toDelete`
-  >- rw[process_deletions_def]
-  >- (rw[process_deletions_def] \\ simp[lookup_account_update_account_other])
-QED
-
-(* Lemma: deleted addresses become empty_account_state *)
-Theorem lookup_account_process_deletions_deleted:
-  MEM addr toDelete ⇒
-  lookup_account addr (process_deletions toDelete acc) = empty_account_state
-Proof
-  qid_spec_tac `acc`
-  \\ Induct_on `toDelete`
-  >- rw[]
-  >- (rw[process_deletions_def]
-      >- (Cases_on `MEM addr toDelete`
-          >- (first_x_assum irule \\ first_x_assum ACCEPT_TAC)
-          >- simp[lookup_account_process_deletions_other,
-                  lookup_account_update_account_same])
-      >- (first_x_assum irule \\ first_x_assum ACCEPT_TAC))
-QED
-
-(* Lemma: post_transaction_accounting preserves accounts for addresses
-   not involved in gas accounting *)
-Theorem post_transaction_accounting_accounts:
-  ¬NULL t.contexts ∧
-  NULL (TL t.contexts) ∧
-  addr ≠ tx.from ∧
-  addr ≠ blk.coinBase ∧
-  ¬MEM addr t.rollback.toDelete
-  ⇒
-  lookup_account addr (SND (post_transaction_accounting blk tx NONE acc t)) =
-  lookup_account addr t.rollback.accounts
-Proof
-  strip_tac
-  \\ ASM_SIMP_TAC std_ss [post_transaction_accounting_def, LET_THM,
-                         pairTheory.UNCURRY,
-                         lookup_account_process_deletions_other,
-                         lookup_account_update_account_other]
-QED
-
 (* Helper definitions for gas accounting in bridging theorem *)
 Definition compute_gas_left_def:
   compute_gas_left (ctxtGasLimit:num) ctxtGasUsed = ctxtGasLimit - ctxtGasUsed
@@ -1062,12 +843,6 @@ Proof
           compute_refund_ether_def, compute_transaction_fee_def,
           compute_total_gas_used_def, compute_tx_gas_used_def,
           compute_gas_left_def, LET_THM]
-QED
-
-Theorem transfer_value_zero:
-  transfer_value f t 0 = I
-Proof
-  rw[FUN_EQ_THM, transfer_value_def]
 QED
 
 (* run_transaction from a run of the call that ends in a state of the
@@ -1328,16 +1103,6 @@ QED
  *-------------------------------------------------------------------------------*)
 
 (* TODO: move? *)
-
-Theorem access_address_contexts_unchanged:
-  access_address a s = (r,t) ⇒
-  t.contexts = s.contexts
-Proof
-  rw[access_address_def, domain_check_def]
-  \\ pop_assum mp_tac \\ CASE_TAC
-  \\ rw[return_def, fail_def, set_domain_def, bind_def, ignore_bind_def]
-  \\ rw[]
-QED
 
 Definition with_zero_mod_def:
   with_zero_mod f (x:bytes32) (y:bytes32) (n:bytes32) =
@@ -1706,22 +1471,6 @@ Proof
   \\ pairarg_tac \\ gvs[]
 QED
 
-Theorem sstore_base_gas_le:
-  sstore_base_gas ov cv v ≤ 20000
-Proof
-  rw[sstore_base_gas_def, storage_set_cost_def, storage_update_cost_def,
-     cold_sload_cost_def, warm_access_cost_def]
-QED
-
-(* the first write to a slot that was nonzero, or that isn't changed *)
-Theorem sstore_base_gas_same_le:
-  (c = 0w ⇒ v = c) ⇒ sstore_base_gas c c v ≤ 2900
-Proof
-  rw[sstore_base_gas_def, storage_set_cost_def, storage_update_cost_def,
-     cold_sload_cost_def, warm_access_cost_def]
-  \\ gvs[]
-QED
-
 Definition sstore_write_accounts_updater_def:
   sstore_write_accounts_updater address key value = (λaccounts.
     let account = lookup_account address accounts in
@@ -1734,14 +1483,6 @@ Definition SStore_write_def:
   rb with accounts updated_by
     sstore_write_accounts_updater address key value
 End
-
-Theorem rollback_with_tStorage_simp:
-  (rb with tStorage updated_by g =
-   rb with tStorage := f rb.tStorage) =
-  (g rb.tStorage = f rb.tStorage)
-Proof
-  rw[rollback_state_component_equality]
-QED
 
 Definition MCopy_write_def:
   MCopy_write em offset sourceOffset sz =
@@ -2705,42 +2446,6 @@ QED
 
 (* Non-vacuity witnesses: concrete opcodes meet the shape hypotheses of the
    generic exceptional-halt rules above. *)
-
-Theorem witness_StackUnderflow_Add:
-  ∃k. step_inst Add = bind (pop_stack 2) k
-Proof
-  simp[step_inst_def,step_binop_def]
-  \\ irule_at Any EQ_REFL
-QED
-
-Theorem witness_OutOfGas_pop_Add:
-  ∃k. step_inst Add =
-      bind (pop_stack 2)
-        (λargs. ignore_bind (consume_gas (K (static_gas Add) args)) (k args))
-Proof
-  simp[step_inst_def,step_binop_def]
-  \\ qexists_tac`λargs. push_stack (word_add (EL 0 args) (EL 1 args))`
-  \\ simp[]
-QED
-
-Theorem witness_OutOfGas_Push:
-  ∃k. step_inst (Push n ws) = ignore_bind (consume_gas (static_gas (Push n ws))) k
-Proof
-  simp[step_inst_def,step_push_def]
-  \\ irule_at Any EQ_REFL
-QED
-
-Theorem witness_StackOverflow_Push:
-  ∃k. step_inst (Push n ws) =
-      ignore_bind (consume_gas (static_gas (Push n ws))) k ∧
-      ∀s. s.contexts ≠ [] ∧
-          LENGTH (FST (HD s.contexts)).stack = stack_limit ⇒
-          k s = (INR (SOME StackOverflow), s)
-Proof
-  qexists_tac`push_stack (word_of_bytes F 0w (REVERSE ws))`
-  \\ rw[step_inst_def,step_push_def,push_stack_def,bind_def,ignore_bind_def,
-        get_current_context_def,return_def,assert_def]
-QED
 
 Theorem SPEC_Add:
   SPEC EVM_MODEL
@@ -4688,19 +4393,6 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem call_gas_cost_covers_stipend:
-  call_gas value gas gasLeft mCost
-    (accessCost + (if 0 < value then call_value_cost else 0) + cCost + dCost) =
-      (dynamicGas,stipend) ==>
-  stipend <= staticCost + dynamicGas + mCost
-Proof
-  strip_tac >>
-  `stipend <= dynamicGas + mCost` suffices_by decide_tac >>
-  irule call_gas_stipend_le_consumed >>
-  goal_assum (drule_at Any) >>
-  Cases_on `0 < value` >> simp[call_value_cost_def, call_stipend_def]
-QED
-
 Theorem call_stack_after_pop_has_room[local]:
   LENGTH ss <= stack_limit /\ 6 + vOff <= LENGTH ss ==>
   LENGTH (DROP (6 + vOff) ss) < stack_limit
@@ -4865,78 +4557,6 @@ Proof
   qpat_assum `s.rollback = _` (fn tr =>
     qpat_assum `s.msdomain = _` (fn td =>
     simp_tac (srw_ss()) [execution_state_component_equality, tr, td]))
-QED
-
-Theorem proceed_call_precompile_success:
-  s.contexts = (parent,prb)::rest /\ s.rollback = rb /\
-  parent.msgParams.callee = sender /\
-  data = buffer_take argsOffset argsSize parent.memory /\
-  fIN addr precompile_addresses /\
-  (!s ctxt crb rest.
-    s.contexts = (ctxt,crb)::rest /\
-    ctxt.msgParams.data = buffer_of_list data /\
-    ctxt.msgParams.gasLimit = stipend /\
-    ctxt.gasUsed = 0 /\ ctxt.returnData = [] ==>
-    (dispatch_precompiles addr s : unit execution_result) =
-      (INR NONE, s with contexts :=
-        (ctxt with <|gasUsed := pg; returnData := out|>,crb)::rest)) ==>
-  ?c. c.msgParams.outputTo = outputTo /\
-      c.msgParams.gasLimit = stipend /\ c.gasUsed = pg /\
-      c.returnData = out /\ c.logs = [] /\
-      c.addRefund = 0 /\ c.subRefund = 0 /\
-      proceed_call op sender addr value argsOffset argsSize code stipend outputTo s =
-        (INR NONE, s with <|
-          rollback := rb with accounts updated_by
-            (if op <> CallCode /\ 0 < value
-             then transfer_value sender addr value else I);
-          contexts := (c,rb)::(parent,prb)::rest |> )
-Proof
-  strip_tac >>
-  Cases_on `op <> CallCode /\ 0 < value` >>
-  simp[proceed_call_def, get_rollback_def, read_memory_def,
-       update_accounts_def, get_caller_def, get_value_def, get_static_def,
-       get_current_context_def, push_context_def,
-       bind_def, ignore_bind_def, return_def] >>
-  qmatch_goalsub_abbrev_tac `CONS (ctxt,rb)` >>
-  qmatch_goalsub_abbrev_tac `dispatch_precompiles addr ds` >>
-  `ds.contexts = (ctxt,rb)::(parent,prb)::rest` by simp[Abbr `ds`] >>
-  `ctxt.msgParams.data = buffer_of_list data /\
-   ctxt.msgParams.gasLimit = stipend /\ ctxt.gasUsed = 0 /\
-   ctxt.returnData = []` by
-    simp[Abbr `ctxt`, initial_context_def, initial_msg_params_def] >>
-  qpat_x_assum `!s ctxt crb rest. _` drule_all >>
-  disch_then SUBST1_TAC >>
-  qexists_tac `ctxt with <|gasUsed := pg; returnData := out|>` >>
-  simp[Abbr `ctxt`, initial_context_def, initial_msg_params_def,
-       Abbr `ds`, execution_state_component_equality,
-       rollback_state_component_equality]
-QED
-
-Theorem handle_step_success_memory_exact:
-  s.contexts = (c,crb)::(parent,prb)::rest /\
-  c.msgParams.outputTo = Memory mr /\
-  c.logs = [] /\ c.addRefund = 0 /\ c.subRefund = 0 /\
-  c.msgParams.gasLimit - c.gasUsed <= parent.gasUsed /\
-  LENGTH parent.stack < stack_limit ==>
-  handle_step NONE s =
-    (INL (), s with contexts :=
-      (parent with <|
-         gasUsed := parent.gasUsed - (c.msgParams.gasLimit - c.gasUsed);
-         pc := parent.pc + 1; returnData := c.returnData;
-         stack := 1w::parent.stack;
-         memory := buffer_write mr.offset (TAKE mr.size c.returnData) parent.memory
-       |>,prb)::rest)
-Proof
-  strip_tac >>
-  simp[handle_step_def, handle_create_def, handle_exception_def,
-       pop_and_incorporate_context_def, get_gas_left_def,
-       get_return_data_def, get_output_to_def, get_num_contexts_def,
-       pop_context_def, unuse_gas_def, push_logs_def, update_gas_refund_def,
-       inc_pc_def, set_return_data_def, push_stack_def, write_memory_def,
-       get_current_context_def, set_current_context_def,
-       handle_def, reraise_def, bind_def, ignore_bind_def, return_def,
-       assert_def, stack_limit_def,
-       execution_state_component_equality, context_component_equality]
 QED
 
 Theorem step_precompile_success_exact:
@@ -5153,27 +4773,6 @@ Proof
      Cases_on `FST r` >> gvs[]) >>
   sym_tac >> irule UPDATE_evm2set_without_original >>
   gvs[Abbr `result`]
-QED
-
-Theorem witness_precompile_identity:
-  fIN (4w:address) precompile_addresses ∧
-  (pg = 15 + 3 * word_size (LENGTH data) ∧ pg ≤ stipend ⇒
-   ∀s ctxt crb rest.
-     s.contexts = (ctxt,crb)::rest ∧
-     ctxt.msgParams.data = buffer_of_list data ∧
-     ctxt.msgParams.gasLimit = stipend ∧
-     ctxt.gasUsed = 0 ∧ ctxt.returnData = [] ⇒
-     dispatch_precompiles 4w s =
-     (INR NONE,
-      s with contexts :=
-        (ctxt with <|gasUsed := pg; returnData := data|>,crb)::rest))
-Proof
-  conj_tac >- (
-    simp[precompile_addresses_def, finite_setTheory.fIN_fset_ABS] \\ EVAL_TAC)
-  \\ rw[dispatch_precompiles_def,precompile_identity_def,get_call_data_def,
-        bind_def,ignore_bind_def,get_current_context_def,return_def,
-        consume_gas_def,assert_def,set_current_context_def,
-        set_return_data_def,finish_def]
 QED
 
 Theorem SPEC_Return_outermost:
@@ -5760,30 +5359,6 @@ Proof
   \\ first_x_assum(qspec_then`pc2`mp_tac)
   \\ simp[]
   \\ strip_tac \\ gvs[]
-QED
-
-(* the callee of a message call to a contract (code that is not a delegation)
-   is untouched by the transaction's set-up *)
-Theorem initial_state_contract:
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  ¬NULL (lookup_account a accounts).code ∧
-  ¬is_delegation (lookup_account a accounts).code ⇒
-  lookup_account a s.rollback.accounts = lookup_account a accounts ∧
-  a ≠ tx.from ∧ s.rollback.toDelete = [] ∧
-  (FST (HD s.contexts)).msgParams.caller = tx.from ∧
-  ¬(FST (HD s.contexts)).msgParams.static ∧
-  s.originalAccounts = s.rollback.accounts
-Proof
-  simp[initial_state_def, CaseEq"option"] \\ strip_tac
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ `lookup_account a accounts' = lookup_account a accounts ∧ a ≠ tx.from`
-  by (gvs[pre_transaction_updates_def, CaseEq"bool", lookup_account_def,
-          update_account_def, APPLY_UPDATE_THM]
-      \\ Cases_on `a = tx.from` \\ gvs[])
-  \\ drule process_authorizations_contract \\ simp[] \\ strip_tac
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, initial_rollback_def]
 QED
 
 (* a transaction calling contract addr with any value, its calldata
