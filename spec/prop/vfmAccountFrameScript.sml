@@ -94,12 +94,6 @@ Proof
   rw[balance_frame_def] >> metis_tac[balance_le_trans]
 QED
 
-Theorem balance_frame_refl[local,simp]:
-  balance_frame a s s ⇔ s.contexts ≠ []
-Proof
-  simp[balance_frame_def, balance_le_def]
-QED
-
 Theorem balance_frame_imp_le[local]:
   balance_frame a s t ⇒ balance_le a s t
 Proof
