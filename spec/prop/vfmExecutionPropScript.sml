@@ -651,150 +651,38 @@ Proof
   rw[abort_call_value_def] \\ preserves_nonempty_tac
 QED
 
-Theorem precompile_ecrecover_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_ecrecover s)).contexts ≠ []
+Theorem precompiles_preserve_nonempty_contexts[simp]:
+    (s.contexts ≠ [] ⇒ (SND (precompile_ecrecover s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_sha2_256 s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_ripemd_160 s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_identity s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_modexp s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_ecadd s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_ecmul s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_ecpairing s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_blake2f s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_point_eval s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_g1add s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_g1msm s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_g2add s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_g2msm s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_pairing s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_map_fp_to_g1 s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_bls_map_fp2_to_g2 s)).contexts ≠ [])
+  ∧ (s.contexts ≠ [] ⇒ (SND (precompile_p256verify s)).contexts ≠ [])
 Proof
-  rw[precompile_ecrecover_def]
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
   \\ preserves_nonempty_tac
-  \\ Cases_on `ecrecover (word_of_bytes T 0w (take_pad_0 32 x))
-               (num_of_be_bytes (take_pad_0 32 (DROP 32 x)))
-               (num_of_be_bytes (take_pad_0 32 (DROP 64 x)))
-               (num_of_be_bytes (take_pad_0 32 (DROP 96 x)))`
-  \\ rw[] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_sha2_256_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_sha2_256 s)).contexts ≠ []
-Proof
-  rw[precompile_sha2_256_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_ripemd_160_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_ripemd_160 s)).contexts ≠ []
-Proof
-  rw[precompile_ripemd_160_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_identity_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_identity s)).contexts ≠ []
-Proof
-  rw[precompile_identity_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_modexp_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_modexp s)).contexts ≠ []
-Proof
-  rw[precompile_modexp_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_ecadd_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_ecadd s)).contexts ≠ []
-Proof
-  rw[precompile_ecadd_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def]
-  \\ Cases_on `x'` \\ rw[] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_ecmul_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_ecmul s)).contexts ≠ []
-Proof
-  rw[precompile_ecmul_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def]
-  \\ Cases_on `x'` \\ rw[] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_ecpairing_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_ecpairing s)).contexts ≠ []
-Proof
-  rw[precompile_ecpairing_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_blake2f_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_blake2f s)).contexts ≠ []
-Proof
-  rw[precompile_blake2f_def]
-  \\ preserves_nonempty_tac
+  \\ rpt (CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac)
   \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_point_eval_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_point_eval s)).contexts ≠ []
-Proof
-  rw[precompile_point_eval_def]
-  \\ preserves_nonempty_tac
-  \\ rpt CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_g1add_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_g1add s)).contexts ≠ []
-Proof
-  rw[precompile_bls_g1add_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_g1msm_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_g1msm s)).contexts ≠ []
-Proof
-  rw[precompile_bls_g1msm_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_g2add_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_g2add s)).contexts ≠ []
-Proof
-  rw[precompile_bls_g2add_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_g2msm_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_g2msm s)).contexts ≠ []
-Proof
-  rw[precompile_bls_g2msm_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_pairing_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_pairing s)).contexts ≠ []
-Proof
-  rw[precompile_bls_pairing_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_map_fp_to_g1_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_map_fp_to_g1 s)).contexts ≠ []
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_bls_map_fp2_to_g2_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_bls_map_fp2_to_g2 s)).contexts ≠ []
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
-QED
-
-Theorem precompile_p256verify_preserves_nonempty_contexts[simp]:
-  s.contexts ≠ [] ⇒ (SND (precompile_p256verify s)).contexts ≠ []
-Proof
-  rw[precompile_p256verify_def]
-  \\ preserves_nonempty_tac
-  \\ CASE_TAC \\ rw[fail_def] \\ preserves_nonempty_tac
 QED
 
 Theorem dispatch_precompiles_preserves_nonempty_contexts[simp]:
@@ -1976,144 +1864,36 @@ Proof
      all_accounts_def]
 QED
 
-Theorem preserves_wf_accounts_precompile_ecrecover[simp]:
-  preserves_wf_accounts precompile_ecrecover
+Theorem preserves_wf_accounts_precompiles[simp]:
+    preserves_wf_accounts precompile_ecrecover
+  ∧ preserves_wf_accounts precompile_ecadd
+  ∧ preserves_wf_accounts precompile_ecmul
+  ∧ preserves_wf_accounts precompile_ecpairing
+  ∧ preserves_wf_accounts precompile_blake2f
+  ∧ preserves_wf_accounts precompile_modexp
+  ∧ preserves_wf_accounts precompile_sha2_256
+  ∧ preserves_wf_accounts precompile_identity
+  ∧ preserves_wf_accounts precompile_ripemd_160
+  ∧ preserves_wf_accounts precompile_point_eval
+  ∧ preserves_wf_accounts precompile_bls_g1add
+  ∧ preserves_wf_accounts precompile_bls_g1msm
+  ∧ preserves_wf_accounts precompile_bls_g2add
+  ∧ preserves_wf_accounts precompile_bls_g2msm
+  ∧ preserves_wf_accounts precompile_bls_pairing
+  ∧ preserves_wf_accounts precompile_bls_map_fp_to_g1
+  ∧ preserves_wf_accounts precompile_bls_map_fp2_to_g2
+  ∧ preserves_wf_accounts precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_ecadd[simp]:
-  preserves_wf_accounts precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_ecmul[simp]:
-  preserves_wf_accounts precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_ecpairing[simp]:
-  preserves_wf_accounts precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def] \\ tac
-  \\ CASE_TAC \\ rw[]
-  \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_blake2f[simp]:
-  preserves_wf_accounts precompile_blake2f
-Proof
-  rw[precompile_blake2f_def] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_modexp[simp]:
-  preserves_wf_accounts precompile_modexp
-Proof
-  rw[precompile_modexp_def]
-  \\ rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_precompile_sha2_256[simp]:
-  preserves_wf_accounts precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def]
-  \\ rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_precompile_identity[simp]:
-  preserves_wf_accounts precompile_identity
-Proof
-  rw[precompile_identity_def]
-  \\ rpt ((irule preserves_wf_accounts_bind \\ rw[]) ORELSE
-       (irule preserves_wf_accounts_ignore_bind \\ rw[]))
-QED
-
-Theorem preserves_wf_accounts_precompile_ripemd_160[simp]:
-  preserves_wf_accounts precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_point_eval[simp]:
-  preserves_wf_accounts precompile_point_eval
-Proof
-  rw[precompile_point_eval_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_g1add[simp]:
-  preserves_wf_accounts precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_g1msm[simp]:
-  preserves_wf_accounts precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_g2add[simp]:
-  preserves_wf_accounts precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_g2msm[simp]:
-  preserves_wf_accounts precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_pairing[simp]:
-  preserves_wf_accounts precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_map_fp_to_g1[simp]:
-  preserves_wf_accounts precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_wf_accounts precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem preserves_wf_accounts_precompile_p256verify[simp]:
-  preserves_wf_accounts precompile_p256verify
-Proof
-  rw[precompile_p256verify_def] \\ tac
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_ecadd_def, precompile_ecmul_def,
+     precompile_ecpairing_def, precompile_blake2f_def, precompile_modexp_def,
+     precompile_sha2_256_def, precompile_identity_def,
+     precompile_ripemd_160_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
+  \\ tac \\ rpt (CASE_TAC \\ rw[] \\ tac)
 QED
 
 Theorem preserves_wf_accounts_dispatch_precompiles[simp]:
@@ -3058,138 +2838,36 @@ Proof
      all_accounts_def]
 QED
 
-Theorem limits_num_contexts_precompile_ecrecover[simp]:
-  limits_num_contexts n n precompile_ecrecover
+Theorem limits_num_contexts_precompiles[simp]:
+    limits_num_contexts n n precompile_ecrecover
+  ∧ limits_num_contexts n n precompile_ecadd
+  ∧ limits_num_contexts n n precompile_ecmul
+  ∧ limits_num_contexts n n precompile_ecpairing
+  ∧ limits_num_contexts n n precompile_blake2f
+  ∧ limits_num_contexts n n precompile_modexp
+  ∧ limits_num_contexts n n precompile_sha2_256
+  ∧ limits_num_contexts n n precompile_identity
+  ∧ limits_num_contexts n n precompile_ripemd_160
+  ∧ limits_num_contexts n n precompile_point_eval
+  ∧ limits_num_contexts n n precompile_bls_g1add
+  ∧ limits_num_contexts n n precompile_bls_g1msm
+  ∧ limits_num_contexts n n precompile_bls_g2add
+  ∧ limits_num_contexts n n precompile_bls_g2msm
+  ∧ limits_num_contexts n n precompile_bls_pairing
+  ∧ limits_num_contexts n n precompile_bls_map_fp_to_g1
+  ∧ limits_num_contexts n n precompile_bls_map_fp2_to_g2
+  ∧ limits_num_contexts n n precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_ecadd[simp]:
-  limits_num_contexts n n precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_ecmul[simp]:
-  limits_num_contexts n n precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ tac
-  \\ CASE_TAC
-  \\ rw[]
-  \\ CASE_TAC
-  \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_ecpairing[simp]:
-  limits_num_contexts n n precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def] \\ tac
-  \\ CASE_TAC \\ rw[]
-  \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_blake2f[simp]:
-  limits_num_contexts n n precompile_blake2f
-Proof
-  rw[precompile_blake2f_def] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_modexp[simp]:
-  limits_num_contexts n n precompile_modexp
-Proof
-  rw[precompile_modexp_def] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_sha2_256[simp]:
-  limits_num_contexts n n precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_identity[simp]:
-  limits_num_contexts n n precompile_identity
-Proof
-  rw[precompile_identity_def] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_ripemd_160[simp]:
-  limits_num_contexts n n precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_point_eval[simp]:
-  limits_num_contexts n n precompile_point_eval
-Proof
-  rw[precompile_point_eval_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_g1add[simp]:
-  limits_num_contexts n n precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_g1msm[simp]:
-  limits_num_contexts n n precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_g2add[simp]:
-  limits_num_contexts n n precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_g2msm[simp]:
-  limits_num_contexts n n precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_pairing[simp]:
-  limits_num_contexts n n precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_map_fp_to_g1[simp]:
-  limits_num_contexts n n precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_bls_map_fp2_to_g2[simp]:
-  limits_num_contexts n n precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def] \\ tac
-  \\ CASE_TAC \\ rw[] \\ tac
-QED
-
-Theorem limits_num_contexts_precompile_p256verify[simp]:
-  limits_num_contexts n n precompile_p256verify
-Proof
-  rw[precompile_p256verify_def] \\ tac
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_ecadd_def, precompile_ecmul_def,
+     precompile_ecpairing_def, precompile_blake2f_def, precompile_modexp_def,
+     precompile_sha2_256_def, precompile_identity_def,
+     precompile_ripemd_160_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
+  \\ tac \\ rpt (CASE_TAC \\ rw[] \\ tac)
 QED
 
 Theorem limits_num_contexts_dispatch_precompiles[simp]:

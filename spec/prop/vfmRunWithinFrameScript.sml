@@ -597,201 +597,45 @@ Proof
   >> gvs[]
 QED
 
-(* ---- Per-precompile `inr_ok_exn` lemmas ----------------------- *)
-
-(* Each precompile body is built from `get_call_data`, `consume_gas`,
-   `set_return_data`, `finish`, `fail {OOG,IP,KZG}`, `assert _ {OOG,KZG}`
-   and `case ... of NONE / SOME / (a, b)` combinators. The structural
-   proof pattern mirrors the `preserves_same_frame_precompile_*`
-   lemmas: unfold the definition, then `irule` bind / ignore_bind /
-   case_option / case_pair composition rules down to the leaves. *)
-
-Theorem inr_ok_exn_precompile_ecrecover:
-  inr_ok_exn precompile_ecrecover
+Theorem inr_ok_exn_precompiles:
+    inr_ok_exn precompile_ecrecover
+  ∧ inr_ok_exn precompile_sha2_256
+  ∧ inr_ok_exn precompile_ripemd_160
+  ∧ inr_ok_exn precompile_identity
+  ∧ inr_ok_exn precompile_modexp
+  ∧ inr_ok_exn precompile_ecadd
+  ∧ inr_ok_exn precompile_ecmul
+  ∧ inr_ok_exn precompile_ecpairing
+  ∧ inr_ok_exn precompile_blake2f
+  ∧ inr_ok_exn precompile_point_eval
+  ∧ inr_ok_exn precompile_bls_g1add
+  ∧ inr_ok_exn precompile_bls_g1msm
+  ∧ inr_ok_exn precompile_bls_g2add
+  ∧ inr_ok_exn precompile_bls_g2msm
+  ∧ inr_ok_exn precompile_bls_pairing
+  ∧ inr_ok_exn precompile_bls_map_fp_to_g1
+  ∧ inr_ok_exn precompile_bls_map_fp2_to_g2
+  ∧ inr_ok_exn precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_sha2_256:
-  inr_ok_exn precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_ripemd_160:
-  inr_ok_exn precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_identity:
-  inr_ok_exn precompile_identity
-Proof
-  rw[precompile_identity_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_modexp:
-  inr_ok_exn precompile_modexp
-Proof
-  rw[precompile_modexp_def, LET_THM]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_ecadd:
-  inr_ok_exn precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_ecmul:
-  inr_ok_exn precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_ecpairing:
-  inr_ok_exn precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> irule inr_ok_exn_cond >> simp[]
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_blake2f:
-  inr_ok_exn precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  >> irule inr_ok_exn_bind >> simp[] >> gen_tac
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_point_eval:
-  inr_ok_exn precompile_point_eval
-Proof
-  rw[precompile_point_eval_def]
-  >> irule inr_ok_exn_bind >> simp[] >> gen_tac
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def, LET_THM]
+  \\ rpt ((irule inr_ok_exn_bind \\ simp[] \\ gen_tac) ORELSE
+          (irule inr_ok_exn_ignore_bind \\ simp[]) ORELSE
+          (irule inr_ok_exn_cond \\ simp[]) ORELSE
+          (BasicProvers.PURE_CASE_TAC \\ simp[]))
 QED
 
 (* The BLS precompiles share a common shape:
      get_call_data ; consume_gas N ;
      case f input of NONE => fail OutOfGas
                    | SOME r => set_return_data r ; finish *)
-Theorem inr_ok_exn_precompile_bls_g1add:
-  inr_ok_exn precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_g1msm:
-  inr_ok_exn precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_g2add:
-  inr_ok_exn precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_g2msm:
-  inr_ok_exn precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_pairing:
-  inr_ok_exn precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_map_fp_to_g1:
-  inr_ok_exn precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_bls_map_fp2_to_g2:
-  inr_ok_exn precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
-Theorem inr_ok_exn_precompile_p256verify:
-  inr_ok_exn precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  >> rpt (irule inr_ok_exn_bind >> simp[] >> gen_tac)
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-  >> BasicProvers.PURE_CASE_TAC >> simp[]
-  >> rpt (irule inr_ok_exn_ignore_bind >> simp[])
-QED
-
 (* ---- Helper: precompile bodies only raise OOG/IP/KZG ---------- *)
 
 (* When `a` is a precompile address (ruling out the `fail Impossible`
@@ -809,24 +653,7 @@ Proof
        property of each. *)
     qmatch_asmsub_abbrev_tac `pc s = (INR e, s')`
     >> `inr_ok_exn pc`
-         by simp[Abbr`pc`, inr_ok_exn_precompile_ecrecover,
-                 inr_ok_exn_precompile_sha2_256,
-                 inr_ok_exn_precompile_ripemd_160,
-                 inr_ok_exn_precompile_identity,
-                 inr_ok_exn_precompile_modexp,
-                 inr_ok_exn_precompile_ecadd,
-                 inr_ok_exn_precompile_ecmul,
-                 inr_ok_exn_precompile_ecpairing,
-                 inr_ok_exn_precompile_blake2f,
-                 inr_ok_exn_precompile_point_eval,
-                 inr_ok_exn_precompile_bls_g1add,
-                 inr_ok_exn_precompile_bls_g1msm,
-                 inr_ok_exn_precompile_bls_g2add,
-                 inr_ok_exn_precompile_bls_g2msm,
-                 inr_ok_exn_precompile_bls_pairing,
-                 inr_ok_exn_precompile_bls_map_fp_to_g1,
-                 inr_ok_exn_precompile_bls_map_fp2_to_g2,
-                 inr_ok_exn_precompile_p256verify]
+         by simp[Abbr`pc`, inr_ok_exn_precompiles]
     >> pop_assum mp_tac >> rewrite_tac[inr_ok_exn_def]
     >> disch_then drule
     >> simp[] >> NO_TAC)
@@ -849,17 +676,6 @@ QED
      OOG, never OutsideDomain/Unimplemented/Impossible).
    - s1.contexts has parent (= sp's head possibly with set_return_data
      applied) + child + rest. *)
-(* Lift `psf_update_accounts_transfer_value` (which uses `psf (λs.T)`)
-   to a `preserves_same_frame` simp rule, so that the prefix-peeling
-   tactic applies uniformly through the transfer_value step. *)
-Theorem preserves_same_frame_update_accounts_transfer_value[local,simp]:
-  preserves_same_frame
-    (update_accounts (transfer_value fromAddr toAddr amount))
-Proof
-  rewrite_tac[preserves_same_frame_eq_psf_T]
-  >> irule psf_update_accounts_transfer_value
-QED
-
 (* Witness for proceed_call with outputTo = Memory mr: when it
    INR-grows, the inr_grow_P structure holds of the entering state sp
    and the final state s1. *)

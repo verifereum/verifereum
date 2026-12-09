@@ -804,74 +804,58 @@ Proof
   \\ irule_at Any decreases_gas_set_return_data
 QED
 
-Theorem decreases_gas_precompile_ecadd[simp]:
-  decreases_gas F precompile_ecadd
+Theorem decreases_gas_precompiles_bn254_arithmetic[simp]:
+    decreases_gas F precompile_ecadd
+  ∧ decreases_gas F precompile_ecmul
 Proof
-  rw[precompile_ecadd_def]
-  \\ irule decreases_gas_bind_false
-  \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_ecadd_def, precompile_ecmul_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ CASE_TAC
-  >- ( qexists_tac`F` \\ rw[] )
-  \\ qexists_tac`F`
-  \\ CASE_TAC
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_finish
-  \\ irule_at Any decreases_gas_set_return_data
-QED
-
-Theorem decreases_gas_precompile_ecmul[simp]:
-  decreases_gas F precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ CASE_TAC
-  >- ( qexists_tac`F` \\ rw[] )
-  \\ qexists_tac`F`
-  \\ CASE_TAC
+  \\ CASE_TAC \\ qexists_tac `F`
+  \\ rw[] \\ CASE_TAC
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
 QED
 
-Theorem decreases_gas_precompile_ecpairing[simp]:
-  decreases_gas F precompile_ecpairing
+Theorem decreases_gas_precompiles_cases[simp]:
+    decreases_gas F precompile_ripemd_160
+  ∧ decreases_gas F precompile_ecpairing
+  ∧ decreases_gas F precompile_bls_g1add
+  ∧ decreases_gas F precompile_bls_g1msm
+  ∧ decreases_gas F precompile_bls_g2add
+  ∧ decreases_gas F precompile_bls_g2msm
+  ∧ decreases_gas F precompile_bls_pairing
+  ∧ decreases_gas F precompile_bls_map_fp_to_g1
+  ∧ decreases_gas F precompile_bls_map_fp2_to_g2
 Proof
-  rw[precompile_ecpairing_def]
-  \\ irule decreases_gas_bind_false \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_ripemd_160_def, precompile_ecpairing_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def, precompile_bls_pairing_def,
+     precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
+  \\ qexists_tac `F` \\ rw[]
   \\ CASE_TAC \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
 QED
 
-Theorem decreases_gas_precompile_ripemd_160[simp]:
-  decreases_gas F precompile_ripemd_160
+Theorem decreases_gas_precompiles_blake2f_p256verify[simp]:
+    decreases_gas F precompile_blake2f
+  ∧ decreases_gas F precompile_p256verify
 Proof
-  rw[precompile_ripemd_160_def]
-  \\ irule decreases_gas_bind_false \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_blake2f_def, precompile_p256verify_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_blake2f[simp]:
-  decreases_gas F precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
+  \\ qexists_tac `F` \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
@@ -895,117 +879,6 @@ Proof
   \\ CASE_TAC \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_assert
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g1add[simp]:
-  decreases_gas F precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g1msm[simp]:
-  decreases_gas F precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g2add[simp]:
-  decreases_gas F precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g2msm[simp]:
-  decreases_gas F precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_pairing[simp]:
-  decreases_gas F precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_map_fp_to_g1[simp]:
-  decreases_gas F precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_map_fp2_to_g2[simp]:
-  decreases_gas F precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_p256verify[simp]:
-  decreases_gas F precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
