@@ -177,158 +177,42 @@ Proof
   rw[preserves_all_jumpDest_NONE_def, reraise_def]
 QED
 
-(* State-reading operations that don't change contexts *)
-Theorem preserves_all_jumpDest_NONE_get_current_context[simp]:
-  preserves_all_jumpDest_NONE get_current_context
+Theorem preserves_all_jumpDest_NONE_unchanged_contexts[simp]:
+    preserves_all_jumpDest_NONE get_current_context
+  ∧ preserves_all_jumpDest_NONE get_gas_left
+  ∧ preserves_all_jumpDest_NONE get_callee
+  ∧ preserves_all_jumpDest_NONE get_accounts
+  ∧ preserves_all_jumpDest_NONE get_rollback
+  ∧ preserves_all_jumpDest_NONE get_static
+  ∧ preserves_all_jumpDest_NONE get_num_contexts
+  ∧ preserves_all_jumpDest_NONE get_original
+  ∧ preserves_all_jumpDest_NONE get_tx_params
+  ∧ preserves_all_jumpDest_NONE get_tStorage
+  ∧ preserves_all_jumpDest_NONE get_call_data
+  ∧ preserves_all_jumpDest_NONE get_return_data
+  ∧ preserves_all_jumpDest_NONE get_current_code
+  ∧ preserves_all_jumpDest_NONE get_output_to
+  ∧ preserves_all_jumpDest_NONE get_value
+  ∧ preserves_all_jumpDest_NONE get_caller
+  ∧ preserves_all_jumpDest_NONE (get_return_data_check off sz)
+  ∧ preserves_all_jumpDest_NONE (get_code a)
+  ∧ preserves_all_jumpDest_NONE (memory_expansion_info off len)
+  ∧ preserves_all_jumpDest_NONE (set_rollback rb)
+  ∧ preserves_all_jumpDest_NONE (update_accounts f)
+  ∧ preserves_all_jumpDest_NONE (set_domain d)
+  ∧ preserves_all_jumpDest_NONE (set_tStorage x)
+  ∧ preserves_all_jumpDest_NONE (add_to_delete a)
+  ∧ preserves_all_jumpDest_NONE (read_memory off len)
+  ∧ preserves_all_jumpDest_NONE (access_address a)
+  ∧ preserves_all_jumpDest_NONE (access_slot sk)
+  ∧ preserves_all_jumpDest_NONE assert_not_static
+  ∧ preserves_all_jumpDest_NONE (ensure_storage_in_domain a)
+  ∧ preserves_all_jumpDest_NONE (set_original orig)
 Proof
-  rw[preserves_all_jumpDest_NONE_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()] >> rw[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_gas_left[simp]:
-  preserves_all_jumpDest_NONE get_gas_left
-Proof
-  rw[get_gas_left_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_callee[simp]:
-  preserves_all_jumpDest_NONE get_callee
-Proof
-  rw[get_callee_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_accounts[simp]:
-  preserves_all_jumpDest_NONE get_accounts
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_accounts_def, bind_def,
-     get_rollback_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_rollback[simp]:
-  preserves_all_jumpDest_NONE get_rollback
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_rollback_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_static[simp]:
-  preserves_all_jumpDest_NONE get_static
-Proof
-  rw[get_static_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_num_contexts[simp]:
-  preserves_all_jumpDest_NONE get_num_contexts
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_num_contexts_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_original[simp]:
-  preserves_all_jumpDest_NONE get_original
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_original_def, return_def]
-  >> gvs[AllCaseEqs(),fail_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_tx_params[simp]:
-  preserves_all_jumpDest_NONE get_tx_params
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_tx_params_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_tStorage[simp]:
-  preserves_all_jumpDest_NONE get_tStorage
-Proof
-  rw[preserves_all_jumpDest_NONE_def, get_tStorage_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_call_data[simp]:
-  preserves_all_jumpDest_NONE get_call_data
-Proof
-  rw[get_call_data_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_return_data[simp]:
-  preserves_all_jumpDest_NONE get_return_data
-Proof
-  rw[get_return_data_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_current_code[simp]:
-  preserves_all_jumpDest_NONE get_current_code
-Proof
-  rw[get_current_code_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_output_to[simp]:
-  preserves_all_jumpDest_NONE get_output_to
-Proof
-  rw[get_output_to_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_value[simp]:
-  preserves_all_jumpDest_NONE get_value
-Proof
-  rw[get_value_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_caller[simp]:
-  preserves_all_jumpDest_NONE get_caller
-Proof
-  rw[get_caller_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_return_data_check[simp]:
-  preserves_all_jumpDest_NONE (get_return_data_check off sz)
-Proof
-  rw[get_return_data_check_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_get_code[simp]:
-  preserves_all_jumpDest_NONE (get_code a)
-Proof
-  rw[get_code_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_memory_expansion_info[simp]:
-  preserves_all_jumpDest_NONE (memory_expansion_info off len)
-Proof
-  rw[memory_expansion_info_def]
-QED
-
-(* Operations that modify rollback/domain but not contexts *)
-Theorem preserves_all_jumpDest_NONE_set_rollback[simp]:
-  preserves_all_jumpDest_NONE (set_rollback rb)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, set_rollback_def, return_def,
-     all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_update_accounts[simp]:
-  preserves_all_jumpDest_NONE (update_accounts f)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, update_accounts_def, return_def,
-     all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_set_domain[simp]:
-  preserves_all_jumpDest_NONE (set_domain d)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, set_domain_def, return_def,
-     all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_set_tStorage[simp]:
-  preserves_all_jumpDest_NONE (set_tStorage x)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, set_tStorage_def, return_def,
-     all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_add_to_delete[simp]:
-  preserves_all_jumpDest_NONE (add_to_delete a)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, add_to_delete_def, return_def,
-     all_jumpDest_NONE_def]
+  rpt conj_tac
+  \\ rw[preserves_all_jumpDest_NONE_def]
+  \\ qpat_x_assum `_ _ = (_,_)` (mp_tac o Q.AP_TERM `SND`)
+  \\ rw[SND_readers] \\ fs[all_jumpDest_NONE_def, SND_contexts_update]
 QED
 
 (* Operations that modify current context but keep jumpDest = NONE *)
@@ -429,48 +313,6 @@ Proof
   >> Cases_on `s.contexts` >> gvs[]
 QED
 
-Theorem preserves_all_jumpDest_NONE_read_memory[simp]:
-  preserves_all_jumpDest_NONE (read_memory off len)
-Proof
-  rw[read_memory_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_access_address[simp]:
-  preserves_all_jumpDest_NONE (access_address a)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, access_address_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-     >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_access_slot[simp]:
-  preserves_all_jumpDest_NONE (access_slot sk)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, access_slot_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-     >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_assert_not_static[simp]:
-  preserves_all_jumpDest_NONE assert_not_static
-Proof
-  rw[preserves_all_jumpDest_NONE_def, assert_not_static_def, bind_def,
-     get_static_def, get_current_context_def, assert_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-     >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_ensure_storage_in_domain[simp]:
-  preserves_all_jumpDest_NONE (ensure_storage_in_domain a)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, ensure_storage_in_domain_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     get_rollback_def, return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-     >> gvs[]
-QED
-
 Theorem preserves_all_jumpDest_NONE_write_storage[simp]:
   preserves_all_jumpDest_NONE (write_storage a k v)
 Proof
@@ -482,14 +324,6 @@ Theorem preserves_all_jumpDest_NONE_write_transient_storage[simp]:
 Proof
   rw[preserves_all_jumpDest_NONE_def, write_transient_storage_def, bind_def,
      get_tStorage_def, set_tStorage_def, return_def, all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_set_original[simp]:
-  preserves_all_jumpDest_NONE (set_original orig)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, set_original_def, return_def, fail_def,
-     all_jumpDest_NONE_def, AllCaseEqs()]
-  >> gvs[]
 QED
 
 (* inc_pc sets jumpDest := NONE explicitly, preserving all_jumpDest_NONE *)
@@ -751,84 +585,41 @@ QED
 (* Layer 3: State-accessing primitives that don't touch jumpDest    *)
 (* ================================================================ *)
 
-(* Operations that only read state *)
-Theorem preserves_jumpDest_get_current_context[simp]:
-  preserves_jumpDest get_current_context
+Theorem preserves_jumpDest_unchanged_contexts[simp]:
+    preserves_jumpDest get_current_context
+  ∧ preserves_jumpDest get_gas_left
+  ∧ preserves_jumpDest get_callee
+  ∧ preserves_jumpDest get_accounts
+  ∧ preserves_jumpDest get_rollback
+  ∧ preserves_jumpDest get_static
+  ∧ preserves_jumpDest get_num_contexts
+  ∧ preserves_jumpDest get_original
+  ∧ preserves_jumpDest (set_rollback rb)
+  ∧ preserves_jumpDest (update_accounts f)
+  ∧ preserves_jumpDest (set_original orig)
+  ∧ preserves_jumpDest (set_domain d)
+  ∧ preserves_jumpDest (read_memory off len)
+  ∧ preserves_jumpDest (memory_expansion_info off len)
+  ∧ preserves_jumpDest (access_address a)
+  ∧ preserves_jumpDest (access_slot sk)
+  ∧ preserves_jumpDest assert_not_static
+  ∧ preserves_jumpDest (ensure_storage_in_domain a)
+  ∧ preserves_jumpDest get_tx_params
+  ∧ preserves_jumpDest get_tStorage
+  ∧ preserves_jumpDest (set_tStorage x)
+  ∧ preserves_jumpDest (add_to_delete a)
+  ∧ preserves_jumpDest get_call_data
+  ∧ preserves_jumpDest get_return_data
+  ∧ preserves_jumpDest get_current_code
+  ∧ preserves_jumpDest get_output_to
+  ∧ preserves_jumpDest (get_return_data_check off sz)
+  ∧ preserves_jumpDest (get_code a)
+  ∧ preserves_jumpDest get_value
+  ∧ preserves_jumpDest get_caller
 Proof
-  rw[preserves_jumpDest_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()] >> rw[]
-QED
-
-Theorem preserves_jumpDest_get_gas_left[simp]:
-  preserves_jumpDest get_gas_left
-Proof
-  rw[preserves_jumpDest_def, get_gas_left_def, bind_def,
-     get_current_context_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_get_callee[simp]:
-  preserves_jumpDest get_callee
-Proof
-  rw[preserves_jumpDest_def, get_callee_def, bind_def,
-     get_current_context_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_get_accounts[simp]:
-  preserves_jumpDest get_accounts
-Proof
-  rw[preserves_jumpDest_def, get_accounts_def, bind_def,
-     get_rollback_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_get_rollback[simp]:
-  preserves_jumpDest get_rollback
-Proof
-  rw[preserves_jumpDest_def, get_rollback_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_get_static[simp]:
-  preserves_jumpDest get_static
-Proof
-  rw[preserves_jumpDest_def, get_static_def, bind_def,
-     get_current_context_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_get_num_contexts[simp]:
-  preserves_jumpDest get_num_contexts
-Proof
-  rw[preserves_jumpDest_def, get_num_contexts_def, return_def]
-QED
-
-Theorem preserves_jumpDest_get_original[simp]:
-  preserves_jumpDest get_original
-Proof
-  rw[preserves_jumpDest_def, get_original_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Operations that modify rollback but not contexts *)
-Theorem preserves_jumpDest_set_rollback[simp]:
-  preserves_jumpDest (set_rollback rb)
-Proof
-  rw[preserves_jumpDest_def, set_rollback_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_update_accounts[simp]:
-  preserves_jumpDest (update_accounts f)
-Proof
-  rw[preserves_jumpDest_def, update_accounts_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_set_original[simp]:
-  preserves_jumpDest (set_original orig)
-Proof
-  rw[preserves_jumpDest_def, set_original_def, return_def, fail_def, AllCaseEqs()]
-  >> gvs[]
-QED
-
-Theorem preserves_jumpDest_set_domain[simp]:
-  preserves_jumpDest (set_domain d)
-Proof
-  rw[preserves_jumpDest_def, set_domain_def, return_def, AllCaseEqs()] >> gvs[]
+  rpt conj_tac
+  \\ simp[preserves_jumpDest_eq_preserves_when, preserves_when_snd,
+          jumpDest_rel_def, SND_readers, SND_contexts_update]
 QED
 
 (* Operations that modify context fields OTHER than jumpDest *)
@@ -946,21 +737,6 @@ Proof
      return_def, fail_def, AllCaseEqs()] >> gvs[]
 QED
 
-(* Derived: read_memory preserves jumpDest *)
-Theorem preserves_jumpDest_read_memory[simp]:
-  preserves_jumpDest (read_memory off len)
-Proof
-  rw[read_memory_def]
-  >> irule preserves_jumpDest_bind >> rw[]
-QED
-
-(* Derived: memory_expansion_info preserves jumpDest *)
-Theorem preserves_jumpDest_memory_expansion_info[simp]:
-  preserves_jumpDest (memory_expansion_info off len)
-Proof
-  rw[memory_expansion_info_def]
-QED
-
 (* domain_check preserves jumpDest when cont does *)
 Theorem preserves_jumpDest_domain_check[simp]:
   preserves_jumpDest cont ⇒
@@ -972,42 +748,6 @@ Proof
   >> first_x_assum drule >> simp[]
 QED
 
-(* Derived: access_address preserves jumpDest *)
-Theorem preserves_jumpDest_access_address[simp]:
-  preserves_jumpDest (access_address a)
-Proof
-  rw[preserves_jumpDest_def, access_address_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: access_slot preserves jumpDest *)
-Theorem preserves_jumpDest_access_slot[simp]:
-  preserves_jumpDest (access_slot sk)
-Proof
-  rw[preserves_jumpDest_def, access_slot_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: assert_not_static preserves jumpDest *)
-Theorem preserves_jumpDest_assert_not_static[simp]:
-  preserves_jumpDest assert_not_static
-Proof
-  rw[preserves_jumpDest_def, assert_not_static_def, bind_def,
-     get_static_def, get_current_context_def, assert_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: ensure_storage_in_domain preserves jumpDest *)
-Theorem preserves_jumpDest_ensure_storage_in_domain[simp]:
-  preserves_jumpDest (ensure_storage_in_domain a)
-Proof
-  rw[preserves_jumpDest_def, ensure_storage_in_domain_def, domain_check_def,
-     ignore_bind_def, bind_def, set_domain_def, set_rollback_def,
-     get_rollback_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
 (* Derived: write_storage preserves jumpDest *)
 Theorem preserves_jumpDest_write_storage[simp]:
   preserves_jumpDest (write_storage a k v)
@@ -1016,71 +756,11 @@ Proof
 QED
 
 (* More primitives needed for step_* functions *)
-Theorem preserves_jumpDest_get_tx_params[simp]:
-  preserves_jumpDest get_tx_params
-Proof
-  rw[preserves_jumpDest_def, get_tx_params_def, return_def]
-QED
-
-Theorem preserves_jumpDest_get_tStorage[simp]:
-  preserves_jumpDest get_tStorage
-Proof
-  rw[preserves_jumpDest_def, get_tStorage_def, return_def]
-QED
-
-Theorem preserves_jumpDest_set_tStorage[simp]:
-  preserves_jumpDest (set_tStorage x)
-Proof
-  rw[preserves_jumpDest_def, set_tStorage_def, return_def]
-QED
-
 Theorem preserves_jumpDest_write_transient_storage[simp]:
   preserves_jumpDest (write_transient_storage a k v)
 Proof
   rw[preserves_jumpDest_def, write_transient_storage_def, bind_def,
      get_tStorage_def, set_tStorage_def, return_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_add_to_delete[simp]:
-  preserves_jumpDest (add_to_delete a)
-Proof
-  rw[preserves_jumpDest_def, add_to_delete_def, return_def]
-QED
-
-Theorem preserves_jumpDest_get_call_data[simp]:
-  preserves_jumpDest get_call_data
-Proof
-  rw[get_call_data_def]
-QED
-
-Theorem preserves_jumpDest_get_return_data[simp]:
-  preserves_jumpDest get_return_data
-Proof
-  rw[get_return_data_def]
-QED
-
-Theorem preserves_jumpDest_get_current_code[simp]:
-  preserves_jumpDest get_current_code
-Proof
-  rw[get_current_code_def]
-QED
-
-Theorem preserves_jumpDest_get_output_to[simp]:
-  preserves_jumpDest get_output_to
-Proof
-  rw[get_output_to_def]
-QED
-
-Theorem preserves_jumpDest_get_return_data_check[simp]:
-  preserves_jumpDest (get_return_data_check off sz)
-Proof
-  rw[get_return_data_check_def]
-QED
-
-Theorem preserves_jumpDest_get_code[simp]:
-  preserves_jumpDest (get_code a)
-Proof
-  rw[get_code_def]
 QED
 
 (* ================================================================ *)
@@ -1311,18 +991,6 @@ Theorem preserves_jumpDest_abort_unuse[simp]:
   preserves_jumpDest (abort_unuse x)
 Proof
   rw[abort_unuse_def]
-QED
-
-Theorem preserves_jumpDest_get_value[simp]:
-  preserves_jumpDest get_value
-Proof
-  rw[get_value_def]
-QED
-
-Theorem preserves_jumpDest_get_caller[simp]:
-  preserves_jumpDest get_caller
-Proof
-  rw[get_caller_def]
 QED
 
 (* ================================================================ *)
