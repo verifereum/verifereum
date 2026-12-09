@@ -42,32 +42,16 @@ Proof
   rw[head_stack_rel_def] >> metis_tac[]
 QED
 
-Theorem preserves_head_stack_return[simp]:
-  preserves_head_stack (return x)
+Theorem preserves_head_stack_pure[simp]:
+    preserves_head_stack (return x)
+  ∧ preserves_head_stack (fail e)
+  ∧ preserves_head_stack (assert b e)
+  ∧ (∀e. preserves_head_stack (reraise e))
 Proof
-  rw[preserves_head_stack_def]
-  >> irule preserves_return >> simp[]
-QED
-
-Theorem preserves_head_stack_fail[simp]:
-  preserves_head_stack (fail e)
-Proof
-  rw[preserves_head_stack_def]
-  >> irule preserves_fail >> simp[]
-QED
-
-Theorem preserves_head_stack_reraise[simp]:
-  preserves_head_stack (reraise e)
-Proof
-  rw[preserves_head_stack_def]
-  >> irule preserves_reraise >> simp[]
-QED
-
-Theorem preserves_head_stack_assert[simp]:
-  preserves_head_stack (assert b e)
-Proof
-  rw[preserves_head_stack_def]
-  >> irule preserves_assert >> simp[]
+  rpt conj_tac
+  \\ simp[preserves_head_stack_def, preserves_snd, head_stack_rel_refl, return_def,
+     fail_def, assert_def, reraise_def]
+  \\ CASE_TAC \\ simp[head_stack_rel_refl]
 QED
 
 Theorem preserves_head_stack_bind:
@@ -127,12 +111,40 @@ QED
 (* Primitive operations used in CALL/CREATE prefixes after the initial pop.  *)
 (* ------------------------------------------------------------------------- *)
 
-Theorem get_current_context_preserves_head_stack[simp]:
-  preserves_head_stack get_current_context
+Theorem preserves_head_stack_unchanged_contexts[simp]:
+    preserves_head_stack get_current_context
+  ∧ preserves_head_stack get_gas_left
+  ∧ preserves_head_stack get_return_data
+  ∧ preserves_head_stack get_output_to
+  ∧ preserves_head_stack get_num_contexts
+  ∧ preserves_head_stack get_rollback
+  ∧ preserves_head_stack get_original
+  ∧ (∀a. preserves_head_stack (set_original a))
+  ∧ preserves_head_stack get_accounts
+  ∧ preserves_head_stack (update_accounts f)
+  ∧ preserves_head_stack get_callee
+  ∧ preserves_head_stack get_caller
+  ∧ preserves_head_stack get_value
+  ∧ preserves_head_stack get_static
+  ∧ preserves_head_stack (read_memory offset sz)
+  ∧ preserves_head_stack (memory_expansion_info offset sz)
+  ∧ preserves_head_stack (access_address a)
+  ∧ preserves_head_stack (access_slot k)
+  ∧ preserves_head_stack (ensure_storage_in_domain a)
+  ∧ preserves_head_stack (get_code a)
+  ∧ preserves_head_stack get_tx_params
+  ∧ preserves_head_stack get_tStorage
+  ∧ preserves_head_stack (set_tStorage x)
+  ∧ preserves_head_stack (set_rollback r)
+  ∧ preserves_head_stack (get_return_data_check offset sz)
+  ∧ preserves_head_stack get_current_code
+  ∧ preserves_head_stack get_call_data
+  ∧ preserves_head_stack (set_domain d)
+  ∧ preserves_head_stack assert_not_static
 Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[]
+  rpt conj_tac
+  \\ simp[preserves_head_stack_def, preserves_snd,
+          head_stack_rel_def, SND_readers, SND_contexts_update]
 QED
 
 Theorem set_current_context_preserves_head_stack_when_stack_same:
@@ -144,261 +156,19 @@ Proof
   >> gvs[]
 QED
 
-Theorem get_gas_left_preserves_head_stack[simp]:
-  preserves_head_stack get_gas_left
+Theorem preserves_head_stack_head_context_ops[simp]:
+    preserves_head_stack (consume_gas n)
+  ∧ preserves_head_stack (set_return_data bytes)
+  ∧ preserves_head_stack (write_memory offset bytes)
+  ∧ preserves_head_stack (expand_memory by)
+  ∧ preserves_head_stack (set_jump_dest jumpDest)
 Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_gas_left_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem consume_gas_preserves_head_stack[simp]:
-  preserves_head_stack (consume_gas n)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     consume_gas_def, bind_def, get_current_context_def, return_def,
-     fail_def, assert_def, set_current_context_def, ignore_bind_def]
-  >> gvs[AllCaseEqs()]
-QED
-
-Theorem set_return_data_preserves_head_stack[simp]:
-  preserves_head_stack (set_return_data bytes)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     set_return_data_def, bind_def, get_current_context_def, return_def,
-     fail_def, set_current_context_def]
-  >> gvs[]
-QED
-
-Theorem get_return_data_preserves_head_stack[simp]:
-  preserves_head_stack get_return_data
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_return_data_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem get_output_to_preserves_head_stack[simp]:
-  preserves_head_stack get_output_to
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_output_to_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem get_num_contexts_preserves_head_stack[simp]:
-  preserves_head_stack get_num_contexts
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_num_contexts_def, return_def]
-QED
-
-Theorem get_rollback_preserves_head_stack[simp]:
-  preserves_head_stack get_rollback
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_rollback_def, return_def]
-QED
-
-Theorem get_original_preserves_head_stack[simp]:
-  preserves_head_stack get_original
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_original_def, return_def, fail_def] >> gvs[]
-QED
-
-Theorem set_original_preserves_head_stack[simp]:
-  preserves_head_stack (set_original a)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     set_original_def, return_def, fail_def] >> gvs[]
-QED
-
-Theorem get_accounts_preserves_head_stack[simp]:
-  preserves_head_stack get_accounts
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_accounts_def, return_def]
-QED
-
-Theorem update_accounts_preserves_head_stack[simp]:
-  preserves_head_stack (update_accounts f)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     update_accounts_def, return_def]
-QED
-
-Theorem get_callee_preserves_head_stack[simp]:
-  preserves_head_stack get_callee
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_callee_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem get_caller_preserves_head_stack[simp]:
-  preserves_head_stack get_caller
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_caller_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem get_value_preserves_head_stack[simp]:
-  preserves_head_stack get_value
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_value_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem get_static_preserves_head_stack[simp]:
-  preserves_head_stack get_static
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     get_static_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem read_memory_preserves_head_stack[simp]:
-  preserves_head_stack (read_memory offset sz)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     read_memory_def, bind_def, get_current_context_def, return_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem write_memory_preserves_head_stack[simp]:
-  preserves_head_stack (write_memory offset bytes)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     write_memory_def, bind_def, get_current_context_def, return_def,
-     fail_def, set_current_context_def]
-  >> gvs[]
-QED
-
-Theorem memory_expansion_info_preserves_head_stack[simp]:
-  preserves_head_stack (memory_expansion_info offset sz)
-Proof
-  rw[memory_expansion_info_def] >>
-  irule preserves_head_stack_bind >> rw[]
-QED
-
-Theorem expand_memory_preserves_head_stack[simp]:
-  preserves_head_stack (expand_memory by)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     expand_memory_def, bind_def, get_current_context_def, return_def,
-     fail_def, set_current_context_def]
-  >> gvs[]
-QED
-
-Theorem access_address_preserves_head_stack[simp]:
-  preserves_head_stack (access_address a)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     access_address_def, domain_check_def, set_domain_def,
-     ignore_bind_def, return_def, fail_def]
-  >> gvs[AllCaseEqs(),bind_def,set_domain_def,return_def]
-QED
-
-Theorem access_slot_preserves_head_stack[simp]:
-  preserves_head_stack (access_slot k)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     access_slot_def, domain_check_def, set_domain_def,
-     ignore_bind_def, return_def, fail_def]
-  >> gvs[AllCaseEqs(),bind_def,set_domain_def,return_def]
-QED
-
-Theorem ensure_storage_in_domain_preserves_head_stack[simp]:
-  preserves_head_stack (ensure_storage_in_domain a)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     ensure_storage_in_domain_def, domain_check_def, set_domain_def,
-     ignore_bind_def, return_def, fail_def]
-  >> gvs[AllCaseEqs(),bind_def,set_domain_def,return_def]
-QED
-
-Theorem get_code_preserves_head_stack[simp]:
-  preserves_head_stack (get_code a)
-Proof
-  rw[get_code_def]
-  >> irule preserves_head_stack_bind
-  >> rw[]
-QED
-
-Theorem get_tx_params_preserves_head_stack[simp]:
-  preserves_head_stack get_tx_params
-Proof
-  rw[preserves_head_stack_def,get_tx_params_def,preserves_def,return_def]
-QED
-
-Theorem get_tStorage_preserves_head_stack[simp]:
-  preserves_head_stack get_tStorage
-Proof
-  rw[preserves_head_stack_def,get_tStorage_def,preserves_def,return_def]
-QED
-
-Theorem set_tStorage_preserves_head_stack[simp]:
-  preserves_head_stack (set_tStorage x)
-Proof
-  rw[preserves_head_stack_def,set_tStorage_def,preserves_def,return_def] >>
-  rw[head_stack_rel_def]
-QED
-
-Theorem set_rollback_preserves_head_stack[simp]:
-  preserves_head_stack (set_rollback r)
-Proof
-  rw[preserves_head_stack_def,preserves_def,return_def,set_rollback_def]
-  >> rw[head_stack_rel_def]
-QED
-
-Theorem get_return_data_check_preserves_head_stack[simp]:
-  preserves_head_stack (get_return_data_check offset sz)
-Proof
-  rw[get_return_data_check_def]
-  >> irule preserves_head_stack_bind >> rw[]
-  >> irule preserves_head_stack_ignore_bind >> rw[]
-QED
-
-Theorem get_current_code_preserves_head_stack[simp]:
-  preserves_head_stack get_current_code
-Proof
-  rw[get_current_code_def]
-  >> irule preserves_head_stack_bind
-  >> rw[]
-QED
-
-Theorem get_call_data_preserves_head_stack[simp]:
-  preserves_head_stack get_call_data
-Proof
-  rw[get_call_data_def]
-  >> irule preserves_head_stack_bind
-  >> rw[]
-QED
-
-Theorem set_jump_dest_preserves_head_stack[simp]:
-  preserves_head_stack (set_jump_dest jumpDest)
-Proof
-  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
-     set_jump_dest_def, bind_def, get_current_context_def, return_def,
-     fail_def, set_current_context_def]
-  >> gvs[]
-QED
-
-Theorem set_domain_preserves_head_stack[simp]:
-  preserves_head_stack (set_domain d)
-Proof
-  rw[preserves_head_stack_def,preserves_def,return_def,set_domain_def]
-  >> rw[head_stack_rel_def]
-QED
-
-Theorem assert_not_static_preserves_head_stack[simp]:
-  preserves_head_stack assert_not_static
-Proof
-  rw[assert_not_static_def] >>
-  irule preserves_head_stack_bind >> rw[]
+  rpt conj_tac
+  \\ rw[preserves_head_stack_def, preserves_def, head_stack_rel_def, consume_gas_def,
+     set_return_data_def, write_memory_def, expand_memory_def, set_jump_dest_def,
+     bind_def, get_current_context_def, return_def, fail_def, set_current_context_def,
+     assert_def, ignore_bind_def]
+  \\ gvs[AllCaseEqs()]
 QED
 
 Theorem preserves_head_stack_imp:

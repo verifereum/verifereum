@@ -233,10 +233,13 @@ Proof
   \\ qexists_tac `F` \\ rw [decreases_gas_return]
 QED
 
-Theorem decreases_gas_expand_memory[simp]:
-  decreases_gas F (expand_memory expand_by)
+Theorem decreases_gas_memory_and_logs[simp]:
+    decreases_gas F (expand_memory expand_by)
+  ∧ decreases_gas F (push_logs logs)
+  ∧ decreases_gas F (set_return_data data)
 Proof
-  rw [expand_memory_def]
+  rpt conj_tac
+  \\ rw [expand_memory_def, push_logs_def, set_return_data_def]
   \\ rw [decreases_gas_def, get_current_context_def,
     bind_def, return_def, assert_def, ignore_bind_def,
     set_current_context_def, fail_def]
@@ -245,13 +248,40 @@ Proof
   \\ gs[wf_context_def]
 QED
 
-Theorem decreases_gas_get_static[simp]:
-  decreases_gas F get_static
+Theorem decreases_gas_expand_memory =
+  CONJUNCT1 decreases_gas_memory_and_logs;
+Theorem decreases_gas_push_logs =
+  List.nth (CONJUNCTS decreases_gas_memory_and_logs, 1);
+Theorem decreases_gas_set_return_data =
+  List.nth (CONJUNCTS decreases_gas_memory_and_logs, 2);
+
+Theorem decreases_gas_read_context[simp]:
+    decreases_gas F get_static
+  ∧ decreases_gas F get_callee
+  ∧ decreases_gas F (read_memory off sz)
+  ∧ decreases_gas F get_gas_left
+  ∧ decreases_gas F get_return_data
+  ∧ decreases_gas F get_output_to
 Proof
-  rw [get_static_def]
+  rpt conj_tac
+  \\ rw [get_static_def, get_callee_def, read_memory_def, get_gas_left_def,
+         get_return_data_def, get_output_to_def]
   \\ irule decreases_gas_bind_right
   \\ irule_at Any decreases_gas_get_current_context \\ rw []
 QED
+
+Theorem decreases_gas_get_static =
+  CONJUNCT1 decreases_gas_read_context;
+Theorem decreases_gas_get_callee =
+  List.nth (CONJUNCTS decreases_gas_read_context, 1);
+Theorem decreases_gas_read_memory =
+  List.nth (CONJUNCTS decreases_gas_read_context, 2);
+Theorem decreases_gas_get_gas_left =
+  List.nth (CONJUNCTS decreases_gas_read_context, 3);
+Theorem decreases_gas_get_return_data =
+  List.nth (CONJUNCTS decreases_gas_read_context, 4);
+Theorem decreases_gas_get_output_to =
+  List.nth (CONJUNCTS decreases_gas_read_context, 5);
 
 Theorem decreases_gas_assert_not_static[simp]:
   decreases_gas F assert_not_static
@@ -259,34 +289,6 @@ Proof
   rw [assert_not_static_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_get_static \\ rw []
-QED
-
-Theorem decreases_gas_get_callee[simp]:
-  decreases_gas F get_callee
-Proof
-  rw [get_callee_def]
-  \\ irule decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
-QED
-
-Theorem decreases_gas_read_memory[simp]:
-  decreases_gas F (read_memory off sz)
-Proof
-  rw [read_memory_def]
-  \\ irule decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
-QED
-
-Theorem decreases_gas_push_logs[simp]:
-  decreases_gas F (push_logs logs)
-Proof
-  rw [push_logs_def]
-  \\ rw [decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ Cases_on `s.contexts` \\ rw []
-  \\ TOP_CASE_TAC
-  \\ gs[wf_context_def]
 QED
 
 Theorem decreases_gas_step_log[simp]:
@@ -332,46 +334,11 @@ Proof
   \\ CASE_TAC \\ TOP_CASE_TAC \\ rw []
 QED
 
-Theorem decreases_gas_get_gas_left[simp]:
-  decreases_gas F get_gas_left
-Proof
-  rw [get_gas_left_def]
-  \\ irule decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
-QED
-
-Theorem decreases_gas_set_return_data[simp]:
-  decreases_gas F (set_return_data data)
-Proof
-  rw [set_return_data_def]
-  \\ rw [decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ Cases_on `s.contexts` \\ rw []
-  \\ TOP_CASE_TAC \\ gs[wf_context_def]
-QED
-
 Theorem decreases_gas_get_num_contexts[simp]:
   decreases_gas F get_num_contexts
 Proof
   rw [decreases_gas_def, get_num_contexts_def, return_def, fail_def]
   \\ Cases_on `s.contexts` \\ CASE_TAC \\ TOP_CASE_TAC \\ rw []
-QED
-
-Theorem decreases_gas_get_return_data[simp]:
-  decreases_gas F get_return_data
-Proof
-  rw [get_return_data_def]
-  \\ irule decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
-QED
-
-Theorem decreases_gas_get_output_to[simp]:
-  decreases_gas F get_output_to
-Proof
-  rw [get_output_to_def]
-  \\ irule decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
 QED
 
 Definition contexts_weight_def:
@@ -704,24 +671,31 @@ Proof
   \\ Cases_on `s.contexts` \\ CASE_TAC \\ CASE_TAC \\ rw []
 QED
 
-Theorem decreases_gas_get_caller[simp]:
-  decreases_gas F get_caller
+Theorem decreases_gas_unchanged_contexts[simp]:
+    decreases_gas F get_caller
+  ∧ decreases_gas F get_value
+  ∧ decreases_gas F get_tx_params
+  ∧ decreases_gas F get_tStorage
+  ∧ decreases_gas F (set_tStorage x)
+  ∧ decreases_gas F get_original
+  ∧ decreases_gas F (add_to_delete a)
 Proof
-  rw [get_caller_def, decreases_gas_def, get_current_context_def,
+  rpt conj_tac
+  \\ rw [get_caller_def, get_value_def, get_tx_params_def, get_tStorage_def, set_tStorage_def, get_original_def, add_to_delete_def, decreases_gas_def, get_current_context_def,
     bind_def, return_def, assert_def, ignore_bind_def,
     set_current_context_def, fail_def]
   \\ TOP_CASE_TAC \\ gvs[]
   \\ TOP_CASE_TAC \\ gvs[]
 QED
 
-Theorem decreases_gas_get_value[simp]:
-  decreases_gas F get_value
-Proof
-  rw [get_value_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
-QED
+Theorem decreases_gas_get_tx_params =
+  List.nth (CONJUNCTS decreases_gas_unchanged_contexts, 2);
+Theorem decreases_gas_get_tStorage =
+  List.nth (CONJUNCTS decreases_gas_unchanged_contexts, 3);
+Theorem decreases_gas_get_original =
+  List.nth (CONJUNCTS decreases_gas_unchanged_contexts, 5);
+Theorem decreases_gas_add_to_delete =
+  List.nth (CONJUNCTS decreases_gas_unchanged_contexts, 6);
 
 Theorem decreases_gas_fail[simp]:
   decreases_gas b (fail e)
@@ -737,13 +711,18 @@ Proof
   \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
 QED
 
-Theorem decreases_gas_get_call_data[simp]:
-  decreases_gas F get_call_data
+Theorem decreases_gas_read_code_and_data[simp]:
+    decreases_gas F get_call_data
+  ∧ decreases_gas F get_current_code
 Proof
-  rw [get_call_data_def]
+  rpt conj_tac
+  \\ rw [get_call_data_def, get_current_code_def]
   \\ irule_at Any decreases_gas_bind_false
   \\ irule_at Any decreases_gas_get_current_context \\ rw []
 QED
+
+Theorem decreases_gas_get_call_data =
+  CONJUNCT1 decreases_gas_read_code_and_data;
 
 Theorem decreases_gas_precompile_identity[simp]:
   decreases_gas F precompile_identity
@@ -804,74 +783,58 @@ Proof
   \\ irule_at Any decreases_gas_set_return_data
 QED
 
-Theorem decreases_gas_precompile_ecadd[simp]:
-  decreases_gas F precompile_ecadd
+Theorem decreases_gas_precompiles_bn254_arithmetic[simp]:
+    decreases_gas F precompile_ecadd
+  ∧ decreases_gas F precompile_ecmul
 Proof
-  rw[precompile_ecadd_def]
-  \\ irule decreases_gas_bind_false
-  \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_ecadd_def, precompile_ecmul_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ CASE_TAC
-  >- ( qexists_tac`F` \\ rw[] )
-  \\ qexists_tac`F`
-  \\ CASE_TAC
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_finish
-  \\ irule_at Any decreases_gas_set_return_data
-QED
-
-Theorem decreases_gas_precompile_ecmul[simp]:
-  decreases_gas F precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ CASE_TAC
-  >- ( qexists_tac`F` \\ rw[] )
-  \\ qexists_tac`F`
-  \\ CASE_TAC
+  \\ CASE_TAC \\ qexists_tac `F`
+  \\ rw[] \\ CASE_TAC
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
 QED
 
-Theorem decreases_gas_precompile_ecpairing[simp]:
-  decreases_gas F precompile_ecpairing
+Theorem decreases_gas_precompiles_cases[simp]:
+    decreases_gas F precompile_ripemd_160
+  ∧ decreases_gas F precompile_ecpairing
+  ∧ decreases_gas F precompile_bls_g1add
+  ∧ decreases_gas F precompile_bls_g1msm
+  ∧ decreases_gas F precompile_bls_g2add
+  ∧ decreases_gas F precompile_bls_g2msm
+  ∧ decreases_gas F precompile_bls_pairing
+  ∧ decreases_gas F precompile_bls_map_fp_to_g1
+  ∧ decreases_gas F precompile_bls_map_fp2_to_g2
 Proof
-  rw[precompile_ecpairing_def]
-  \\ irule decreases_gas_bind_false \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_ripemd_160_def, precompile_ecpairing_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def, precompile_bls_pairing_def,
+     precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
+  \\ qexists_tac `F` \\ rw[]
   \\ CASE_TAC \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
 QED
 
-Theorem decreases_gas_precompile_ripemd_160[simp]:
-  decreases_gas F precompile_ripemd_160
+Theorem decreases_gas_precompiles_blake2f_p256verify[simp]:
+    decreases_gas F precompile_blake2f
+  ∧ decreases_gas F precompile_p256verify
 Proof
-  rw[precompile_ripemd_160_def]
-  \\ irule decreases_gas_bind_false \\ rw []
+  rpt conj_tac
+  \\ rw[precompile_blake2f_def, precompile_p256verify_def]
+  \\ irule decreases_gas_bind_false \\ rw[]
   \\ irule decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_blake2f[simp]:
-  decreases_gas F precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
+  \\ qexists_tac `F` \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
@@ -895,117 +858,6 @@ Proof
   \\ CASE_TAC \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_assert
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g1add[simp]:
-  decreases_gas F precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g1msm[simp]:
-  decreases_gas F precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g2add[simp]:
-  decreases_gas F precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_g2msm[simp]:
-  decreases_gas F precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_pairing[simp]:
-  decreases_gas F precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_map_fp_to_g1[simp]:
-  decreases_gas F precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_bls_map_fp2_to_g2[simp]:
-  decreases_gas F precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
-  \\ CASE_TAC \\ rw[]
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_set_return_data
-  \\ irule_at Any decreases_gas_finish
-QED
-
-Theorem decreases_gas_precompile_p256verify[simp]:
-  decreases_gas F precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  \\ irule decreases_gas_bind_false \\ rw []
-  \\ irule decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_consume_gas
-  \\ qexists_tac`F` \\ rw[]
   \\ irule_at Any decreases_gas_ignore_bind_false
   \\ irule_at Any decreases_gas_set_return_data
   \\ irule_at Any decreases_gas_finish
@@ -1184,10 +1036,12 @@ Proof
   \\ irule_at Any decreases_gas_cred_proceed_call \\ rw []
 QED
 
-Theorem decreases_gas_step_binop[simp]:
-  0 < static_gas op ⇒ decreases_gas T (step_binop op f)
+Theorem decreases_gas_arithmetic_steps[simp]:
+    (0 < static_gas op ⇒ decreases_gas T (step_binop op f))
+  ∧ (∀f. (0 < static_gas op ⇒ decreases_gas T (step_monop op f)))
 Proof
-  rw [step_binop_def]
+  rpt conj_tac
+  \\ rw [step_binop_def, step_monop_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule_at Any decreases_gas_consume_gas_bind \\ rw []
@@ -1200,16 +1054,6 @@ Proof
   rw [step_modop_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ simp [] \\ gen_tac
-  \\ irule_at Any decreases_gas_consume_gas_bind \\ rw []
-  \\ irule_at Any decreases_gas_push_stack
-QED
-
-Theorem decreases_gas_step_monop[simp]:
-  0 < static_gas op ⇒ decreases_gas T (step_monop op f)
-Proof
-  rw [step_monop_def]
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule_at Any decreases_gas_consume_gas_bind \\ rw []
   \\ irule_at Any decreases_gas_push_stack
 QED
@@ -1239,15 +1083,6 @@ Theorem decreases_gas_step_msgParams[simp]:
   0 < static_gas op ⇒ decreases_gas T (step_msgParams op f)
 Proof
   rw [step_msgParams_def]
-QED
-
-Theorem decreases_gas_get_tx_params[simp]:
-  decreases_gas F get_tx_params
-Proof
-  rw [get_tx_params_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
 QED
 
 Theorem decreases_gas_step_txParams[simp]:
@@ -1335,10 +1170,12 @@ Proof
   \\ irule_at Any decreases_gas_copy_to_memory \\ rw []
 QED
 
-Theorem decreases_gas_step_ext_code_size[simp]:
-  decreases_gas T step_ext_code_size
+Theorem decreases_gas_external_code_steps[simp]:
+    decreases_gas T step_ext_code_size
+  ∧ decreases_gas T step_ext_code_hash
 Proof
-  rw [step_ext_code_size_def]
+  rpt conj_tac
+  \\ rw [step_ext_code_size_def, step_ext_code_hash_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule decreases_gas_access_address_bind \\ rw []
@@ -1383,33 +1220,12 @@ Proof
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
 QED
 
-Theorem decreases_gas_step_ext_code_hash[simp]:
-  decreases_gas T step_ext_code_hash
+Theorem decreases_gas_block_queries[simp]:
+    decreases_gas T step_block_hash
+  ∧ decreases_gas T step_blob_hash
 Proof
-  rw [step_ext_code_hash_def]
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_pop_stack \\ rw []
-  \\ irule decreases_gas_access_address_bind \\ rw []
-  \\ irule decreases_gas_consume_gas_bind \\ rw []
-  \\ irule_at Any decreases_gas_bind_false
-  \\ irule_at Any decreases_gas_get_accounts \\ rw []
-QED
-
-Theorem decreases_gas_step_block_hash[simp]:
-  decreases_gas T step_block_hash
-Proof
-  rw [step_block_hash_def]
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_pop_stack \\ rw []
-  \\ irule decreases_gas_consume_gas_bind \\ rw []
-  \\ irule_at Any decreases_gas_bind_false
-  \\ irule_at Any decreases_gas_get_tx_params \\ rw []
-QED
-
-Theorem decreases_gas_step_blob_hash[simp]:
-  decreases_gas T step_blob_hash
-Proof
-  rw [step_blob_hash_def]
+  rpt conj_tac
+  \\ rw [step_block_hash_def, step_blob_hash_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule decreases_gas_consume_gas_bind \\ rw []
@@ -1468,15 +1284,6 @@ Proof
   \\ TOP_CASE_TAC \\ gvs[]
 QED
 
-Theorem decreases_gas_get_tStorage[simp]:
-  decreases_gas F get_tStorage
-Proof
-  rw [get_tStorage_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
-QED
-
 Theorem decreases_gas_step_sload[simp]:
   decreases_gas T (step_sload transient)
 Proof
@@ -1501,30 +1308,12 @@ Proof
   >- irule_at Any decreases_gas_get_accounts
 QED
 
-Theorem decreases_gas_set_tStorage[simp]:
-  decreases_gas F (set_tStorage x)
-Proof
-  rw [set_tStorage_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
-QED
-
 Theorem decreases_gas_write_transient_storage[simp]:
   decreases_gas F (write_transient_storage address key value)
 Proof
   rw [write_transient_storage_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_get_tStorage \\ rw []
-QED
-
-Theorem decreases_gas_get_original[simp]:
-  decreases_gas F get_original
-Proof
-  rw [get_original_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
 QED
 
 Theorem decreases_gas_update_gas_refund[simp]:
@@ -1611,20 +1400,12 @@ Proof
   \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[wf_context_def]
 QED
 
-Theorem decreases_gas_step_jump[simp]:
-  decreases_gas T step_jump
+Theorem decreases_gas_jump_steps[simp]:
+    decreases_gas T step_jump
+  ∧ decreases_gas T step_jumpi
 Proof
-  rw [step_jump_def]
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_pop_stack \\ rw []
-  \\ irule decreases_gas_consume_gas_bind \\ rw []
-  \\ irule_at Any decreases_gas_set_jump_dest
-QED
-
-Theorem decreases_gas_step_jumpi[simp]:
-  decreases_gas T step_jumpi
-Proof
-  rw [step_jumpi_def]
+  rpt conj_tac
+  \\ rw [step_jump_def, step_jumpi_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule decreases_gas_consume_gas_bind \\ rw []
@@ -1789,15 +1570,6 @@ Proof
   \\ irule_at Any decreases_gas_set_return_data \\ rw [Abbr`y`]
 QED
 
-Theorem decreases_gas_add_to_delete[simp]:
-  decreases_gas F (add_to_delete a)
-Proof
-  rw [add_to_delete_def, decreases_gas_def, get_current_context_def,
-    bind_def, return_def, assert_def, ignore_bind_def,
-    set_current_context_def, fail_def]
-  \\ TOP_CASE_TAC \\ gvs[] \\ TOP_CASE_TAC \\ gvs[]
-QED
-
 Theorem decreases_gas_step_self_destruct[simp]:
   decreases_gas T step_self_destruct
 Proof
@@ -1824,14 +1596,6 @@ Proof
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_update_accounts \\ rw []
   \\ irule_at Any decreases_gas_add_to_delete
-QED
-
-Theorem decreases_gas_get_current_code[simp]:
-  decreases_gas F get_current_code
-Proof
-  rw [get_current_code_def]
-  \\ irule_at Any decreases_gas_bind_false
-  \\ irule_at Any decreases_gas_get_current_context \\ rw []
 QED
 
 Theorem decreases_gas_cred_step_inst[simp]:
