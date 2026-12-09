@@ -141,40 +141,17 @@ Proof
 QED
 
 (* Leaf operations for preserves_all_jumpDest_NONE *)
-Theorem preserves_all_jumpDest_NONE_return[simp]:
-  preserves_all_jumpDest_NONE (return x)
+Theorem preserves_all_jumpDest_NONE_pure[simp]:
+    preserves_all_jumpDest_NONE (return x)
+  ∧ preserves_all_jumpDest_NONE (fail e)
+  ∧ preserves_all_jumpDest_NONE (assert b e)
+  ∧ (∀e. preserves_all_jumpDest_NONE (reraise e))
+  ∧ preserves_all_jumpDest_NONE finish
+  ∧ preserves_all_jumpDest_NONE revert
 Proof
-  rw[preserves_all_jumpDest_NONE_def, return_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_fail[simp]:
-  preserves_all_jumpDest_NONE (fail e)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, fail_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_assert[simp]:
-  preserves_all_jumpDest_NONE (assert b e)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, assert_def, return_def, fail_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_finish[simp]:
-  preserves_all_jumpDest_NONE finish
-Proof
-  rw[preserves_all_jumpDest_NONE_def, finish_def, all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_revert[simp]:
-  preserves_all_jumpDest_NONE revert
-Proof
-  rw[preserves_all_jumpDest_NONE_def, revert_def, all_jumpDest_NONE_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_reraise[simp]:
-  preserves_all_jumpDest_NONE (reraise e)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, reraise_def]
+  rpt conj_tac
+  \\ rw[preserves_all_jumpDest_NONE_def, all_jumpDest_NONE_def, return_def, fail_def,
+     assert_def, reraise_def, finish_def, revert_def]
 QED
 
 Theorem preserves_all_jumpDest_NONE_unchanged_contexts[simp]:
@@ -226,91 +203,31 @@ Proof
   >> Cases_on `s.contexts` >> gvs[]
 QED
 
-Theorem preserves_all_jumpDest_NONE_pop_stack[simp]:
-  preserves_all_jumpDest_NONE (pop_stack n)
+Theorem preserves_all_jumpDest_NONE_head_context_ops[simp]:
+    preserves_all_jumpDest_NONE (pop_stack n)
+  ∧ preserves_all_jumpDest_NONE (push_stack ws)
+  ∧ preserves_all_jumpDest_NONE (consume_gas g)
+  ∧ preserves_all_jumpDest_NONE (unuse_gas g)
+  ∧ preserves_all_jumpDest_NONE (set_return_data rd)
+  ∧ preserves_all_jumpDest_NONE (push_logs ls)
+  ∧ preserves_all_jumpDest_NONE (update_gas_refund (a, sb))
+  ∧ preserves_all_jumpDest_NONE (expand_memory n)
+  ∧ preserves_all_jumpDest_NONE (write_memory off bytes)
+  ∧ preserves_all_jumpDest_NONE inc_pc
 Proof
-  rw[preserves_all_jumpDest_NONE_def, pop_stack_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_push_stack[simp]:
-  preserves_all_jumpDest_NONE (push_stack ws)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, push_stack_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_consume_gas[simp]:
-  preserves_all_jumpDest_NONE (consume_gas g)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, consume_gas_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_unuse_gas[simp]:
-  preserves_all_jumpDest_NONE (unuse_gas g)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, unuse_gas_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_set_return_data[simp]:
-  preserves_all_jumpDest_NONE (set_return_data rd)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, set_return_data_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_push_logs[simp]:
-  preserves_all_jumpDest_NONE (push_logs ls)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, push_logs_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_update_gas_refund[simp]:
-  preserves_all_jumpDest_NONE (update_gas_refund (a, sb))
-Proof
-  rw[preserves_all_jumpDest_NONE_def, update_gas_refund_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
+  rpt conj_tac
+  \\ rw[preserves_all_jumpDest_NONE_def, pop_stack_def, push_stack_def,
+     consume_gas_def, unuse_gas_def, set_return_data_def, push_logs_def,
+     update_gas_refund_def, expand_memory_def, write_memory_def, inc_pc_def, bind_def,
+     get_current_context_def, return_def, fail_def, set_current_context_def,
+     assert_def, ignore_bind_def, all_jumpDest_NONE_def, AllCaseEqs()]
+  \\ Cases_on `s.contexts` \\ gvs[]
 QED
 
 Theorem preserves_all_jumpDest_NONE_update_gas_refund_any[simp]:
   preserves_all_jumpDest_NONE (update_gas_refund updates)
 Proof
   Cases_on `updates` >> simp[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_expand_memory[simp]:
-  preserves_all_jumpDest_NONE (expand_memory n)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, expand_memory_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_write_memory[simp]:
-  preserves_all_jumpDest_NONE (write_memory off bytes)
-Proof
-  rw[preserves_all_jumpDest_NONE_def, write_memory_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
 QED
 
 Theorem preserves_all_jumpDest_NONE_write_storage[simp]:
@@ -327,15 +244,6 @@ Proof
 QED
 
 (* inc_pc sets jumpDest := NONE explicitly, preserving all_jumpDest_NONE *)
-Theorem preserves_all_jumpDest_NONE_inc_pc[simp]:
-  preserves_all_jumpDest_NONE inc_pc
-Proof
-  rw[preserves_all_jumpDest_NONE_def, inc_pc_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, all_jumpDest_NONE_def, AllCaseEqs()]
-  >> Cases_on `s.contexts` >> gvs[]
-QED
-
 (* push_context: new context has jumpDest = NONE from initial_context *)
 Theorem preserves_all_jumpDest_NONE_push_context[simp]:
   (FST ctx).jumpDest = NONE ⇒
@@ -545,40 +453,18 @@ QED
 (* Layer 2: Leaf / primitive operations                             *)
 (* ================================================================ *)
 
-Theorem preserves_jumpDest_return[simp]:
-  preserves_jumpDest (return x)
+Theorem preserves_jumpDest_pure[simp]:
+    preserves_jumpDest (return x)
+  ∧ preserves_jumpDest (fail e)
+  ∧ preserves_jumpDest (assert b e)
+  ∧ (∀e. preserves_jumpDest (reraise e))
+  ∧ preserves_jumpDest finish
+  ∧ preserves_jumpDest revert
 Proof
-  rw[preserves_jumpDest_eq_preserves_when]
-  >> match_mp_tac preserves_when_return
-  >> rw[jumpDest_rel_refl]
-QED
-
-Theorem preserves_jumpDest_fail[simp]:
-  preserves_jumpDest (fail e)
-Proof
-  rw[preserves_jumpDest_eq_preserves_when]
-  >> match_mp_tac preserves_when_fail
-  >> rw[jumpDest_rel_refl]
-QED
-
-Theorem preserves_jumpDest_assert[simp]:
-  preserves_jumpDest (assert b e)
-Proof
-  rw[preserves_jumpDest_eq_preserves_when]
-  >> match_mp_tac preserves_when_assert
-  >> rw[jumpDest_rel_refl]
-QED
-
-Theorem preserves_jumpDest_finish[simp]:
-  preserves_jumpDest finish
-Proof
-  rw[preserves_jumpDest_def, finish_def]
-QED
-
-Theorem preserves_jumpDest_revert[simp]:
-  preserves_jumpDest revert
-Proof
-  rw[preserves_jumpDest_def, revert_def]
+  rpt conj_tac
+  \\ simp[preserves_jumpDest_eq_preserves_when, preserves_when_snd, jumpDest_rel_refl,
+     return_def, fail_def, assert_def, reraise_def, finish_def, revert_def]
+  \\ CASE_TAC \\ simp[jumpDest_rel_refl]
 QED
 
 (* ================================================================ *)
@@ -648,93 +534,30 @@ Proof
   >> Cases_on `s.contexts` >> gvs[]
 QED
 
-(* Derived: pop_stack preserves jumpDest *)
-Theorem preserves_jumpDest_pop_stack[simp]:
-  preserves_jumpDest (pop_stack n)
+Theorem preserves_jumpDest_head_context_ops[simp]:
+    preserves_jumpDest (pop_stack n)
+  ∧ preserves_jumpDest (push_stack ws)
+  ∧ preserves_jumpDest (consume_gas g)
+  ∧ preserves_jumpDest (unuse_gas g)
+  ∧ preserves_jumpDest (set_return_data rd)
+  ∧ preserves_jumpDest (push_logs ls)
+  ∧ preserves_jumpDest (update_gas_refund (a, sb))
+  ∧ preserves_jumpDest (expand_memory n)
+  ∧ preserves_jumpDest (write_memory off bytes)
 Proof
-  rw[preserves_jumpDest_def, pop_stack_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, AllCaseEqs()]
-  >> gvs[]
-QED
-
-(* Derived: push_stack preserves jumpDest *)
-Theorem preserves_jumpDest_push_stack[simp]:
-  preserves_jumpDest (push_stack ws)
-Proof
-  rw[preserves_jumpDest_def, push_stack_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, AllCaseEqs()]
-  >> gvs[]
-QED
-
-(* Derived: consume_gas preserves jumpDest *)
-Theorem preserves_jumpDest_consume_gas[simp]:
-  preserves_jumpDest (consume_gas g)
-Proof
-  rw[preserves_jumpDest_def, consume_gas_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: unuse_gas preserves jumpDest *)
-Theorem preserves_jumpDest_unuse_gas[simp]:
-  preserves_jumpDest (unuse_gas g)
-Proof
-  rw[preserves_jumpDest_def, unuse_gas_def, ignore_bind_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     assert_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: set_return_data preserves jumpDest *)
-Theorem preserves_jumpDest_set_return_data[simp]:
-  preserves_jumpDest (set_return_data rd)
-Proof
-  rw[preserves_jumpDest_def, set_return_data_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: push_logs preserves jumpDest *)
-Theorem preserves_jumpDest_push_logs[simp]:
-  preserves_jumpDest (push_logs ls)
-Proof
-  rw[preserves_jumpDest_def, push_logs_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: update_gas_refund preserves jumpDest *)
-Theorem preserves_jumpDest_update_gas_refund[simp]:
-  preserves_jumpDest (update_gas_refund (a, sb))
-Proof
-  rw[preserves_jumpDest_def, update_gas_refund_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
+  rpt conj_tac
+  \\ rw[preserves_jumpDest_def, pop_stack_def, push_stack_def, consume_gas_def,
+     unuse_gas_def, set_return_data_def, push_logs_def, update_gas_refund_def,
+     expand_memory_def, write_memory_def, bind_def, get_current_context_def,
+     return_def, fail_def, set_current_context_def, assert_def, ignore_bind_def,
+     AllCaseEqs()]
+  \\ gvs[]
 QED
 
 Theorem preserves_jumpDest_update_gas_refund_any[simp]:
   preserves_jumpDest (update_gas_refund updates)
 Proof
   Cases_on `updates` >> simp[]
-QED
-
-(* Derived: expand_memory preserves jumpDest *)
-Theorem preserves_jumpDest_expand_memory[simp]:
-  preserves_jumpDest (expand_memory n)
-Proof
-  rw[preserves_jumpDest_def, expand_memory_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-(* Derived: write_memory preserves jumpDest *)
-Theorem preserves_jumpDest_write_memory[simp]:
-  preserves_jumpDest (write_memory off bytes)
-Proof
-  rw[preserves_jumpDest_def, write_memory_def, bind_def,
-     get_current_context_def, set_current_context_def,
-     return_def, fail_def, AllCaseEqs()] >> gvs[]
 QED
 
 (* domain_check preserves jumpDest when cont does *)
@@ -774,66 +597,6 @@ val pjd_tac = rpt (
   (irule preserves_jumpDest_handle >> rw[])
 )
 
-Theorem preserves_jumpDest_step_binop[simp]:
-  preserves_jumpDest (step_binop op f)
-Proof
-  rw[step_binop_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_monop[simp]:
-  preserves_jumpDest (step_monop op f)
-Proof
-  rw[step_monop_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_modop[simp]:
-  preserves_jumpDest (step_modop op f)
-Proof
-  rw[step_modop_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_context[simp]:
-  preserves_jumpDest (step_context op f)
-Proof
-  rw[step_context_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_msgParams[simp]:
-  preserves_jumpDest (step_msgParams op f)
-Proof
-  rw[step_msgParams_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_txParams[simp]:
-  preserves_jumpDest (step_txParams op f)
-Proof
-  rw[step_txParams_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_exp[simp]:
-  preserves_jumpDest step_exp
-Proof
-  rw[step_exp_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_keccak256[simp]:
-  preserves_jumpDest step_keccak256
-Proof
-  rw[step_keccak256_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_balance[simp]:
-  preserves_jumpDest step_balance
-Proof
-  rw[step_balance_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_call_data_load[simp]:
-  preserves_jumpDest step_call_data_load
-Proof
-  rw[step_call_data_load_def] >> pjd_tac
-QED
-
 Theorem preserves_jumpDest_copy_to_memory[simp]:
   (∀f. src = SOME f ⇒ preserves_jumpDest f) ⇒
   preserves_jumpDest (copy_to_memory g off srcoff sz src)
@@ -852,71 +615,43 @@ Proof
   rw[step_copy_to_memory_def]
 QED
 
-Theorem preserves_jumpDest_step_return_data_copy[simp]:
-  preserves_jumpDest step_return_data_copy
+Theorem preserves_jumpDest_opcodes[simp]:
+    preserves_jumpDest (step_binop op f)
+  ∧ (∀f. preserves_jumpDest (step_monop op f))
+  ∧ (∀f. preserves_jumpDest (step_modop op f))
+  ∧ (∀f. preserves_jumpDest (step_context op f))
+  ∧ (∀f. preserves_jumpDest (step_txParams op f))
+  ∧ preserves_jumpDest step_exp
+  ∧ preserves_jumpDest step_keccak256
+  ∧ preserves_jumpDest step_balance
+  ∧ preserves_jumpDest step_call_data_load
+  ∧ preserves_jumpDest step_return_data_copy
+  ∧ preserves_jumpDest step_ext_code_size
+  ∧ preserves_jumpDest step_ext_code_copy
+  ∧ preserves_jumpDest step_ext_code_hash
+  ∧ preserves_jumpDest step_block_hash
+  ∧ preserves_jumpDest step_blob_hash
+  ∧ preserves_jumpDest step_self_balance
+  ∧ preserves_jumpDest step_pop
+  ∧ preserves_jumpDest step_mload
+  ∧ preserves_jumpDest (step_mstore op)
+  ∧ preserves_jumpDest (step_push n ws)
+  ∧ preserves_jumpDest (step_log n)
 Proof
-  rw[step_return_data_copy_def] >> pjd_tac
+  rpt conj_tac
+  \\ rw[step_binop_def, step_monop_def, step_modop_def, step_context_def,
+     step_txParams_def, step_exp_def, step_keccak256_def, step_balance_def,
+     step_call_data_load_def, step_return_data_copy_def, step_ext_code_size_def,
+     step_ext_code_copy_def, step_ext_code_hash_def, step_block_hash_def,
+     step_blob_hash_def, step_self_balance_def, step_pop_def, step_mload_def,
+     step_mstore_def, step_push_def, step_log_def]
+  \\ pjd_tac
 QED
 
-Theorem preserves_jumpDest_step_ext_code_size[simp]:
-  preserves_jumpDest step_ext_code_size
+Theorem preserves_jumpDest_step_msgParams[simp]:
+  preserves_jumpDest (step_msgParams op f)
 Proof
-  rw[step_ext_code_size_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_ext_code_copy[simp]:
-  preserves_jumpDest step_ext_code_copy
-Proof
-  rw[step_ext_code_copy_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_ext_code_hash[simp]:
-  preserves_jumpDest step_ext_code_hash
-Proof
-  rw[step_ext_code_hash_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_block_hash[simp]:
-  preserves_jumpDest step_block_hash
-Proof
-  rw[step_block_hash_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_blob_hash[simp]:
-  preserves_jumpDest step_blob_hash
-Proof
-  rw[step_blob_hash_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_self_balance[simp]:
-  preserves_jumpDest step_self_balance
-Proof
-  rw[step_self_balance_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_pop[simp]:
-  preserves_jumpDest step_pop
-Proof
-  rw[step_pop_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_mload[simp]:
-  preserves_jumpDest step_mload
-Proof
-  rw[step_mload_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_mstore[simp]:
-  preserves_jumpDest (step_mstore op)
-Proof
-  rw[step_mstore_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_sload[simp]:
-  preserves_jumpDest (step_sload b)
-Proof
-  rw[step_sload_def] >> pjd_tac
-  >> Cases_on `b` >> gvs[] >> pjd_tac
+  rw[step_msgParams_def] >> pjd_tac
 QED
 
 Theorem preserves_jumpDest_step_sstore_gas_consumption[simp]:
@@ -925,46 +660,25 @@ Proof
   rw[step_sstore_gas_consumption_def] >> pjd_tac
 QED
 
-Theorem preserves_jumpDest_step_sstore[simp]:
-  preserves_jumpDest (step_sstore b)
+Theorem preserves_jumpDest_stack_reorder[simp]:
+    preserves_jumpDest (step_dup n)
+  ∧ preserves_jumpDest (step_swap n)
 Proof
-  rw[step_sstore_def] >> pjd_tac
-  >> Cases_on `b` >> gvs[] >> pjd_tac
+  rpt conj_tac
+  \\ rw[preserves_jumpDest_def, step_dup_def, step_swap_def, bind_def,
+     get_current_context_def, return_def, fail_def, set_current_context_def,
+     assert_def, ignore_bind_def, consume_gas_def, push_stack_def, AllCaseEqs()]
+  \\ gvs[]
 QED
 
-Theorem preserves_jumpDest_step_push[simp]:
-  preserves_jumpDest (step_push n ws)
+Theorem preserves_jumpDest_storage_and_return[simp]:
+    preserves_jumpDest (step_sload b)
+  ∧ preserves_jumpDest (step_sstore b)
+  ∧ preserves_jumpDest (step_return b)
 Proof
-  rw[step_push_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_dup[simp]:
-  preserves_jumpDest (step_dup n)
-Proof
-  rw[preserves_jumpDest_def, step_dup_def, bind_def, ignore_bind_def,
-     get_current_context_def, set_current_context_def, consume_gas_def,
-     push_stack_def, assert_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_step_swap[simp]:
-  preserves_jumpDest (step_swap n)
-Proof
-  rw[preserves_jumpDest_def, step_swap_def, bind_def, ignore_bind_def,
-     get_current_context_def, set_current_context_def, consume_gas_def,
-     assert_def, return_def, fail_def, AllCaseEqs()] >> gvs[]
-QED
-
-Theorem preserves_jumpDest_step_log[simp]:
-  preserves_jumpDest (step_log n)
-Proof
-  rw[step_log_def] >> pjd_tac
-QED
-
-Theorem preserves_jumpDest_step_return[simp]:
-  preserves_jumpDest (step_return b)
-Proof
-  rw[step_return_def] >> pjd_tac
-  >> Cases_on `b` >> gvs[] >> pjd_tac
+  rpt conj_tac
+  \\ rw[step_sload_def, step_sstore_def, step_return_def]
+  \\ pjd_tac \\ Cases_on `b` \\ gvs[] \\ pjd_tac
 QED
 
 Theorem preserves_jumpDest_step_self_destruct[simp]:
@@ -1335,14 +1049,6 @@ Proof
   rw[step_inst_def]
 QED
 
-Theorem preserves_jumpDest_reraise[simp]:
-  preserves_jumpDest (reraise e)
-Proof
-  rw[preserves_jumpDest_eq_preserves_when]
-  >> match_mp_tac preserves_when_reraise
-  >> rw[jumpDest_rel_refl]
-QED
-
 Theorem preserves_jumpDest_handle_create[simp]:
   preserves_jumpDest (handle_create e)
 Proof
@@ -1394,84 +1100,6 @@ QED
 (* step_call and step_create preserve all_jumpDest_NONE *)
 (* Step helpers: use bridge lemma with preserves_jumpDest + preserves_same_frame *)
 
-Theorem preserves_all_jumpDest_NONE_step_binop[simp]:
-  preserves_all_jumpDest_NONE (step_binop op f)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_binop_def, bind_def, pop_stack_def,
-     get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_monop[simp]:
-  preserves_all_jumpDest_NONE (step_monop op f)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_monop_def, bind_def, pop_stack_def,
-     get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_modop[simp]:
-  preserves_all_jumpDest_NONE (step_modop op f)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_modop_def, bind_def, pop_stack_def,
-     get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_context[simp]:
-  preserves_all_jumpDest_NONE (step_context op f)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_context_def, bind_def, get_current_context_def, fail_def,
-     consume_gas_def, ignore_bind_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_msgParams[simp]:
-  preserves_all_jumpDest_NONE (step_msgParams op f)
-Proof
-  rw[step_msgParams_def]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_txParams[simp]:
-  preserves_all_jumpDest_NONE (step_txParams op f)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_txParams_def, ignore_bind_def,
-     consume_gas_def, bind_def, get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_exp[simp]:
-  preserves_all_jumpDest_NONE step_exp
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_exp_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_keccak256[simp]:
-  preserves_all_jumpDest_NONE step_keccak256
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_keccak256_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_balance[simp]:
-  preserves_all_jumpDest_NONE step_balance
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_balance_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_call_data_load[simp]:
-  preserves_all_jumpDest_NONE step_call_data_load
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_call_data_load_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
 Theorem preserves_all_jumpDest_NONE_step_copy_to_memory[simp]:
   (∀f. getter = SOME f ⇒ preserves_jumpDest f) ∧
   (∀f. getter = SOME f ⇒ preserves_same_frame f)
@@ -1486,148 +1114,54 @@ Proof
       get_current_context_def, fail_def] )
 QED
 
-Theorem preserves_all_jumpDest_NONE_step_return_data_copy[simp]:
-  preserves_all_jumpDest_NONE step_return_data_copy
+Theorem preserves_all_jumpDest_NONE_opcodes[simp]:
+    preserves_all_jumpDest_NONE (step_binop op f)
+  ∧ (∀f. preserves_all_jumpDest_NONE (step_monop op f))
+  ∧ (∀f. preserves_all_jumpDest_NONE (step_modop op f))
+  ∧ (∀f. preserves_all_jumpDest_NONE (step_context op f))
+  ∧ (∀f. preserves_all_jumpDest_NONE (step_txParams op f))
+  ∧ preserves_all_jumpDest_NONE step_exp
+  ∧ preserves_all_jumpDest_NONE step_keccak256
+  ∧ preserves_all_jumpDest_NONE step_balance
+  ∧ preserves_all_jumpDest_NONE step_call_data_load
+  ∧ preserves_all_jumpDest_NONE step_return_data_copy
+  ∧ preserves_all_jumpDest_NONE step_ext_code_size
+  ∧ preserves_all_jumpDest_NONE step_ext_code_copy
+  ∧ preserves_all_jumpDest_NONE step_ext_code_hash
+  ∧ preserves_all_jumpDest_NONE step_block_hash
+  ∧ preserves_all_jumpDest_NONE step_blob_hash
+  ∧ preserves_all_jumpDest_NONE step_self_balance
+  ∧ preserves_all_jumpDest_NONE step_pop
+  ∧ preserves_all_jumpDest_NONE step_mload
+  ∧ preserves_all_jumpDest_NONE (step_mstore op)
+  ∧ preserves_all_jumpDest_NONE (step_push n l)
+  ∧ preserves_all_jumpDest_NONE (step_log n)
+  ∧ preserves_all_jumpDest_NONE (step_sload t)
+  ∧ preserves_all_jumpDest_NONE (step_sstore t)
+  ∧ preserves_all_jumpDest_NONE (step_dup n)
+  ∧ preserves_all_jumpDest_NONE (step_swap n)
+  ∧ preserves_all_jumpDest_NONE (step_return b)
+  ∧ preserves_all_jumpDest_NONE step_self_destruct
 Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_return_data_copy_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
+  rpt conj_tac
+  \\ rpt gen_tac
+  \\ irule preserves_jumpDest_and_same_frame_imp_all \\ simp[]
+  \\ rw[step_binop_def, step_monop_def, step_modop_def, step_context_def,
+     step_txParams_def, step_exp_def, step_keccak256_def, step_balance_def,
+     step_call_data_load_def, step_return_data_copy_def, step_ext_code_size_def,
+     step_ext_code_copy_def, step_ext_code_hash_def, step_block_hash_def,
+     step_blob_hash_def, step_self_balance_def, step_pop_def, step_mload_def,
+     step_mstore_def, step_push_def, step_log_def, step_sload_def, step_sstore_def,
+     step_dup_def, step_swap_def, step_return_def, step_self_destruct_def,
+     pop_stack_def, ignore_bind_def, consume_gas_def, bind_def,
+     get_current_context_def, fail_def]
+  \\ gvs[]
 QED
 
-Theorem preserves_all_jumpDest_NONE_step_ext_code_size[simp]:
-  preserves_all_jumpDest_NONE step_ext_code_size
+Theorem preserves_all_jumpDest_NONE_step_msgParams[simp]:
+  preserves_all_jumpDest_NONE (step_msgParams op f)
 Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_ext_code_size_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_ext_code_copy[simp]:
-  preserves_all_jumpDest_NONE step_ext_code_copy
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_ext_code_copy_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_ext_code_hash[simp]:
-  preserves_all_jumpDest_NONE step_ext_code_hash
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_ext_code_hash_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_block_hash[simp]:
-  preserves_all_jumpDest_NONE step_block_hash
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_block_hash_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_blob_hash[simp]:
-  preserves_all_jumpDest_NONE step_blob_hash
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_blob_hash_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_self_balance[simp]:
-  preserves_all_jumpDest_NONE step_self_balance
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_self_balance_def, bind_def, get_current_context_def, fail_def,
-     ignore_bind_def, consume_gas_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_pop[simp]:
-  preserves_all_jumpDest_NONE step_pop
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_pop_def, pop_stack_def, ignore_bind_def, consume_gas_def,
-     bind_def, get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_mload[simp]:
-  preserves_all_jumpDest_NONE step_mload
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_mload_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_mstore[simp]:
-  preserves_all_jumpDest_NONE (step_mstore op)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_mstore_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_sload[simp]:
-  preserves_all_jumpDest_NONE (step_sload t)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_sload_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_sstore[simp]:
-  preserves_all_jumpDest_NONE (step_sstore t)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_sstore_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_push[simp]:
-  preserves_all_jumpDest_NONE (step_push n l)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_push_def, ignore_bind_def, consume_gas_def,
-     bind_def, get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_dup[simp]:
-  preserves_all_jumpDest_NONE (step_dup n)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_dup_def, ignore_bind_def, consume_gas_def,
-     bind_def, get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_swap[simp]:
-  preserves_all_jumpDest_NONE (step_swap n)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_swap_def, ignore_bind_def, consume_gas_def,
-     bind_def, get_current_context_def, fail_def] >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_log[simp]:
-  preserves_all_jumpDest_NONE (step_log n)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_log_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_return[simp]:
-  preserves_all_jumpDest_NONE (step_return b)
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_return_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
-QED
-
-Theorem preserves_all_jumpDest_NONE_step_self_destruct[simp]:
-  preserves_all_jumpDest_NONE step_self_destruct
-Proof
-  irule preserves_jumpDest_and_same_frame_imp_all >> simp[] >>
-  rw[step_self_destruct_def, pop_stack_def, bind_def, get_current_context_def, fail_def]
-  >> gvs[]
+  rw[step_msgParams_def]
 QED
 
 (* Call/Create helpers *)
