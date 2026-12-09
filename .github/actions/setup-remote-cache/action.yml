@@ -9,7 +9,7 @@ inputs:
   url:
     description: 'Remote cache URL'
     required: false
-    default: 'https://bazel-cache.dev.sequent.inc'
+    default: 'https://bazel-cache.us-west-2.dev.sequent.inc'
 
 runs:
   using: 'composite'
