@@ -1,36 +1,10 @@
 Theory vfmExecution
 Ancestors
-  arithmetic byte
+  arithmetic byte expMod
   blake2f bn254 bls12381 sha2 ripemd160[ignore_grammar] secp256k1 secp256r1
   vfmTypes vfmRoot vfmContext
 Libs
   monadsyntax cv_transLib
-
-(* TODO: move *)
-Definition modexp_def:
-  modexp (b:num) (e:num) (m: num) (a:num) =
-  if e = 0n then (a MOD m) else
-  if EVEN e then
-    modexp ((b * b) MOD m) (DIV2 e) m a
-  else
-    modexp b (PRE e) m ((b * a) MOD m)
-Termination
-  WF_REL_TAC`measure (FST o SND)`
-  \\ rw[DIV2_def]
-End
-
-Theorem modexp_exp:
-  !b e m a. 0 < m ⇒ modexp b e m a = (a * b ** e) MOD m
-Proof
-  recInduct modexp_ind
-  \\ rpt strip_tac
-  \\ simp[Once modexp_def]
-  \\ IF_CASES_TAC
-  \\ gs[EVEN_EXISTS, DIV2_def]
-  \\ rw[] >- gs[GSYM EXP_EXP_MULT]
-  \\ Cases_on`e` \\ gs[EXP]
-QED
-(* -- *)
 
 Definition ecrecover_def:
   ecrecover hash v r s : address option =
@@ -1232,7 +1206,7 @@ Definition precompile_modexp_def:
         nums = MAP w2n $ take_pad_0 (bSize + eSize + mSize) $ restInputs;
         b = l2n 256 $ REVERSE $ TAKE bSize nums;
         e = l2n 256 $ REVERSE $ TAKE eSize $ DROP bSize nums
-      in REVERSE $ PAD_RIGHT 0w mSize $ MAP n2w $ n2l 256 $ modexp b e m 1;
+      in REVERSE $ PAD_RIGHT 0w mSize $ MAP n2w $ n2l 256 $ exp_mod_binary b e m;
     finish
   od
 End
