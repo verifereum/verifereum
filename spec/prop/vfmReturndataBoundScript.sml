@@ -15,7 +15,7 @@
  *)
 Theory vfmReturndataBound
 Ancestors
-  arithmetic list rich_list pair words numposrep logroot bitstring
+  arithmetic list rich_list pair words numposrep logroot bitstring expMod
   vfmTypes vfmBuffer vfmContext vfmExecution vfmExecutionProp
   vfmPreserves bn254 curvePointBound blake2f
 Libs
@@ -66,19 +66,19 @@ Proof
   EVAL_TAC
 QED
 
-Theorem LENGTH_modexp_output:
-  LENGTH (n2l 256 (modexp b e (l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls))))
-                    1)) ≤ z ∨
+Theorem LENGTH_modexp_output[local]:
+  LENGTH (n2l 256 (exp_mod_binary b e
+    (l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls)))))) ≤ z ∨
   l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls))) = 0
 Proof
-  qmatch_goalsub_abbrev_tac `modexp b e m 1`
+  qmatch_goalsub_abbrev_tac `exp_mod_binary b e m`
   \\ Cases_on `m = 0` \\ simp[]
   \\ `m < 256 ** z` by (
        qspecl_then [`REVERSE (MAP w2n (take_pad_0 z ls))`, `256`]
          mp_tac l2n_lt
        \\ simp[Abbr`m`])
   \\ `0 < z` by (CCONTR_TAC \\ gvs[])
-  \\ irule LENGTH_n2l_256_le \\ simp[modexp_exp]
+  \\ irule LENGTH_n2l_256_le \\ simp[exp_mod_binary_eqn]
   \\ irule LESS_TRANS \\ qexists_tac `m` \\ simp[]
 QED
 
@@ -438,7 +438,7 @@ Proof
   \\ irule LESS_EQ_LESS_TRANS \\ qexists_tac `1024` \\ simp[]
   \\ rw[length_pad_right]
   \\ qmatch_goalsub_abbrev_tac
-       `n2l 256 (modexp bb ee (l2n 256 (REVERSE (MAP w2n (take_pad_0 zz ll)))) 1)`
+       `n2l 256 (exp_mod_binary bb ee (l2n 256 (REVERSE (MAP w2n (take_pad_0 zz ll)))))`
   \\ mp_tac (Q.INST [`b`|->`bb`,`e`|->`ee`,`z`|->`zz`,`ls`|->`ll`]
               (INST_TYPE [alpha |-> ``:8``] LENGTH_modexp_output))
   \\ unabbrev_all_tac \\ rw[]
