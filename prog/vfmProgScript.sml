@@ -1907,6 +1907,182 @@ Proof
   exn_outer_tac []
 QED
 
+Triviality consume_gas_oog:
+  s.contexts ≠ [] ∧
+  (FST (HD s.contexts)).msgParams.gasLimit <
+    (FST (HD s.contexts)).gasUsed + cost ⇒
+  consume_gas cost s = (INR (SOME OutOfGas),s)
+Proof
+  rw [consume_gas_def, get_current_context_def, bind_def, ignore_bind_def,
+      assert_def, return_def, fail_def]
+QED
+
+fun oog_inst_tac ths =
+  gvs (ths @ [step_inst_def, pop_stack_def, bind_def, ignore_bind_def,
+              get_current_context_def, set_current_context_def,
+              return_def, assert_def, fail_def, EL_TAKE, HD_TAKE,
+              NOT_NIL_EQ_LENGTH_NOT_0, GSYM rich_listTheory.TAIL_BY_DROP])
+
+val oog_halt_tac =
+  gvs [handle_step_def, vfm_abort_def, handle_def, handle_create_def,
+       get_return_data_def, get_output_to_def, reraise_def,
+       handle_exception_def, get_gas_left_def, consume_gas_def,
+       set_return_data_def, get_current_context_def, return_def,
+       set_current_context_def, get_num_contexts_def, NULL_EQ, assert_def,
+       fail_def, bind_def, ignore_bind_def, return_destination_case_elim]
+
+Theorem SPEC_MStore_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧
+          p.gasLimit < g + static_gas MStore + memory_cost m offset 32))
+    {(pc,MStore)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_mstore_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Keccak256_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+          p.gasLimit < g + Keccak256_gas m offset sz))
+    {(pc,Keccak256)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_keccak256_def, Keccak256_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_MLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (HD ss) ∧
+          p.gasLimit < g + static_gas MLoad + memory_cost m offset 32))
+    {(pc,MLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_mload_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_CodeCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (3 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 2 ss) ∧
+          p.gasLimit < g + CodeCopy_gas m offset sz))
+    {(pc,CodeCopy)}
+    (evm_Stack (DROP 3 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_copy_to_memory_def, copy_to_memory_def, CodeCopy_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Revert_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+          p.gasLimit < g + static_gas Revert + memory_cost m offset sz))
+    {(pc,Revert)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_return_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_SLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     evm_Rollback rb * evm_Msdomain d *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+           sk = SK p.callee (HD ss) ∧ access_slot_check d sk ∧
+           p.gasLimit < g + access_slot_cost rb sk))
+    {(pc,SLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) *
+     evm_Rollback (accesses_add_slot sk rb) *
+     evm_Msdomain (msdomain_add_slot sk d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sload_def, get_callee_def,
+                 access_slot_split, HD_TAKE]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_TLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧ p.gasLimit < g + warm_access_cost))
+    {(pc,TLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sload_def, get_callee_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_TStore_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧ p.gasLimit < g + warm_access_cost))
+    {(pc,TStore)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sstore_def, get_callee_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
 Theorem SPEC_StackOverflow_outermost:
   SPEC EVM_MODEL
     (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
