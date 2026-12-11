@@ -818,44 +818,21 @@ Proof
   \\ rewrite_tac[SIMP_RULE std_ss [LET_THM] lookup_account_two_credits]
 QED
 
-Theorem post_transaction_accounting_success_lookup:
+Theorem post_transaction_accounting_success_accounts:
   ~NULL t.contexts /\ NULL (TL t.contexts) ==>
-  lookup_account addr (SND (post_transaction_accounting blk tx NONE acc t)) =
-  if MEM addr t.rollback.toDelete then empty_account_state else
-  let refund = compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-        (FST (HD t.contexts)).msgParams.gasLimit
-        (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
-        (FST (HD t.contexts)).subRefund t.txParams.authRefund in
-  let fee = compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas
-        tx.data (FST (HD t.contexts)).msgParams.gasLimit
-        (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
-        (FST (HD t.contexts)).subRefund t.txParams.authRefund in
-  (lookup_account addr t.rollback.accounts) with <|
-    balance := (lookup_account addr t.rollback.accounts).balance +
-      (if addr = tx.from then refund else 0) +
-      (if addr = blk.coinBase then fee else 0);
-    present := ((lookup_account addr t.rollback.accounts).present ∨
-      (addr = tx.from ∧ 0 < refund) ∨ (addr = blk.coinBase ∧ 0 < fee)) |>
+  SND (post_transaction_accounting blk tx NONE acc t) =
+  process_deletions t.rollback.toDelete
+    (pay_transaction_gas blk tx (FST (HD t.contexts)).msgParams.gasLimit
+      (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
+      (FST (HD t.contexts)).subRefund t.txParams.authRefund t.rollback.accounts)
 Proof
-  strip_tac >>
-  `SND (post_transaction_accounting blk tx NONE acc t) =
-     process_deletions t.rollback.toDelete
-       (pay_transaction_gas blk tx
-         (FST (HD t.contexts)).msgParams.gasLimit
-         (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
-         (FST (HD t.contexts)).subRefund t.txParams.authRefund t.rollback.accounts)`
-    by ASM_SIMP_TAC std_ss
-      [post_transaction_accounting_def, transaction_gas_accounting_def,
-       pay_transaction_gas_def, compute_refund_ether_def,
-       compute_transaction_fee_def, compute_total_gas_used_def,
-       compute_tx_gas_used_def, compute_gas_left_def, LET_THM,
-       pairTheory.UNCURRY_DEF] >>
-  ASM_REWRITE_TAC [] >>
-  Cases_on `MEM addr t.rollback.toDelete` >>
-  ASM_SIMP_TAC std_ss
-    [lookup_account_process_deletions_deleted,
-     lookup_account_process_deletions_other,
-     lookup_account_pay_transaction_gas, LET_THM]
+  strip_tac
+  \\ ASM_SIMP_TAC std_ss
+    [post_transaction_accounting_def, transaction_gas_accounting_def,
+     pay_transaction_gas_def, compute_refund_ether_def,
+     compute_transaction_fee_def, compute_total_gas_used_def,
+     compute_tx_gas_used_def, compute_gas_left_def, LET_THM,
+     pairTheory.UNCURRY_DEF]
 QED
 
 (* run_transaction from a run of the call that ends in a state of the
@@ -880,21 +857,10 @@ Theorem run_to_run_transaction:
     result.result = NONE ∧
     result.output = returnData ∧
     result.logs = logs ∧
-    (∀addr.
-       lookup_account addr accounts' =
-       if MEM addr rb.toDelete then empty_account_state else
-       let refund = compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-             msgParams.gasLimit gasUsed addRefund subRefund txParams.authRefund in
-       let fee = compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas
-             tx.data msgParams.gasLimit gasUsed addRefund subRefund
-             txParams.authRefund in
-       (lookup_account addr rb.accounts) with <|
-         balance := (lookup_account addr rb.accounts).balance +
-           (if addr = tx.from then refund else 0) +
-           (if addr = blk.coinBase then fee else 0);
-         present := ((lookup_account addr rb.accounts).present ∨
-           (addr = tx.from ∧ 0 < refund) ∨
-           (addr = blk.coinBase ∧ 0 < fee)) |>)
+    accounts' =
+      process_deletions rb.toDelete
+        (pay_transaction_gas blk tx msgParams.gasLimit gasUsed
+          addRefund subRefund txParams.authRefund rb.accounts)
 Proof
   strip_tac
   \\ simp[run_transaction_def]
@@ -920,18 +886,11 @@ Proof
   \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
   \\ simp[]
   \\ strip_tac
-  \\ qexistsl_tac
-       [`FST (post_transaction_accounting blk tx NONE s.rollback.accounts r)`,
-        `SND (post_transaction_accounting blk tx NONE s.rollback.accounts r)`]
   \\ `~NULL r.contexts /\ NULL (TL r.contexts)` by simp[NULL_EQ]
-  \\ drule_all post_transaction_accounting_success
-  \\ disch_then (qspecl_then [`tx`, `blk`, `s.rollback.accounts`] strip_assume_tac)
-  \\ simp[]
-  \\ gen_tac
-  \\ drule_all post_transaction_accounting_success_lookup
-  \\ disch_then (qspecl_then [`tx`, `blk`, `addr`, `s.rollback.accounts`] mp_tac)
-  \\ disch_then SUBST1_TAC
-  \\ simp_tac std_ss [LET_THM, AC ADD_ASSOC ADD_COMM]
+  \\ qexists_tac
+       `FST (post_transaction_accounting blk tx NONE s.rollback.accounts r)`
+  \\ simp[PAIR_FST_SND_EQ, post_transaction_accounting_success,
+          post_transaction_accounting_success_accounts]
 QED
 
 (* Main bridging theorem: connects SPEC to run_transaction for message calls *)
@@ -962,22 +921,10 @@ Theorem SPEC_to_run_transaction:
     result.result = NONE ∧
     result.output = returnData ∧
     result.logs = logs ∧
-    (* Fees accumulate at aliased addresses; successful deletions happen last. *)
-    (∀addr.
-       lookup_account addr accounts' =
-       if MEM addr rb.toDelete then empty_account_state else
-       let refund = compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-             msgParams.gasLimit gasUsed addRefund subRefund txParams.authRefund in
-       let fee = compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas
-             tx.data msgParams.gasLimit gasUsed addRefund subRefund
-             txParams.authRefund in
-       (lookup_account addr rb.accounts) with <|
-         balance := (lookup_account addr rb.accounts).balance +
-           (if addr = tx.from then refund else 0) +
-           (if addr = blk.coinBase then fee else 0);
-         present := ((lookup_account addr rb.accounts).present ∨
-           (addr = tx.from ∧ 0 < refund) ∨
-           (addr = blk.coinBase ∧ 0 < fee)) |>)
+    accounts' =
+      process_deletions rb.toDelete
+        (pay_transaction_gas blk tx msgParams.gasLimit gasUsed
+          addRefund subRefund txParams.authRefund rb.accounts)
 Proof
   strip_tac
   \\ `∃rs2. run s' = SOME rs2 ∧ Q (evm2set rs2)`
