@@ -4428,6 +4428,57 @@ Definition delegate_check_def:
        newDom = msdomain_add delegate d
 End
 
+Triviality call_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     evm_Rollback rb * evm_Msdomain d *
+     cond (call_inst = (if staticCall then StaticCall else Call) ∧
+           6 + vOff ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           vOff = (if call_has_value call_inst then 1 else 0) ∧
+           gas = w2n (EL 0 ss) ∧ addr = w2w (EL 1 ss) ∧
+           value = (if 0 < vOff then w2n (EL 2 ss) else 0) ∧
+           argsOffset = w2n (EL (vOff + 2) ss) ∧ argsSize = w2n (EL (vOff + 3) ss) ∧
+           retOffset = w2n (EL (vOff + 4) ss) ∧ retSize = w2n (EL (vOff + 5) ss) ∧
+           max_expansion_range (argsOffset,argsSize) (retOffset,retSize) = (offset,sz) ∧
+           access_check d addr ∧ toAccount = lookup_account addr rb.accounts ∧
+           vCost = (if 0 < value then call_value_cost else 0) ∧
+           cCost = (if call_inst = Call ∧ 0 < value ∧ account_empty toAccount
+                    then new_account_cost else 0) ∧
+           delegate_check toAccount.code
+             (msdomain_add addr d) (accesses_add addr rb) dCost newRb newDom ∧
+           mCost = memory_cost m offset sz ∧
+           call_gas value gas (p.gasLimit - g) mCost
+             (access_cost rb addr + vCost + cCost + dCost) = (dynamicGas,stipend) ∧
+           gasCost = static_gas call_inst + dynamicGas + mCost ∧
+           p.gasLimit < g + gasCost))
+    {(pc,call_inst)}
+    (evm_Stack (DROP (6 + vOff) ss) * evm_PC pc * evm_MsgParams p *
+     evm_Contexts cs * evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m *
+     evm_Rollback newRb * evm_Msdomain newDom)
+Proof
+  Cases_on `staticCall` \\ simp[]
+  \\ start_tac
+  \\ oog_inst_tac [step_call_def, call_has_value_def, memory_expansion_info_split]
+  \\ gvs [access_address_split, get_accounts_def, return_def, bind_def]
+  \\ qmatch_asmsub_rename_tac `delegate_check code _ _ _ _ _`
+  \\ Cases_on `get_delegate code`
+  \\ gvs [delegate_check_def, access_address_split, return_def, bind_def]
+  \\ gvs [get_gas_left_def, get_current_context_def, return_def, bind_def,
+          consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Call_out_of_gas_outermost =
+  SIMP_RULE (srw_ss()) [call_has_value_def]
+    (Q.INST [`call_inst` |-> `Call`, `staticCall` |-> `F`, `vOff` |-> `1`] call_out_of_gas_outermost);
+
+Theorem SPEC_StaticCall_out_of_gas_outermost =
+  SIMP_RULE (srw_ss()) [call_has_value_def]
+    (Q.INST [`call_inst` |-> `StaticCall`, `staticCall` |-> `T`, `vOff` |-> `0`] call_out_of_gas_outermost);
+
 Theorem SPEC_Call_fail_balance:
   SPEC EVM_MODEL
   (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
@@ -5231,6 +5282,97 @@ Proof
   gvs[Abbr `result`]
 QED
 
+Theorem SPEC_Call_precompile_framed:
+  SPEC EVM_MODEL
+  (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
+   evm_Memory m * evm_Rollback rb * evm_Msdomain d * evm_ReturnData rd *
+   evm_JumpDest j * evm_Exception e * evm_Contexts cs *
+   evm_AddRefund ar * evm_SubRefund sr * evm_Logs l *
+   cond (6 + vOff ≤ LENGTH ss ∧
+         vOff = (if call_has_value call_inst then 1 else 0) ∧
+         ISL e ∧
+         gas = w2n (EL 0 ss) ∧ addr = w2w (EL 1 ss) ∧
+         value = (if 0 < vOff then w2n (EL 2 ss) else 0) ∧
+         argsOffset = w2n (EL (vOff + 2) ss) ∧
+         argsSize = w2n (EL (vOff + 3) ss) ∧
+         retOffset = w2n (EL (vOff + 4) ss) ∧
+         retSize = w2n (EL (vOff + 5) ss) ∧
+         max_expansion_range (argsOffset, argsSize) (retOffset, retSize) = (offset, sz) ∧
+         em = expanded_memory m offset sz ∧
+         access_check d addr ∧
+         toAccount = lookup_account addr rb.accounts ∧
+         vCost = (if 0 < value then call_value_cost else 0) ∧
+         cCost = (if call_inst = Call ∧ 0 < value ∧ account_empty toAccount
+                  then new_account_cost else 0) ∧
+         delegate_check toAccount.code
+           (msdomain_add addr d) (accesses_add addr rb) dCost newRb newDom ∧
+         mCost = memory_cost m offset sz ∧
+         call_gas value gas (p.gasLimit - g) mCost
+           (access_cost rb addr + vCost + cCost + dCost) = (dynamicGas, stipend) ∧
+         gasCost = static_gas call_inst + dynamicGas + mCost ∧
+         g + gasCost ≤ p.gasLimit ∧
+         is_call call_inst ∧ call_inst ≠ Create ∧ call_inst ≠ Create2 ∧
+         (0 < value ⇒ ¬p.static) ∧
+         sender = lookup_account p.callee rb.accounts ∧
+         value ≤ sender.balance ∧
+         LENGTH cs < 1024 ∧
+         data = buffer_take argsOffset argsSize em ∧
+         fIN addr precompile_addresses ∧
+         (∀s ctxt crb rest.
+            s.contexts = (ctxt,crb)::rest ∧
+            ctxt.msgParams.data = buffer_of_list data ∧
+            ctxt.msgParams.gasLimit = stipend ∧
+            ctxt.gasUsed = 0 ∧ ctxt.returnData = [] ⇒
+            (dispatch_precompiles addr s : unit execution_result) =
+            (INR NONE,
+             s with contexts :=
+               (ctxt with <|gasUsed := pg; returnData := out|>,crb)::rest))))
+  {(pc,call_inst)}
+  (evm_Stack (1w :: DROP (6 + vOff) ss) * evm_PC (pc + 1) *
+   evm_GasUsed (g + gasCost - (stipend - pg)) * evm_MsgParams p *
+   evm_Memory (buffer_write retOffset (TAKE retSize out) em) *
+   evm_Rollback (newRb with accounts updated_by
+                 (if call_inst ≠ CallCode ∧ 0 < value
+                  then transfer_value p.callee addr value
+                  else I)) *
+   evm_Msdomain newDom * evm_ReturnData out *
+   evm_JumpDest j * evm_Exception e * evm_Contexts cs *
+   evm_AddRefund ar * evm_SubRefund sr * evm_Logs l)
+Proof
+  irule IMP_EVM_SPEC >> rpt strip_tac >>
+  rewrite_tac[STAR_evm2set, GSYM STAR_ASSOC, STAR_CODE_POOL_evm2set] >>
+  qmatch_goalsub_abbrev_tac `b ==> _` >>
+  reverse (Cases_on `b`) >- simp[] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  full_simp_tac pure_ss [CODE_POOL_evm2set] >>
+  `~ISR (FST s)` by
+    (qpat_x_assum `ISL e` mp_tac >> simp[] >>
+     Cases_on `FST s` >> simp[]) >>
+  `(SND s).contexts =
+    (FST (HD (SND s).contexts), SND (HD (SND s).contexts))::cs` by
+    (Cases_on `(SND s).contexts` >> fs[wf_state_def]) >>
+  rename1 `evm2set_without dom r = _` >>
+  mp_tac (Q.INST [`s` |-> `SND (r : (unit + exception option) # execution_state)`,
+    `caller` |-> `FST (HD (SND (r : (unit + exception option) # execution_state)).contexts)`,
+    `cb` |-> `SND (HD (SND (r : (unit + exception option) # execution_state)).contexts)`,
+    `op` |-> `call_inst`]
+    step_precompile_success_exact) >>
+  (impl_tac >- gvs[]) >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac `step (SND r) = result` >>
+  `wf_state (SND result)` by
+    (qpat_x_assum `step (SND r) = result` (fn th =>
+       pure_rewrite_tac[GSYM th]) >>
+     irule step_preserves_wf_state >> simp[]) >>
+  qexists_tac `result` >>
+  simp[] >>
+  conj_tac >-
+    (simp[Abbr `result`] >>
+     Cases_on `FST r` >> gvs[]) >>
+  sym_tac >> irule UPDATE_evm2set_without_original >>
+  gvs[Abbr `result`]
+QED
+
 Theorem SPEC_Return_outermost:
   SPEC EVM_MODEL
   (evm_Stack ss *
@@ -5338,6 +5480,39 @@ Proof
   \\ conj_tac >-
        (qpat_assum ‘{_} = _’ $ rewrite_tac o single o GSYM
         \\ fs [EXTENSION] \\ rw [] \\ eq_tac \\ rw [])
+  \\ end_tac
+QED
+
+Theorem SPEC_Return_code_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧ p.outputTo = Code addr ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+           em = expanded_memory m offset sz ∧ data = buffer_take offset sz em ∧
+           g' = g + static_gas Return + memory_cost m offset sz ∧
+           g' ≤ p.gasLimit ∧ (case data of [] => T | h::_ => h ≠ 239w) ∧
+           ¬(g' + code_deposit_cost * LENGTH data ≤ p.gasLimit ∧
+             LENGTH data ≤ max_code_size)))
+    {(pc,Return)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory em)
+Proof
+  Cases_on `g' + code_deposit_cost * LENGTH data ≤ p.gasLimit` \\ simp[]
+  \\ start_tac
+  \\ oog_inst_tac [step_return_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_def, get_current_context_def, set_current_context_def,
+          bind_def, ignore_bind_def, return_def, assert_def, GSYM ADD_ASSOC]
+  \\ gvs [expand_memory_split, read_memory_def, set_return_data_def, finish_def,
+          get_current_context_def, set_current_context_def, bind_def,
+          ignore_bind_def, return_def]
+  \\ gvs [handle_step_def, vfm_abort_def, handle_def, handle_create_def,
+          get_return_data_def, get_output_to_def, bind_def, ignore_bind_def,
+          return_def, assert_def, fail_def]
+  \\ gvs [consume_gas_def, get_current_context_def, set_current_context_def,
+          bind_def, ignore_bind_def, return_def, assert_def, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
   \\ end_tac
 QED
 
