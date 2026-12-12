@@ -576,13 +576,6 @@ Proof
        orig_exec_rollback_updates, orig_exec_pure]
 QED
 
-Theorem orig_exec_set_domain[local]:
-  orig_exec_rel (set_domain d) (set_domain d)
-Proof
-  simp[orig_exec_rel_def, set_domain_def, return_def,
-       original_state_rel_def]
-QED
-
 Theorem orig_exec_domain_check[local]:
   !f g err check add.
   orig_exec_rel f g ==>
@@ -1053,24 +1046,6 @@ Theorem original_state_step:
   original_state_rel (SND (stack_original_step old)) (SND (step new))
 Proof
   metis_tac[orig_exec_step, orig_exec_rel_def]
-QED
-
-(* Partial loops synchronize termination as well as their terminal values:
-   related loops terminate together, at related values, when the guards
-   agree on related states and the bodies preserve the relation. *)
-Theorem OWHILE_simulation:
-  (!x y. R x y ==> (P x = Q y)) /\
-  (!x y. R x y /\ P x ==> R (f x) (g y)) ==>
-  !x z. OWHILE P f x = SOME z ==>
-  !y. R x y ==> ?w. OWHILE Q g y = SOME w /\ R z w
-Proof
-  strip_tac >> ho_match_mp_tac OWHILE_IND >> conj_tac
-  >- (rpt strip_tac >> qexists_tac `y` >>
-      simp[Once OWHILE_THM] >> metis_tac[]) >>
-  rpt strip_tac >>
-  `Q y /\ R (f x) (g y)` by metis_tac[] >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  qexists_tac `w` >> simp[Once OWHILE_THM]
 QED
 
 Theorem original_owhile_rel[local]:
