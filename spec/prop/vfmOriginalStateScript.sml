@@ -576,6 +576,13 @@ Proof
        orig_exec_rollback_updates, orig_exec_pure]
 QED
 
+Theorem orig_exec_set_domain[local]:
+  orig_exec_rel (set_domain d) (set_domain d)
+Proof
+  simp[orig_exec_rel_def, set_domain_def, return_def,
+       original_state_rel_def]
+QED
+
 Theorem orig_exec_domain_check[local]:
   !f g err check add.
   orig_exec_rel f g ==>
