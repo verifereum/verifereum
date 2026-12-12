@@ -1,3 +1,12 @@
+(* Transaction entry and settlement frame properties.
+   run_create_wf_state and run_transaction_wf_accounts preserve well-formedness
+   on successful runs. run_create_entry_bounds derives execution bounds from
+   an initial total balance below 2^256. run_transaction_preserves_account
+   lifts an invariant stable under balance changes, transient-storage reset
+   and each entered call; run_transaction_preserves_installed_code preserves
+   nonempty, non-delegation installed code. These are conditional execution
+   invariants, not unconditional preservation of every account field. *)
+
 (* Account invariants at transaction entry, execution and settlement. *)
 Theory vfmTransactionFrame
 Ancestors

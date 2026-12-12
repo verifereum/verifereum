@@ -1,1 +1,1 @@
-INCLUDES=..
+INCLUDES=.. ../../util/prop/maps ../../util/prop/kzg

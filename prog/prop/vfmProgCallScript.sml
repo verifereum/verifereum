@@ -1,14 +1,23 @@
+(* Caller-facing rules for arbitrary-code CALL execution.
+   SPEC_Call_any packages execution and caller framing as a separation-logic
+   rule; SPEC_Call_stipend specializes the small-gas case.
+   run_call_stipend_footprint confines successful terminating runs with a
+   well-formed state, a parent frame, non-Code output and gas at most the
+   stipend: normal exit preserves account/deletion effects as stated and
+   exceptional exit restores the saved rollback state. Reachability metadata
+   lemmas preserve the selected outer frames, not arbitrary callee state. *)
+
 (* CALL to arbitrary code, as one SPEC step for the caller: control comes
    back to the caller's frame with the callee's effects confined to the
    rollback state, msdomain, originalAccounts, logs, refunds and return
    data. *)
 Theory vfmProgCall
 Ancestors
-  vfmProg vfmExecution vfmExecutionProp vfmContext vfmConstants vfmState
+  vfmProg vfmExecution vfmExecutionProp vfmContext vfmConstants
   vfmDecreasesGas vfmRunCall vfmWfState vfmContextLength vfmAccountFrame vfmStaticCalls
   vfmRunWithinFrame vfmSameFrame vfmCallCollect vfmStepLength
-  vfmTypes vfmBuffer vfmHandleStep vfmStoragePredicates
-  prog set_sep pred_set pair list arithmetic option finite_map combin
+  vfmHandleStep vfmStoragePredicates
+  prog set_sep pred_set pair list arithmetic combin
 
 (* ----------------------------------------------------------------------------- *)
 (* The contexts below the callee are left alone while it runs                    *)

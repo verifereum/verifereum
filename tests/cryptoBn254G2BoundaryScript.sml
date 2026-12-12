@@ -1,12 +1,20 @@
+(* Concrete full-twist BN254 G2 regressions for exceptional mixed addition.
+   bn254_g2_boundary_valid validates the fixed point and expected multiple;
+   bn254_g2_reachable_equal_add checks its independently certified [22699]
+   value, exercising reachable equal inputs rather than subgroup-only data.
+   bn254_g2_mixed_equal_boundary and bn254_g2_mixed_opposite_boundary check
+   doubling and cancellation; bn254_g2_infinity_boundaries checks zero/one
+   scalars and infinity. These are fixture-level executable equalities. *)
+
 Theory cryptoBn254G2Boundary
 Ancestors
   bn254
 Libs
   cv_transLib
 
-(* A valid full-twist point whose [22699] computation reaches equal mixed
-   addition. The expected multiple was independently certified using curve
-   group arithmetic, not copied from mulAffineF2. *)
+(* This valid full-twist point exercises a reachable equal mixed addition.
+   The expected [22699] value is independently certified in
+   bn254G2Correctness, rather than copied from the scalar routine. *)
 Definition bn254_g2_boundary_point_def:
   bn254_g2_boundary_point =
     ((10371487702459791114668785335354722759972793056177555003659676550332462209103n,
@@ -24,31 +32,53 @@ Definition bn254_g2_boundary_multiple_def:
 End
 
 Theorem bn254_g2_boundary_valid:
-  validAffineF2 bn254_g2_boundary_point /\
-  validAffineF2 bn254_g2_boundary_multiple
+  bn254$validAffineF2 bn254_g2_boundary_point /\
+  bn254$validAffineF2 bn254_g2_boundary_multiple
 Proof
-  simp[bn254_g2_boundary_point_def,bn254_g2_boundary_multiple_def] >>
+  simp[bn254_g2_boundary_point_def, bn254_g2_boundary_multiple_def] >>
   CONV_TAC cv_eval
 QED
 
+(* The accumulator equals the doubled base at the final set bit.  A mixed
+   addition formula that silently maps equal inputs to infinity fails here. *)
 Theorem bn254_g2_reachable_equal_add:
-  mulAffineF2 bn254_g2_boundary_point 22699 = bn254_g2_boundary_multiple
+  bn254$mulAffineF2 bn254_g2_boundary_point 22699 =
+    bn254_g2_boundary_multiple
 Proof
-  simp[bn254_g2_boundary_point_def,bn254_g2_boundary_multiple_def] >>
+  simp[bn254_g2_boundary_point_def, bn254_g2_boundary_multiple_def] >>
   CONV_TAC cv_eval
 QED
 
 Theorem bn254_g2_mixed_equal_boundary:
-  toAffineF2 (add6 (fromAffineF2 bn254_g2_boundary_point)
-    bn254_g2_boundary_point) = mulAffineF2 bn254_g2_boundary_point 2
+  bn254$toAffineF2
+    (bn254$add6 (bn254$fromAffineF2 bn254_g2_boundary_point)
+      bn254_g2_boundary_point) =
+  bn254$mulAffineF2 bn254_g2_boundary_point 2
 Proof
   simp[bn254_g2_boundary_point_def] >> CONV_TAC cv_eval
 QED
 
 Theorem bn254_g2_mixed_opposite_boundary:
-  toAffineF2 (add6 (fromAffineF2 bn254_g2_boundary_point)
-    (FST bn254_g2_boundary_point,f2neg (SND bn254_g2_boundary_point))) =
-    (f2zero,f2zero)
+  bn254$toAffineF2
+    (bn254$add6 (bn254$fromAffineF2 bn254_g2_boundary_point)
+      (FST bn254_g2_boundary_point,
+       bn254$f2neg (SND bn254_g2_boundary_point))) =
+  (bn254$f2zero,bn254$f2zero)
+Proof
+  simp[bn254_g2_boundary_point_def] >> CONV_TAC cv_eval
+QED
+
+Theorem bn254_g2_infinity_boundaries:
+  bn254$mulAffineF2 (bn254$f2zero,bn254$f2zero) 0 =
+    (bn254$f2zero,bn254$f2zero) /\
+  bn254$mulAffineF2 (bn254$f2zero,bn254$f2zero) 1 =
+    (bn254$f2zero,bn254$f2zero) /\
+  bn254$mulAffineF2 (bn254$f2zero,bn254$f2zero) 22699 =
+    (bn254$f2zero,bn254$f2zero) /\
+  bn254$mulAffineF2 bn254_g2_boundary_point 0 =
+    (bn254$f2zero,bn254$f2zero) /\
+  bn254$mulAffineF2 bn254_g2_boundary_point 1 =
+    bn254_g2_boundary_point
 Proof
   simp[bn254_g2_boundary_point_def] >> CONV_TAC cv_eval
 QED

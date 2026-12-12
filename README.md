@@ -66,11 +66,18 @@ verifereum/
 │   ├── vfmStateScript.sml        # EVM state model
 │   └── prop/                     # Properties and proofs about EVM
 ├── prog/           # Program logic for verification
+│   ├── vfmProgScript.sml         # Foundational separation logic and instruction rules
+│   └── prop/                    # CALL clients and transaction/block frame proofs
 ├── util/           # Utilities (RLP, Merkle Patricia Trie, crypto primitives)
 │   ├── recursiveLengthPrefixScript.sml
 │   ├── merklePatriciaTrieScript.sml
 │   ├── secp256k1Script.sml
-│   └── contractABIScript.sml
+│   ├── contractABIScript.sml
+│   └── prop/                    # Crypto correctness proofs, grouped by dependency layer
+│       ├── arithmetic/
+│       ├── maps/
+│       ├── pairing/
+│       └── kzg/
 ├── tests/          # EVM test suite
 ├── website/        # Project website source
 └── docs/           # Documentation

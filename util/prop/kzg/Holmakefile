@@ -1,0 +1,3 @@
+# KZG setup, verifier refinement and honest-opening completeness proofs.
+# These contracts do not establish binding or trusted-setup secrecy.
+INCLUDES=../pairing
