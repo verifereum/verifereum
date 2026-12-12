@@ -15,7 +15,7 @@
  *)
 Theory vfmReturndataBound
 Ancestors
-  arithmetic list rich_list pair words numposrep logroot bitstring
+  arithmetic list rich_list pair words numposrep logroot bitstring expMod
   vfmTypes vfmBuffer vfmContext vfmExecution vfmExecutionProp
   vfmPreserves bn254 curvePointBound blake2f
 Libs
@@ -66,19 +66,19 @@ Proof
   EVAL_TAC
 QED
 
-Theorem LENGTH_modexp_output:
-  LENGTH (n2l 256 (modexp b e (l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls))))
-                    1)) ≤ z ∨
+Theorem LENGTH_modexp_output[local]:
+  LENGTH (n2l 256 (exp_mod_binary b e
+    (l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls)))))) ≤ z ∨
   l2n 256 (REVERSE (MAP w2n (take_pad_0 z ls))) = 0
 Proof
-  qmatch_goalsub_abbrev_tac `modexp b e m 1`
+  qmatch_goalsub_abbrev_tac `exp_mod_binary b e m`
   \\ Cases_on `m = 0` \\ simp[]
   \\ `m < 256 ** z` by (
        qspecl_then [`REVERSE (MAP w2n (take_pad_0 z ls))`, `256`]
          mp_tac l2n_lt
        \\ simp[Abbr`m`])
   \\ `0 < z` by (CCONTR_TAC \\ gvs[])
-  \\ irule LENGTH_n2l_256_le \\ simp[modexp_exp]
+  \\ irule LENGTH_n2l_256_le \\ simp[exp_mod_binary_eqn]
   \\ irule LESS_TRANS \\ qexists_tac `m` \\ simp[]
 QED
 
@@ -389,100 +389,41 @@ fun encoded_output_tac lens =
   \\ irule preserves_returndata_bounded_set_return_data
   \\ simp[LENGTH_bn254_coordinate];
 
-Theorem preserves_returndata_bounded_precompile_ecrecover[simp]:
-  preserves_returndata_bounded precompile_ecrecover
+Theorem preserves_returndata_bounded_fixed_outputs[simp]:
+    preserves_returndata_bounded precompile_ecrecover
+  ∧ preserves_returndata_bounded precompile_sha2_256
+  ∧ preserves_returndata_bounded precompile_ripemd_160
+  ∧ preserves_returndata_bounded precompile_ecpairing
+  ∧ preserves_returndata_bounded precompile_blake2f
+  ∧ preserves_returndata_bounded precompile_point_eval
+  ∧ preserves_returndata_bounded precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def] \\ pres_with_tac [length_pad_left]
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_p256verify_def]
+  \\ pres_with_tac [length_pad_left, LENGTH_blake2f, LENGTH_point_eval_output]
 QED
 
-Theorem preserves_returndata_bounded_precompile_sha2_256[simp]:
-  preserves_returndata_bounded precompile_sha2_256
+Theorem preserves_returndata_bounded_curve_precompiles[simp]:
+    preserves_returndata_bounded precompile_ecadd
+  ∧ preserves_returndata_bounded precompile_ecmul
+  ∧ preserves_returndata_bounded precompile_bls_g1add
+  ∧ preserves_returndata_bounded precompile_bls_g1msm
+  ∧ preserves_returndata_bounded precompile_bls_g2add
+  ∧ preserves_returndata_bounded precompile_bls_g2msm
+  ∧ preserves_returndata_bounded precompile_bls_pairing
+  ∧ preserves_returndata_bounded precompile_bls_map_fp_to_g1
+  ∧ preserves_returndata_bounded precompile_bls_map_fp2_to_g2
 Proof
-  rw[precompile_sha2_256_def] \\ pres_with_tac []
-QED
-
-Theorem preserves_returndata_bounded_precompile_ripemd_160[simp]:
-  preserves_returndata_bounded precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def] \\ pres_with_tac [length_pad_left]
-QED
-
-Theorem preserves_returndata_bounded_precompile_ecpairing[simp]:
-  preserves_returndata_bounded precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def] \\ pres_with_tac [length_pad_left]
-QED
-
-Theorem preserves_returndata_bounded_precompile_blake2f[simp]:
-  preserves_returndata_bounded precompile_blake2f
-Proof
-  rw[precompile_blake2f_def] \\ pres_with_tac [LENGTH_blake2f]
-QED
-
-Theorem preserves_returndata_bounded_precompile_point_eval[simp]:
-  preserves_returndata_bounded precompile_point_eval
-Proof
-  rw[precompile_point_eval_def] \\ pres_with_tac [LENGTH_point_eval_output]
-QED
-
-Theorem preserves_returndata_bounded_precompile_p256verify[simp]:
-  preserves_returndata_bounded precompile_p256verify
-Proof
-  rw[precompile_p256verify_def] \\ pres_with_tac [length_pad_left]
-QED
-
-Theorem preserves_returndata_bounded_precompile_ecadd[simp]:
-  preserves_returndata_bounded precompile_ecadd
-Proof
-  rw[precompile_ecadd_def] \\ encoded_output_tac ecadd_lt
-QED
-
-Theorem preserves_returndata_bounded_precompile_ecmul[simp]:
-  preserves_returndata_bounded precompile_ecmul
-Proof
-  rw[precompile_ecmul_def] \\ encoded_output_tac ecmul_lt
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_g1add[simp]:
-  preserves_returndata_bounded precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_g1msm[simp]:
-  preserves_returndata_bounded precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_g2add[simp]:
-  preserves_returndata_bounded precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_g2msm[simp]:
-  preserves_returndata_bounded precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_pairing[simp]:
-  preserves_returndata_bounded precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_map_fp_to_g1[simp]:
-  preserves_returndata_bounded precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def] \\ encoded_output_tac LENGTH_bls_outputs
-QED
-
-Theorem preserves_returndata_bounded_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_returndata_bounded precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def] \\ encoded_output_tac LENGTH_bls_outputs
+  rpt conj_tac
+  \\ rw[precompile_ecadd_def, precompile_ecmul_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def]
+  \\ encoded_output_tac (LIST_CONJ [ecadd_lt, ecmul_lt, LENGTH_bls_outputs])
 QED
 
 Theorem preserves_returndata_bounded_precompile_modexp[simp]:
@@ -497,7 +438,7 @@ Proof
   \\ irule LESS_EQ_LESS_TRANS \\ qexists_tac `1024` \\ simp[]
   \\ rw[length_pad_right]
   \\ qmatch_goalsub_abbrev_tac
-       `n2l 256 (modexp bb ee (l2n 256 (REVERSE (MAP w2n (take_pad_0 zz ll)))) 1)`
+       `n2l 256 (exp_mod_binary bb ee (l2n 256 (REVERSE (MAP w2n (take_pad_0 zz ll)))))`
   \\ mp_tac (Q.INST [`b`|->`bb`,`e`|->`ee`,`z`|->`zz`,`ls`|->`ll`]
               (INST_TYPE [alpha |-> ``:8``] LENGTH_modexp_output))
   \\ unabbrev_all_tac \\ rw[]

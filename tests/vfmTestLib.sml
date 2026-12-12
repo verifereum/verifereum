@@ -239,16 +239,6 @@ structure vfmTestLib :> vfmTestLib = struct
     {name=name, result=result, seconds=seconds, runner=runner, index=index}
   end
 
-  fun is_modified_system name = let
-    val name = String.translate (String.str o Char.toLower) name
-    fun cnts s = String.isSubstring s name
-  in
-    List.exists cnts [
-      "modified_withdrawal_contract",
-      "modified_consolidation_contract"
-    ]
-  end
-
   (* the CSS class of a result; table.js hides rows by these classes *)
   fun result_class result =
     if result = "Passed" then "passed"
@@ -260,13 +250,10 @@ structure vfmTestLib :> vfmTestLib = struct
                     if c = #"|" then "!" else String.str c) $
                   String.concatWith " " $
                   String.tokens Char.isSpace result
-    val nametd = if is_modified_system name
-                 then "<td class=modified-system>"
-                 else "<td>"
   in
     String.concat [
       "<tr><td><span class=", result_class result, ">", result1,
-      "</span></td><td>", seconds, "s</td>", nametd, name, "</td><td>",
+      "</span></td><td>", seconds, "s</td><td>", name, "</td><td>",
       index, "</td><td>", runner, "</td></tr>\n"
     ]
   end

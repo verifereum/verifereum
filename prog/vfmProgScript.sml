@@ -739,225 +739,6 @@ Proof
   \\ simp[]
 QED
 
-(* Lemma: initial_state sets callee correctly *)
-Theorem initial_state_callee:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee
-  ⇒
-  (FST (HD s.contexts)).msgParams.callee = callee
-Proof
-  rw[initial_state_def,CaseEq"option"]
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ gvs[apply_intrinsic_cost_def]
-  \\ rw[initial_msg_params_def]
-  \\ rw[callee_from_tx_to_def]
-QED
-
-(* Lemma: run_create for message calls to non-precompiles *)
-Theorem run_create_call:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses
-  ⇒
-  run_create dom static chainId prevHashes blk accounts tx =
-  SOME (INR (s.rollback.accounts,
-             s with rollback updated_by
-               (λr. r with accounts updated_by
-                  transfer_value tx.from callee tx.value),
-             NONE))
-Proof
-  rw[run_create_def]
-  \\ imp_res_tac initial_state_callee
-  \\ gvs[]
-QED
-
-(* The transaction prelude leaves a contract's code and storage alone *)
-Theorem process_authorization_contract:
-  process_authorization c auth (accs, acc, r) = (accs', acc', r') ∧
-  ¬NULL (lookup_account a accs).code ∧
-  ¬is_delegation (lookup_account a accs).code ⇒
-  lookup_account a accs' = lookup_account a accs
-Proof
-  rw[process_authorization_def]
-  \\ gvs[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-  \\ rw[] \\ gvs[]
-QED
-
-Theorem process_authorizations_contract:
-  ∀auths accs acc r accs' acc' r'.
-    process_authorizations c auths accs acc r = (accs', acc', r') ∧
-    ¬NULL (lookup_account a accs).code ∧
-    ¬is_delegation (lookup_account a accs).code ⇒
-    lookup_account a accs' = lookup_account a accs
-Proof
-  Induct \\ rw[process_authorizations_def]
-  \\ pairarg_tac \\ gvs[]
-  \\ drule_all process_authorization_contract \\ strip_tac
-  \\ first_x_assum drule \\ gvs[]
-QED
-
-Theorem pre_transaction_updates_contract:
-  pre_transaction_updates accs b t = SOME accs' ⇒
-  (lookup_account a accs').code = (lookup_account a accs).code ∧
-  (lookup_account a accs').storage = (lookup_account a accs).storage
-Proof
-  rw[pre_transaction_updates_def, CaseEq"bool"]
-  \\ gvs[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-  \\ rw[]
-QED
-
-(* the initial state of a message call to a contract (code that is not a
-   delegation) *)
-Theorem initial_state_call_code:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME addr ∧
-  (lookup_account addr accounts).code = code ∧
-  ¬NULL code ∧ ¬is_delegation code ⇒
-  ∃ctxt.
-    s.contexts = [(ctxt, s.rollback)] ∧ s.msdomain = dom ∧
-    s.rollback.toDelete = [] ∧
-    ctxt.stack = [] ∧ ctxt.memory = empty_buffer ∧ ctxt.pc = 0 ∧
-    ctxt.jumpDest = NONE ∧ ctxt.returnData = [] ∧ ctxt.gasUsed = 0 ∧
-    ctxt.addRefund = 0 ∧ ctxt.subRefund = 0 ∧ ctxt.logs = [] ∧
-    ctxt.msgParams.callee = addr ∧ ctxt.msgParams.code = code ∧
-    ctxt.msgParams.parsed = parse_code 0 FEMPTY code ∧
-    ctxt.msgParams.value = tx.value ∧
-    ctxt.msgParams.data = buffer_of_list tx.data ∧
-    ¬is_code_dest ctxt.msgParams.outputTo ∧
-    LENGTH tx.data ≤ 2 ** 24 ∧
-    (lookup_account addr s.rollback.accounts).storage =
-    (lookup_account addr accounts).storage
-Proof
-  simp[initial_state_def, CaseEq"option"] \\ strip_tac
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ drule pre_transaction_updates_data_length \\ strip_tac
-  \\ drule pre_transaction_updates_contract
-  \\ disch_then (qspec_then `addr` strip_assume_tac)
-  \\ `lookup_account addr postAuthAccounts = lookup_account addr accounts'`
-  by (drule process_authorizations_contract \\ simp[])
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, code_from_tx_def, get_delegate_def,
-         callee_from_tx_to_def, initial_rollback_def,
-         empty_return_destination_def, is_code_dest_def]
-QED
-
-(* Lemma: post_transaction_accounting extracts output and logs correctly on success *)
-Theorem post_transaction_accounting_success:
-  ¬NULL t.contexts ∧
-  NULL (TL t.contexts)
-  ⇒
-  (FST (post_transaction_accounting blk tx NONE acc t)).result = NONE ∧
-  (FST (post_transaction_accounting blk tx NONE acc t)).output =
-    (FST (HD t.contexts)).returnData ∧
-  (FST (post_transaction_accounting blk tx NONE acc t)).logs =
-    (FST (HD t.contexts)).logs
-Proof
-  qmatch_goalsub_abbrev_tac`FST pta`
-  \\ pop_assum mp_tac
-  \\ rewrite_tac[post_transaction_accounting_def, transaction_gas_accounting_def]
-  \\ qmatch_goalsub_abbrev_tac`_ ⇒ conc`
-  \\ BasicProvers.LET_ELIM_TAC
-  \\ gvs[Abbr`conc`, NULL_EQ, Abbr`pta`,Abbr`tr`]
-  \\ strip_tac \\ gvs[]
-QED
-
-(* Lemma: initial_state produces a state with nonempty contexts *)
-Theorem initial_state_nonempty_contexts:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s
-  ⇒
-  s.contexts ≠ []
-Proof
-  rw[initial_state_def, CaseEq"option"]
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-QED
-
-(* Lemma: lookup_account is preserved by update_account for other addresses *)
-Theorem lookup_account_update_account_other:
-  addr ≠ addr' ⇒
-  lookup_account addr (update_account addr' v acc) = lookup_account addr acc
-Proof
-  rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-QED
-
-(* Lemma: lookup_account returns the updated value for the same address *)
-Theorem lookup_account_update_account_same:
-  lookup_account addr (update_account addr v acc) = v
-Proof
-  rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-QED
-
-Theorem lookup_account_two_credits:
-  lookup_account addr
-    (update_account recipient
-      ((lookup_account recipient
-        (update_account sender
-          ((lookup_account sender accounts) with balance updated_by $+ refund)
-          accounts)) with balance updated_by $+ fee)
-      (update_account sender
-        ((lookup_account sender accounts) with balance updated_by $+ refund)
-        accounts)) =
-    (lookup_account addr accounts) with balance :=
-      (lookup_account addr accounts).balance +
-      (if addr = sender then refund else 0) +
-      (if addr = recipient then fee else 0)
-Proof
-  Cases_on `sender = recipient`
-  >> Cases_on `addr = sender`
-  >> Cases_on `addr = recipient`
-  >> gvs[lookup_account_update_account_same,
-         lookup_account_update_account_other, LET_THM]
-  >> simp[account_state_component_equality, AC ADD_ASSOC ADD_COMM]
-QED
-
-(* Lemma: lookup_account is preserved by process_deletions for non-deleted addresses *)
-Theorem lookup_account_process_deletions_other:
-  ¬MEM addr toDelete ⇒
-  lookup_account addr (process_deletions toDelete acc) = lookup_account addr acc
-Proof
-  qid_spec_tac `acc`
-  \\ Induct_on `toDelete`
-  >- rw[process_deletions_def]
-  >- (rw[process_deletions_def] \\ simp[lookup_account_update_account_other])
-QED
-
-(* Lemma: deleted addresses become empty_account_state *)
-Theorem lookup_account_process_deletions_deleted:
-  MEM addr toDelete ⇒
-  lookup_account addr (process_deletions toDelete acc) = empty_account_state
-Proof
-  qid_spec_tac `acc`
-  \\ Induct_on `toDelete`
-  >- rw[]
-  >- (rw[process_deletions_def]
-      >- (Cases_on `MEM addr toDelete`
-          >- (first_x_assum irule \\ first_x_assum ACCEPT_TAC)
-          >- simp[lookup_account_process_deletions_other,
-                  lookup_account_update_account_same])
-      >- (first_x_assum irule \\ first_x_assum ACCEPT_TAC))
-QED
-
-(* Lemma: post_transaction_accounting preserves accounts for addresses
-   not involved in gas accounting *)
-Theorem post_transaction_accounting_accounts:
-  ¬NULL t.contexts ∧
-  NULL (TL t.contexts) ∧
-  addr ≠ tx.from ∧
-  addr ≠ blk.coinBase ∧
-  ¬MEM addr t.rollback.toDelete
-  ⇒
-  lookup_account addr (SND (post_transaction_accounting blk tx NONE acc t)) =
-  lookup_account addr t.rollback.accounts
-Proof
-  strip_tac
-  \\ ASM_SIMP_TAC std_ss [post_transaction_accounting_def, LET_THM,
-                         pairTheory.UNCURRY,
-                         lookup_account_process_deletions_other,
-                         lookup_account_update_account_other]
-QED
-
 (* Helper definitions for gas accounting in bridging theorem *)
 Definition compute_gas_left_def:
   compute_gas_left (ctxtGasLimit:num) ctxtGasUsed = ctxtGasLimit - ctxtGasUsed
@@ -1062,12 +843,6 @@ Proof
           compute_refund_ether_def, compute_transaction_fee_def,
           compute_total_gas_used_def, compute_tx_gas_used_def,
           compute_gas_left_def, LET_THM]
-QED
-
-Theorem transfer_value_zero:
-  transfer_value f t 0 = I
-Proof
-  rw[FUN_EQ_THM, transfer_value_def]
 QED
 
 (* run_transaction from a run of the call that ends in a state of the
@@ -1328,16 +1103,6 @@ QED
  *-------------------------------------------------------------------------------*)
 
 (* TODO: move? *)
-
-Theorem access_address_contexts_unchanged:
-  access_address a s = (r,t) ⇒
-  t.contexts = s.contexts
-Proof
-  rw[access_address_def, domain_check_def]
-  \\ pop_assum mp_tac \\ CASE_TAC
-  \\ rw[return_def, fail_def, set_domain_def, bind_def, ignore_bind_def]
-  \\ rw[]
-QED
 
 Definition with_zero_mod_def:
   with_zero_mod f (x:bytes32) (y:bytes32) (n:bytes32) =
@@ -1706,22 +1471,6 @@ Proof
   \\ pairarg_tac \\ gvs[]
 QED
 
-Theorem sstore_base_gas_le:
-  sstore_base_gas ov cv v ≤ 20000
-Proof
-  rw[sstore_base_gas_def, storage_set_cost_def, storage_update_cost_def,
-     cold_sload_cost_def, warm_access_cost_def]
-QED
-
-(* the first write to a slot that was nonzero, or that isn't changed *)
-Theorem sstore_base_gas_same_le:
-  (c = 0w ⇒ v = c) ⇒ sstore_base_gas c c v ≤ 2900
-Proof
-  rw[sstore_base_gas_def, storage_set_cost_def, storage_update_cost_def,
-     cold_sload_cost_def, warm_access_cost_def]
-  \\ gvs[]
-QED
-
 Definition sstore_write_accounts_updater_def:
   sstore_write_accounts_updater address key value = (λaccounts.
     let account = lookup_account address accounts in
@@ -1734,14 +1483,6 @@ Definition SStore_write_def:
   rb with accounts updated_by
     sstore_write_accounts_updater address key value
 End
-
-Theorem rollback_with_tStorage_simp:
-  (rb with tStorage updated_by g =
-   rb with tStorage := f rb.tStorage) =
-  (g rb.tStorage = f rb.tStorage)
-Proof
-  rw[rollback_state_component_equality]
-QED
 
 Definition MCopy_write_def:
   MCopy_write em offset sourceOffset sz =
@@ -2164,6 +1905,462 @@ Theorem SPEC_OutOfGas_outermost:
      evm_Exception (INR (SOME OutOfGas)))
 Proof
   exn_outer_tac []
+QED
+
+Triviality consume_gas_oog:
+  s.contexts ≠ [] ∧
+  (FST (HD s.contexts)).msgParams.gasLimit <
+    (FST (HD s.contexts)).gasUsed + cost ⇒
+  consume_gas cost s = (INR (SOME OutOfGas),s)
+Proof
+  rw [consume_gas_def, get_current_context_def, bind_def, ignore_bind_def,
+      assert_def, return_def, fail_def]
+QED
+
+fun oog_inst_tac ths =
+  gvs (ths @ [step_inst_def, pop_stack_def, bind_def, ignore_bind_def,
+              get_current_context_def, set_current_context_def,
+              return_def, assert_def, fail_def, EL_TAKE, HD_TAKE,
+              NOT_NIL_EQ_LENGTH_NOT_0, GSYM rich_listTheory.TAIL_BY_DROP])
+
+val oog_halt_tac =
+  gvs [handle_step_def, vfm_abort_def, handle_def, handle_create_def,
+       get_return_data_def, get_output_to_def, reraise_def,
+       handle_exception_def, get_gas_left_def, consume_gas_def,
+       set_return_data_def, get_current_context_def, return_def,
+       set_current_context_def, get_num_contexts_def, NULL_EQ, assert_def,
+       fail_def, bind_def, ignore_bind_def, return_destination_case_elim]
+
+Theorem SPEC_MStore_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧
+          p.gasLimit < g + static_gas MStore + memory_cost m offset 32))
+    {(pc,MStore)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_mstore_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Keccak256_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+          p.gasLimit < g + Keccak256_gas m offset sz))
+    {(pc,Keccak256)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_keccak256_def, Keccak256_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_MLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (HD ss) ∧
+          p.gasLimit < g + static_gas MLoad + memory_cost m offset 32))
+    {(pc,MLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_mload_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_CodeCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (3 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 2 ss) ∧
+          p.gasLimit < g + CodeCopy_gas m offset sz))
+    {(pc,CodeCopy)}
+    (evm_Stack (DROP 3 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_copy_to_memory_def, copy_to_memory_def, CodeCopy_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Revert_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+          offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+          p.gasLimit < g + static_gas Revert + memory_cost m offset sz))
+    {(pc,Revert)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_return_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_SLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     evm_Rollback rb * evm_Msdomain d *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+           sk = SK p.callee (HD ss) ∧ access_slot_check d sk ∧
+           p.gasLimit < g + access_slot_cost rb sk))
+    {(pc,SLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) *
+     evm_Rollback (accesses_add_slot sk rb) *
+     evm_Msdomain (msdomain_add_slot sk d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sload_def, get_callee_def,
+                 access_slot_split, HD_TAKE]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_TLoad_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧ p.gasLimit < g + warm_access_cost))
+    {(pc,TLoad)}
+    (evm_Stack (TL ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sload_def, get_callee_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_TStore_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧ p.gasLimit < g + warm_access_cost))
+    {(pc,TStore)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_sstore_def, get_callee_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_MStore8_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧
+           p.gasLimit < g + static_gas MStore8 + memory_cost m offset 1))
+    {(pc,MStore8)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_mstore_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Return_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+           p.gasLimit < g + static_gas Return + memory_cost m offset sz))
+    {(pc,Return)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_return_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_CallDataCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (3 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 2 ss) ∧
+           p.gasLimit < g + CallDataCopy_gas m offset sz))
+    {(pc,CallDataCopy)}
+    (evm_Stack (DROP 3 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_copy_to_memory_def, copy_to_memory_def,
+                  CallDataCopy_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_ReturnDataCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (3 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 2 ss) ∧
+           p.gasLimit < g + ReturnDataCopy_gas m offset sz))
+    {(pc,ReturnDataCopy)}
+    (evm_Stack (DROP 3 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_return_data_copy_def, copy_to_memory_def,
+                  ReturnDataCopy_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_MCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (3 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 2 ss) ∧
+           sourceOffset = w2n (EL 1 ss) ∧
+           max_expansion_range (offset,sz) (sourceOffset,sz) = (xOffset,xSize) ∧
+           p.gasLimit < g + MCopy_gas m xOffset xSize sz))
+    {(pc,MCopy)}
+    (evm_Stack (DROP 3 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_copy_to_memory_def, copy_to_memory_def,
+                  MCopy_gas_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_ExtCodeCopy_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     evm_Rollback rb * evm_Msdomain d *
+     cond (4 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           addr = w2w (EL 0 ss) ∧ access_check d addr ∧
+           offset = w2n (EL 1 ss) ∧ sz = w2n (EL 3 ss) ∧
+           p.gasLimit < g + ExtCodeCopy_gas m rb addr offset sz))
+    {(pc,ExtCodeCopy)}
+    (evm_Stack (DROP 4 ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m *
+     evm_Rollback (accesses_add addr rb) * evm_Msdomain (msdomain_add addr d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_ext_code_copy_def, copy_to_memory_def,
+                  ExtCodeCopy_gas_def, access_address_split,
+                  memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Balance_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Rollback rb *
+     evm_Msdomain d *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+           addr = w2w (HD ss) ∧ access_check d addr ∧
+           p.gasLimit < g + Balance_gas rb addr))
+    {(pc,Balance)}
+    (evm_Stack (TL ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Rollback (accesses_add addr rb) *
+     evm_Msdomain (msdomain_add addr d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_balance_def, access_address_split,
+                  Balance_gas_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_ExtCodeSize_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Rollback rb *
+     evm_Msdomain d *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+           addr = w2w (HD ss) ∧ access_check d addr ∧
+           p.gasLimit < g + ExtCodeSize_gas rb addr))
+    {(pc,ExtCodeSize)}
+    (evm_Stack (TL ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Rollback (accesses_add addr rb) *
+     evm_Msdomain (msdomain_add addr d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_ext_code_size_def, access_address_split,
+                  ExtCodeSize_gas_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_ExtCodeHash_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Rollback rb *
+     evm_Msdomain d *
+     cond (ss ≠ [] ∧ NULL cs ∧ ISL e ∧
+           addr = w2w (HD ss) ∧ access_check d addr ∧
+           p.gasLimit < g + ExtCodeHash_gas rb addr))
+    {(pc,ExtCodeHash)}
+    (evm_Stack (TL ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Rollback (accesses_add addr rb) *
+     evm_Msdomain (msdomain_add addr d))
+Proof
+  start_tac
+  \\ oog_inst_tac [step_ext_code_hash_def, access_address_split,
+                  ExtCodeHash_gas_def]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Log_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd *
+     evm_Exception e * evm_Memory m *
+     cond (2 + n ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+           dynamicGas = log_topic_cost * n + log_data_cost * sz +
+                        memory_cost m offset sz ∧
+           p.gasLimit < g + static_gas (Log n) + dynamicGas))
+    {(pc,Log n)}
+    (evm_Stack (DROP (2 + n) ss) * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m)
+Proof
+  start_tac
+  \\ oog_inst_tac [step_log_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_SStore_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc *
+     evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e *
+     evm_OriginalAccounts original * evm_Rollback rb * evm_Msdomain d *
+     evm_AddRefund ar * evm_SubRefund sr *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           key = HD ss ∧ value = EL 1 ss ∧
+           sentry = (p.gasLimit - g ≤ call_stipend) ∧
+           slot = SK p.callee key ∧
+           (¬sentry ⇒
+            access_slot_check d slot ∧
+            SStore_gas original rb p.callee key value = (cost,ad,sd) ∧
+            p.gasLimit < g + cost)))
+    {(pc,SStore)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_OriginalAccounts original *
+     evm_Rollback (if sentry then rb else accesses_add_slot slot rb) *
+     evm_Msdomain (if sentry then d else msdomain_add_slot slot d) *
+     evm_AddRefund (if sentry then ar else ar + ad) *
+     evm_SubRefund (if sentry then sr else sr + sd))
+Proof
+  Cases_on `sentry` \\ simp[]
+  \\ start_tac
+  \\ oog_inst_tac [step_sstore_def, get_callee_def,
+                   step_sstore_gas_consumption_def, get_gas_left_def]
+  >- (oog_halt_tac \\ end_tac)
+  \\ gvs [access_slot_split, get_accounts_def, get_original_def, return_def,
+          bind_def, ignore_bind_def]
+  \\ gvs [SStore_gas_def, UNCURRY,
+          update_gas_refund_def |> oneline |> SRULE [pair_CASE_def],
+          get_current_context_def, set_current_context_def,
+          consume_gas_oog, return_def, bind_def, ignore_bind_def]
+  \\ oog_halt_tac
+  \\ end_tac
 QED
 
 Theorem SPEC_StackOverflow_outermost:
@@ -2705,42 +2902,6 @@ QED
 
 (* Non-vacuity witnesses: concrete opcodes meet the shape hypotheses of the
    generic exceptional-halt rules above. *)
-
-Theorem witness_StackUnderflow_Add:
-  ∃k. step_inst Add = bind (pop_stack 2) k
-Proof
-  simp[step_inst_def,step_binop_def]
-  \\ irule_at Any EQ_REFL
-QED
-
-Theorem witness_OutOfGas_pop_Add:
-  ∃k. step_inst Add =
-      bind (pop_stack 2)
-        (λargs. ignore_bind (consume_gas (K (static_gas Add) args)) (k args))
-Proof
-  simp[step_inst_def,step_binop_def]
-  \\ qexists_tac`λargs. push_stack (word_add (EL 0 args) (EL 1 args))`
-  \\ simp[]
-QED
-
-Theorem witness_OutOfGas_Push:
-  ∃k. step_inst (Push n ws) = ignore_bind (consume_gas (static_gas (Push n ws))) k
-Proof
-  simp[step_inst_def,step_push_def]
-  \\ irule_at Any EQ_REFL
-QED
-
-Theorem witness_StackOverflow_Push:
-  ∃k. step_inst (Push n ws) =
-      ignore_bind (consume_gas (static_gas (Push n ws))) k ∧
-      ∀s. s.contexts ≠ [] ∧
-          LENGTH (FST (HD s.contexts)).stack = stack_limit ⇒
-          k s = (INR (SOME StackOverflow), s)
-Proof
-  qexists_tac`push_stack (word_of_bytes F 0w (REVERSE ws))`
-  \\ rw[step_inst_def,step_push_def,push_stack_def,bind_def,ignore_bind_def,
-        get_current_context_def,return_def,assert_def]
-QED
 
 Theorem SPEC_Add:
   SPEC EVM_MODEL
@@ -4267,6 +4428,57 @@ Definition delegate_check_def:
        newDom = msdomain_add delegate d
 End
 
+Triviality call_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     evm_Rollback rb * evm_Msdomain d *
+     cond (call_inst = (if staticCall then StaticCall else Call) ∧
+           6 + vOff ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧
+           vOff = (if call_has_value call_inst then 1 else 0) ∧
+           gas = w2n (EL 0 ss) ∧ addr = w2w (EL 1 ss) ∧
+           value = (if 0 < vOff then w2n (EL 2 ss) else 0) ∧
+           argsOffset = w2n (EL (vOff + 2) ss) ∧ argsSize = w2n (EL (vOff + 3) ss) ∧
+           retOffset = w2n (EL (vOff + 4) ss) ∧ retSize = w2n (EL (vOff + 5) ss) ∧
+           max_expansion_range (argsOffset,argsSize) (retOffset,retSize) = (offset,sz) ∧
+           access_check d addr ∧ toAccount = lookup_account addr rb.accounts ∧
+           vCost = (if 0 < value then call_value_cost else 0) ∧
+           cCost = (if call_inst = Call ∧ 0 < value ∧ account_empty toAccount
+                    then new_account_cost else 0) ∧
+           delegate_check toAccount.code
+             (msdomain_add addr d) (accesses_add addr rb) dCost newRb newDom ∧
+           mCost = memory_cost m offset sz ∧
+           call_gas value gas (p.gasLimit - g) mCost
+             (access_cost rb addr + vCost + cCost + dCost) = (dynamicGas,stipend) ∧
+           gasCost = static_gas call_inst + dynamicGas + mCost ∧
+           p.gasLimit < g + gasCost))
+    {(pc,call_inst)}
+    (evm_Stack (DROP (6 + vOff) ss) * evm_PC pc * evm_MsgParams p *
+     evm_Contexts cs * evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory m *
+     evm_Rollback newRb * evm_Msdomain newDom)
+Proof
+  Cases_on `staticCall` \\ simp[]
+  \\ start_tac
+  \\ oog_inst_tac [step_call_def, call_has_value_def, memory_expansion_info_split]
+  \\ gvs [access_address_split, get_accounts_def, return_def, bind_def]
+  \\ qmatch_asmsub_rename_tac `delegate_check code _ _ _ _ _`
+  \\ Cases_on `get_delegate code`
+  \\ gvs [delegate_check_def, access_address_split, return_def, bind_def]
+  \\ gvs [get_gas_left_def, get_current_context_def, return_def, bind_def,
+          consume_gas_oog, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
+  \\ end_tac
+QED
+
+Theorem SPEC_Call_out_of_gas_outermost =
+  SIMP_RULE (srw_ss()) [call_has_value_def]
+    (Q.INST [`call_inst` |-> `Call`, `staticCall` |-> `F`, `vOff` |-> `1`] call_out_of_gas_outermost);
+
+Theorem SPEC_StaticCall_out_of_gas_outermost =
+  SIMP_RULE (srw_ss()) [call_has_value_def]
+    (Q.INST [`call_inst` |-> `StaticCall`, `staticCall` |-> `T`, `vOff` |-> `0`] call_out_of_gas_outermost);
+
 Theorem SPEC_Call_fail_balance:
   SPEC EVM_MODEL
   (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
@@ -4688,19 +4900,6 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem call_gas_cost_covers_stipend:
-  call_gas value gas gasLeft mCost
-    (accessCost + (if 0 < value then call_value_cost else 0) + cCost + dCost) =
-      (dynamicGas,stipend) ==>
-  stipend <= staticCost + dynamicGas + mCost
-Proof
-  strip_tac >>
-  `stipend <= dynamicGas + mCost` suffices_by decide_tac >>
-  irule call_gas_stipend_le_consumed >>
-  goal_assum (drule_at Any) >>
-  Cases_on `0 < value` >> simp[call_value_cost_def, call_stipend_def]
-QED
-
 Theorem call_stack_after_pop_has_room[local]:
   LENGTH ss <= stack_limit /\ 6 + vOff <= LENGTH ss ==>
   LENGTH (DROP (6 + vOff) ss) < stack_limit
@@ -4865,78 +5064,6 @@ Proof
   qpat_assum `s.rollback = _` (fn tr =>
     qpat_assum `s.msdomain = _` (fn td =>
     simp_tac (srw_ss()) [execution_state_component_equality, tr, td]))
-QED
-
-Theorem proceed_call_precompile_success:
-  s.contexts = (parent,prb)::rest /\ s.rollback = rb /\
-  parent.msgParams.callee = sender /\
-  data = buffer_take argsOffset argsSize parent.memory /\
-  fIN addr precompile_addresses /\
-  (!s ctxt crb rest.
-    s.contexts = (ctxt,crb)::rest /\
-    ctxt.msgParams.data = buffer_of_list data /\
-    ctxt.msgParams.gasLimit = stipend /\
-    ctxt.gasUsed = 0 /\ ctxt.returnData = [] ==>
-    (dispatch_precompiles addr s : unit execution_result) =
-      (INR NONE, s with contexts :=
-        (ctxt with <|gasUsed := pg; returnData := out|>,crb)::rest)) ==>
-  ?c. c.msgParams.outputTo = outputTo /\
-      c.msgParams.gasLimit = stipend /\ c.gasUsed = pg /\
-      c.returnData = out /\ c.logs = [] /\
-      c.addRefund = 0 /\ c.subRefund = 0 /\
-      proceed_call op sender addr value argsOffset argsSize code stipend outputTo s =
-        (INR NONE, s with <|
-          rollback := rb with accounts updated_by
-            (if op <> CallCode /\ 0 < value
-             then transfer_value sender addr value else I);
-          contexts := (c,rb)::(parent,prb)::rest |> )
-Proof
-  strip_tac >>
-  Cases_on `op <> CallCode /\ 0 < value` >>
-  simp[proceed_call_def, get_rollback_def, read_memory_def,
-       update_accounts_def, get_caller_def, get_value_def, get_static_def,
-       get_current_context_def, push_context_def,
-       bind_def, ignore_bind_def, return_def] >>
-  qmatch_goalsub_abbrev_tac `CONS (ctxt,rb)` >>
-  qmatch_goalsub_abbrev_tac `dispatch_precompiles addr ds` >>
-  `ds.contexts = (ctxt,rb)::(parent,prb)::rest` by simp[Abbr `ds`] >>
-  `ctxt.msgParams.data = buffer_of_list data /\
-   ctxt.msgParams.gasLimit = stipend /\ ctxt.gasUsed = 0 /\
-   ctxt.returnData = []` by
-    simp[Abbr `ctxt`, initial_context_def, initial_msg_params_def] >>
-  qpat_x_assum `!s ctxt crb rest. _` drule_all >>
-  disch_then SUBST1_TAC >>
-  qexists_tac `ctxt with <|gasUsed := pg; returnData := out|>` >>
-  simp[Abbr `ctxt`, initial_context_def, initial_msg_params_def,
-       Abbr `ds`, execution_state_component_equality,
-       rollback_state_component_equality]
-QED
-
-Theorem handle_step_success_memory_exact:
-  s.contexts = (c,crb)::(parent,prb)::rest /\
-  c.msgParams.outputTo = Memory mr /\
-  c.logs = [] /\ c.addRefund = 0 /\ c.subRefund = 0 /\
-  c.msgParams.gasLimit - c.gasUsed <= parent.gasUsed /\
-  LENGTH parent.stack < stack_limit ==>
-  handle_step NONE s =
-    (INL (), s with contexts :=
-      (parent with <|
-         gasUsed := parent.gasUsed - (c.msgParams.gasLimit - c.gasUsed);
-         pc := parent.pc + 1; returnData := c.returnData;
-         stack := 1w::parent.stack;
-         memory := buffer_write mr.offset (TAKE mr.size c.returnData) parent.memory
-       |>,prb)::rest)
-Proof
-  strip_tac >>
-  simp[handle_step_def, handle_create_def, handle_exception_def,
-       pop_and_incorporate_context_def, get_gas_left_def,
-       get_return_data_def, get_output_to_def, get_num_contexts_def,
-       pop_context_def, unuse_gas_def, push_logs_def, update_gas_refund_def,
-       inc_pc_def, set_return_data_def, push_stack_def, write_memory_def,
-       get_current_context_def, set_current_context_def,
-       handle_def, reraise_def, bind_def, ignore_bind_def, return_def,
-       assert_def, stack_limit_def,
-       execution_state_component_equality, context_component_equality]
 QED
 
 Theorem step_precompile_success_exact:
@@ -5155,25 +5282,95 @@ Proof
   gvs[Abbr `result`]
 QED
 
-Theorem witness_precompile_identity:
-  fIN (4w:address) precompile_addresses ∧
-  (pg = 15 + 3 * word_size (LENGTH data) ∧ pg ≤ stipend ⇒
-   ∀s ctxt crb rest.
-     s.contexts = (ctxt,crb)::rest ∧
-     ctxt.msgParams.data = buffer_of_list data ∧
-     ctxt.msgParams.gasLimit = stipend ∧
-     ctxt.gasUsed = 0 ∧ ctxt.returnData = [] ⇒
-     dispatch_precompiles 4w s =
-     (INR NONE,
-      s with contexts :=
-        (ctxt with <|gasUsed := pg; returnData := data|>,crb)::rest))
+Theorem SPEC_Call_precompile_framed:
+  SPEC EVM_MODEL
+  (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
+   evm_Memory m * evm_Rollback rb * evm_Msdomain d * evm_ReturnData rd *
+   evm_JumpDest j * evm_Exception e * evm_Contexts cs *
+   evm_AddRefund ar * evm_SubRefund sr * evm_Logs l *
+   cond (6 + vOff ≤ LENGTH ss ∧
+         vOff = (if call_has_value call_inst then 1 else 0) ∧
+         ISL e ∧
+         gas = w2n (EL 0 ss) ∧ addr = w2w (EL 1 ss) ∧
+         value = (if 0 < vOff then w2n (EL 2 ss) else 0) ∧
+         argsOffset = w2n (EL (vOff + 2) ss) ∧
+         argsSize = w2n (EL (vOff + 3) ss) ∧
+         retOffset = w2n (EL (vOff + 4) ss) ∧
+         retSize = w2n (EL (vOff + 5) ss) ∧
+         max_expansion_range (argsOffset, argsSize) (retOffset, retSize) = (offset, sz) ∧
+         em = expanded_memory m offset sz ∧
+         access_check d addr ∧
+         toAccount = lookup_account addr rb.accounts ∧
+         vCost = (if 0 < value then call_value_cost else 0) ∧
+         cCost = (if call_inst = Call ∧ 0 < value ∧ account_empty toAccount
+                  then new_account_cost else 0) ∧
+         delegate_check toAccount.code
+           (msdomain_add addr d) (accesses_add addr rb) dCost newRb newDom ∧
+         mCost = memory_cost m offset sz ∧
+         call_gas value gas (p.gasLimit - g) mCost
+           (access_cost rb addr + vCost + cCost + dCost) = (dynamicGas, stipend) ∧
+         gasCost = static_gas call_inst + dynamicGas + mCost ∧
+         g + gasCost ≤ p.gasLimit ∧
+         is_call call_inst ∧ call_inst ≠ Create ∧ call_inst ≠ Create2 ∧
+         (0 < value ⇒ ¬p.static) ∧
+         sender = lookup_account p.callee rb.accounts ∧
+         value ≤ sender.balance ∧
+         LENGTH cs < 1024 ∧
+         data = buffer_take argsOffset argsSize em ∧
+         fIN addr precompile_addresses ∧
+         (∀s ctxt crb rest.
+            s.contexts = (ctxt,crb)::rest ∧
+            ctxt.msgParams.data = buffer_of_list data ∧
+            ctxt.msgParams.gasLimit = stipend ∧
+            ctxt.gasUsed = 0 ∧ ctxt.returnData = [] ⇒
+            (dispatch_precompiles addr s : unit execution_result) =
+            (INR NONE,
+             s with contexts :=
+               (ctxt with <|gasUsed := pg; returnData := out|>,crb)::rest))))
+  {(pc,call_inst)}
+  (evm_Stack (1w :: DROP (6 + vOff) ss) * evm_PC (pc + 1) *
+   evm_GasUsed (g + gasCost - (stipend - pg)) * evm_MsgParams p *
+   evm_Memory (buffer_write retOffset (TAKE retSize out) em) *
+   evm_Rollback (newRb with accounts updated_by
+                 (if call_inst ≠ CallCode ∧ 0 < value
+                  then transfer_value p.callee addr value
+                  else I)) *
+   evm_Msdomain newDom * evm_ReturnData out *
+   evm_JumpDest j * evm_Exception e * evm_Contexts cs *
+   evm_AddRefund ar * evm_SubRefund sr * evm_Logs l)
 Proof
-  conj_tac >- (
-    simp[precompile_addresses_def, finite_setTheory.fIN_fset_ABS] \\ EVAL_TAC)
-  \\ rw[dispatch_precompiles_def,precompile_identity_def,get_call_data_def,
-        bind_def,ignore_bind_def,get_current_context_def,return_def,
-        consume_gas_def,assert_def,set_current_context_def,
-        set_return_data_def,finish_def]
+  irule IMP_EVM_SPEC >> rpt strip_tac >>
+  rewrite_tac[STAR_evm2set, GSYM STAR_ASSOC, STAR_CODE_POOL_evm2set] >>
+  qmatch_goalsub_abbrev_tac `b ==> _` >>
+  reverse (Cases_on `b`) >- simp[] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  full_simp_tac pure_ss [CODE_POOL_evm2set] >>
+  `~ISR (FST s)` by
+    (qpat_x_assum `ISL e` mp_tac >> simp[] >>
+     Cases_on `FST s` >> simp[]) >>
+  `(SND s).contexts =
+    (FST (HD (SND s).contexts), SND (HD (SND s).contexts))::cs` by
+    (Cases_on `(SND s).contexts` >> fs[wf_state_def]) >>
+  rename1 `evm2set_without dom r = _` >>
+  mp_tac (Q.INST [`s` |-> `SND (r : (unit + exception option) # execution_state)`,
+    `caller` |-> `FST (HD (SND (r : (unit + exception option) # execution_state)).contexts)`,
+    `cb` |-> `SND (HD (SND (r : (unit + exception option) # execution_state)).contexts)`,
+    `op` |-> `call_inst`]
+    step_precompile_success_exact) >>
+  (impl_tac >- gvs[]) >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac `step (SND r) = result` >>
+  `wf_state (SND result)` by
+    (qpat_x_assum `step (SND r) = result` (fn th =>
+       pure_rewrite_tac[GSYM th]) >>
+     irule step_preserves_wf_state >> simp[]) >>
+  qexists_tac `result` >>
+  simp[] >>
+  conj_tac >-
+    (simp[Abbr `result`] >>
+     Cases_on `FST r` >> gvs[]) >>
+  sym_tac >> irule UPDATE_evm2set_without_original >>
+  gvs[Abbr `result`]
 QED
 
 Theorem SPEC_Return_outermost:
@@ -5283,6 +5480,39 @@ Proof
   \\ conj_tac >-
        (qpat_assum ‘{_} = _’ $ rewrite_tac o single o GSYM
         \\ fs [EXTENSION] \\ rw [] \\ eq_tac \\ rw [])
+  \\ end_tac
+QED
+
+Theorem SPEC_Return_code_out_of_gas_outermost:
+  SPEC EVM_MODEL
+    (evm_Stack ss * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed g * evm_ReturnData rd * evm_Exception e * evm_Memory m *
+     cond (2 ≤ LENGTH ss ∧ NULL cs ∧ ISL e ∧ p.outputTo = Code addr ∧
+           offset = w2n (EL 0 ss) ∧ sz = w2n (EL 1 ss) ∧
+           em = expanded_memory m offset sz ∧ data = buffer_take offset sz em ∧
+           g' = g + static_gas Return + memory_cost m offset sz ∧
+           g' ≤ p.gasLimit ∧ (case data of [] => T | h::_ => h ≠ 239w) ∧
+           ¬(g' + code_deposit_cost * LENGTH data ≤ p.gasLimit ∧
+             LENGTH data ≤ max_code_size)))
+    {(pc,Return)}
+    (evm_Stack (DROP 2 ss) * evm_PC pc * evm_MsgParams p * evm_Contexts cs *
+     evm_GasUsed p.gasLimit * evm_ReturnData [] *
+     evm_Exception (INR (SOME OutOfGas)) * evm_Memory em)
+Proof
+  Cases_on `g' + code_deposit_cost * LENGTH data ≤ p.gasLimit` \\ simp[]
+  \\ start_tac
+  \\ oog_inst_tac [step_return_def, memory_expansion_info_split]
+  \\ gvs [consume_gas_def, get_current_context_def, set_current_context_def,
+          bind_def, ignore_bind_def, return_def, assert_def, GSYM ADD_ASSOC]
+  \\ gvs [expand_memory_split, read_memory_def, set_return_data_def, finish_def,
+          get_current_context_def, set_current_context_def, bind_def,
+          ignore_bind_def, return_def]
+  \\ gvs [handle_step_def, vfm_abort_def, handle_def, handle_create_def,
+          get_return_data_def, get_output_to_def, bind_def, ignore_bind_def,
+          return_def, assert_def, fail_def]
+  \\ gvs [consume_gas_def, get_current_context_def, set_current_context_def,
+          bind_def, ignore_bind_def, return_def, assert_def, GSYM ADD_ASSOC]
+  \\ oog_halt_tac
   \\ end_tac
 QED
 
@@ -5760,30 +5990,6 @@ Proof
   \\ first_x_assum(qspec_then`pc2`mp_tac)
   \\ simp[]
   \\ strip_tac \\ gvs[]
-QED
-
-(* the callee of a message call to a contract (code that is not a delegation)
-   is untouched by the transaction's set-up *)
-Theorem initial_state_contract:
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  ¬NULL (lookup_account a accounts).code ∧
-  ¬is_delegation (lookup_account a accounts).code ⇒
-  lookup_account a s.rollback.accounts = lookup_account a accounts ∧
-  a ≠ tx.from ∧ s.rollback.toDelete = [] ∧
-  (FST (HD s.contexts)).msgParams.caller = tx.from ∧
-  ¬(FST (HD s.contexts)).msgParams.static ∧
-  s.originalAccounts = s.rollback.accounts
-Proof
-  simp[initial_state_def, CaseEq"option"] \\ strip_tac
-  \\ pairarg_tac \\ gvs[]
-  \\ pairarg_tac \\ gvs[CaseEq"option"]
-  \\ `lookup_account a accounts' = lookup_account a accounts ∧ a ≠ tx.from`
-  by (gvs[pre_transaction_updates_def, CaseEq"bool", lookup_account_def,
-          update_account_def, APPLY_UPDATE_THM]
-      \\ Cases_on `a = tx.from` \\ gvs[])
-  \\ drule process_authorizations_contract \\ simp[] \\ strip_tac
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, initial_rollback_def]
 QED
 
 (* a transaction calling contract addr with any value, its calldata

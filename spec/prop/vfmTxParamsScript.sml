@@ -156,11 +156,31 @@ Proof
   >> simp[txParams_rel_refl]
 QED
 
-Theorem preserves_txParams_get_current_context[simp]:
-  preserves_txParams get_current_context
+Theorem preserves_txParams_readers[simp]:
+    preserves_txParams get_current_context
+  ∧ preserves_txParams get_num_contexts
+  ∧ preserves_txParams get_tx_params
+  ∧ preserves_txParams get_accounts
+  ∧ preserves_txParams get_tStorage
+  ∧ preserves_txParams get_rollback
+  ∧ preserves_txParams get_original
+  ∧ preserves_txParams get_gas_left
+  ∧ preserves_txParams (read_memory off sz)
+  ∧ preserves_txParams get_return_data
+  ∧ preserves_txParams (get_return_data_check off sz)
+  ∧ preserves_txParams get_output_to
+  ∧ preserves_txParams (memory_expansion_info off sz)
+  ∧ preserves_txParams assert_not_static
+  ∧ preserves_txParams get_call_data
+  ∧ preserves_txParams get_callee
+  ∧ preserves_txParams get_caller
+  ∧ preserves_txParams get_value
+  ∧ preserves_txParams get_static
+  ∧ preserves_txParams (get_code a)
+  ∧ preserves_txParams get_current_code
 Proof
-  rw[preserves_txParams_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()]
+  rpt conj_tac
+  \\ simp[preserves_txParams_eq_preserves, preserves_snd, SND_readers]
 QED
 
 Theorem preserves_txParams_set_current_context[simp]:
@@ -168,12 +188,6 @@ Theorem preserves_txParams_set_current_context[simp]:
 Proof
   simp[preserves_txParams_def, set_current_context_def, return_def]
   >> rw[] >> gvs[fail_def]
-QED
-
-Theorem preserves_txParams_get_num_contexts[simp]:
-  preserves_txParams get_num_contexts
-Proof
-  rw[preserves_txParams_def, get_num_contexts_def, return_def]
 QED
 
 Theorem preserves_txParams_push_context[simp]:
@@ -189,29 +203,10 @@ Proof
      return_def, fail_def, AllCaseEqs()] >> rw[]
 QED
 
-Theorem preserves_txParams_get_tx_params[simp]:
-  preserves_txParams get_tx_params
-Proof
-  rw[preserves_txParams_def, get_tx_params_def, return_def]
-QED
-
-Theorem preserves_txParams_get_accounts[simp]:
-  preserves_txParams get_accounts
-Proof
-  rw[preserves_txParams_def, get_accounts_def, bind_def,
-     get_rollback_def, return_def, AllCaseEqs()]
-QED
-
 Theorem preserves_txParams_update_accounts[simp]:
   preserves_txParams (update_accounts f)
 Proof
   rw[preserves_txParams_def, update_accounts_def, return_def]
-QED
-
-Theorem preserves_txParams_get_tStorage[simp]:
-  preserves_txParams get_tStorage
-Proof
-  rw[preserves_txParams_def, get_tStorage_def, return_def]
 QED
 
 Theorem preserves_txParams_set_tStorage[simp]:
@@ -220,22 +215,10 @@ Proof
   rw[preserves_txParams_def, set_tStorage_def, return_def]
 QED
 
-Theorem preserves_txParams_get_rollback[simp]:
-  preserves_txParams get_rollback
-Proof
-  rw[preserves_txParams_def, get_rollback_def, return_def]
-QED
-
 Theorem preserves_txParams_set_rollback[simp]:
   preserves_txParams (set_rollback r)
 Proof
   rw[preserves_txParams_def, set_rollback_def, return_def]
-QED
-
-Theorem preserves_txParams_get_original[simp]:
-  preserves_txParams get_original
-Proof
-  rw[preserves_txParams_def, get_original_def, return_def, fail_def, AllCaseEqs()]
 QED
 
 Theorem preserves_txParams_set_original[simp]:
@@ -243,12 +226,6 @@ Theorem preserves_txParams_set_original[simp]:
 Proof
   rw[preserves_txParams_def, set_original_def,
      return_def, fail_def, AllCaseEqs()] >> rw[]
-QED
-
-Theorem preserves_txParams_get_gas_left[simp]:
-  preserves_txParams get_gas_left
-Proof
-  rw[get_gas_left_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_set_domain[simp]:
@@ -297,12 +274,6 @@ Proof
   rw[write_memory_def] >> ptx_tac
 QED
 
-Theorem preserves_txParams_read_memory[simp]:
-  preserves_txParams (read_memory off sz)
-Proof
-  rw[read_memory_def] >> ptx_tac
-QED
-
 Theorem preserves_txParams_expand_memory[simp]:
   preserves_txParams (expand_memory n)
 Proof
@@ -313,24 +284,6 @@ Theorem preserves_txParams_set_return_data[simp]:
   preserves_txParams (set_return_data rd)
 Proof
   rw[set_return_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_return_data[simp]:
-  preserves_txParams get_return_data
-Proof
-  rw[get_return_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_return_data_check[simp]:
-  preserves_txParams (get_return_data_check off sz)
-Proof
-  rw[get_return_data_check_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_output_to[simp]:
-  preserves_txParams get_output_to
-Proof
-  rw[get_output_to_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_unuse_gas[simp]:
@@ -349,12 +302,6 @@ Theorem preserves_txParams_update_gas_refund[simp]:
   preserves_txParams (update_gas_refund p)
 Proof
   Cases_on`p` >> rw[update_gas_refund_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_memory_expansion_info[simp]:
-  preserves_txParams (memory_expansion_info off sz)
-Proof
-  rw[memory_expansion_info_def, LET_THM] >> ptx_tac
 QED
 
 Theorem preserves_txParams_access_address[simp]:
@@ -402,54 +349,6 @@ Theorem preserves_txParams_step_sstore_gas_consumption[simp]:
   preserves_txParams (step_sstore_gas_consumption a k v)
 Proof
   rw[step_sstore_gas_consumption_def, LET_THM, GSYM get_gas_left_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_assert_not_static[simp]:
-  preserves_txParams assert_not_static
-Proof
-  rw[assert_not_static_def, get_static_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_call_data[simp]:
-  preserves_txParams get_call_data
-Proof
-  rw[get_call_data_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_callee[simp]:
-  preserves_txParams get_callee
-Proof
-  rw[get_callee_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_caller[simp]:
-  preserves_txParams get_caller
-Proof
-  rw[get_caller_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_value[simp]:
-  preserves_txParams get_value
-Proof
-  rw[get_value_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_static[simp]:
-  preserves_txParams get_static
-Proof
-  rw[get_static_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_code[simp]:
-  preserves_txParams (get_code a)
-Proof
-  rw[get_code_def] >> ptx_tac
-QED
-
-Theorem preserves_txParams_get_current_code[simp]:
-  preserves_txParams get_current_code
-Proof
-  rw[get_current_code_def] >> ptx_tac
 QED
 
 Theorem preserves_txParams_set_jump_dest[simp]:
@@ -711,112 +610,36 @@ val precompile_ptx_tac =
        >> TRY (every_case_tac >> gvs[])
        >> TRY (IF_CASES_TAC >> gvs[]))
 
-Theorem preserves_txParams_precompile_ecrecover[simp]:
-  preserves_txParams precompile_ecrecover
+Theorem preserves_txParams_precompiles[simp]:
+    preserves_txParams precompile_ecrecover
+  ∧ preserves_txParams precompile_sha2_256
+  ∧ preserves_txParams precompile_ripemd_160
+  ∧ preserves_txParams precompile_identity
+  ∧ preserves_txParams precompile_modexp
+  ∧ preserves_txParams precompile_ecadd
+  ∧ preserves_txParams precompile_ecmul
+  ∧ preserves_txParams precompile_ecpairing
+  ∧ preserves_txParams precompile_blake2f
+  ∧ preserves_txParams precompile_point_eval
+  ∧ preserves_txParams precompile_bls_g1add
+  ∧ preserves_txParams precompile_bls_g1msm
+  ∧ preserves_txParams precompile_bls_g2add
+  ∧ preserves_txParams precompile_bls_g2msm
+  ∧ preserves_txParams precompile_bls_pairing
+  ∧ preserves_txParams precompile_bls_map_fp_to_g1
+  ∧ preserves_txParams precompile_bls_map_fp2_to_g2
+  ∧ preserves_txParams precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_sha2_256[simp]:
-  preserves_txParams precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_ripemd_160[simp]:
-  preserves_txParams precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_identity[simp]:
-  preserves_txParams precompile_identity
-Proof
-  rw[precompile_identity_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_modexp[simp]:
-  preserves_txParams precompile_modexp
-Proof
-  rw[precompile_modexp_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_ecadd[simp]:
-  preserves_txParams precompile_ecadd
-Proof
-  rw[precompile_ecadd_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_ecmul[simp]:
-  preserves_txParams precompile_ecmul
-Proof
-  rw[precompile_ecmul_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_ecpairing[simp]:
-  preserves_txParams precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_blake2f[simp]:
-  preserves_txParams precompile_blake2f
-Proof
-  rw[precompile_blake2f_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_point_eval[simp]:
-  preserves_txParams precompile_point_eval
-Proof
-  rw[precompile_point_eval_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_g1add[simp]:
-  preserves_txParams precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_g1msm[simp]:
-  preserves_txParams precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_g2add[simp]:
-  preserves_txParams precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_g2msm[simp]:
-  preserves_txParams precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_pairing[simp]:
-  preserves_txParams precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_map_fp_to_g1[simp]:
-  preserves_txParams precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_txParams precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def, LET_THM] >> precompile_ptx_tac
-QED
-
-Theorem preserves_txParams_precompile_p256verify[simp]:
-  preserves_txParams precompile_p256verify
-Proof
-  rw[precompile_p256verify_def, LET_THM] >> precompile_ptx_tac
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def, LET_THM]
+  \\ precompile_ptx_tac
 QED
 
 Theorem preserves_txParams_dispatch_precompiles[simp]:

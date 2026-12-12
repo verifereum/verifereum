@@ -177,28 +177,32 @@ Proof
        strip_assume_tac th \\ CHANGED_TAC(simp[])))
 QED
 
-Theorem reraise_computes_minimal_domain[simp]:
-  (∀x. e ≠ SOME (OutsideDomain x)) ⇒
-  computes_minimal_domain (reraise e)
+Theorem computes_minimal_domain_exceptions[simp]:
+    ((∀x. e ≠ SOME (OutsideDomain x)) ⇒
+       computes_minimal_domain (reraise e))
+  ∧ (∀e. ((¬b ⇒ ∀x. e ≠ (OutsideDomain x)) ⇒
+       computes_minimal_domain (assert b e)))
 Proof
-  rw[reraise_def, computes_minimal_domain_def]
+  rpt conj_tac
+  \\ rw[reraise_def, assert_def, computes_minimal_domain_def]
   \\ rw[execution_state_component_equality]
 QED
 
-Theorem get_gas_left_computes_minimal_domain[simp]:
-  computes_minimal_domain get_gas_left
+Theorem computes_minimal_domain_context_reads[simp]:
+    computes_minimal_domain get_gas_left
+  ∧ computes_minimal_domain get_return_data
+  ∧ computes_minimal_domain get_output_to
+  ∧ computes_minimal_domain (memory_expansion_info x y)
+  ∧ computes_minimal_domain (read_memory x y)
+  ∧ computes_minimal_domain get_call_data
+  ∧ computes_minimal_domain get_current_code
+  ∧ computes_minimal_domain get_callee
 Proof
-  rw[get_gas_left_def]
+  rpt conj_tac
+  \\ rw[get_gas_left_def, get_return_data_def, get_output_to_def, memory_expansion_info_def,
+        read_memory_def, get_call_data_def, get_current_code_def, get_callee_def]
   \\ irule bind_computes_minimal_domain
   \\ rw[]
-QED
-
-Theorem assert_computes_minimal_domain[simp]:
-  (¬b ⇒ ∀x. e ≠ (OutsideDomain x)) ⇒
-  computes_minimal_domain (assert b e)
-Proof
-  rw[assert_def, computes_minimal_domain_def]
-  \\ rw[execution_state_component_equality]
 QED
 
 Theorem set_current_context_computes_minimal_domain[simp]:
@@ -209,40 +213,49 @@ Proof
   \\ rw[execution_state_component_equality] \\ gvs[]
 QED
 
-Theorem consume_gas_computes_minimal_domain[simp]:
-  computes_minimal_domain (consume_gas n)
+Theorem computes_minimal_domain_gas_stack_and_return_data[simp]:
+    computes_minimal_domain (consume_gas n)
+  ∧ computes_minimal_domain (unuse_gas x)
+  ∧ (∀x. computes_minimal_domain (push_stack x))
+  ∧ computes_minimal_domain (get_return_data_check x y)
 Proof
-  rw[consume_gas_def]
+  rpt conj_tac
+  \\ rw[consume_gas_def, unuse_gas_def, push_stack_def, get_return_data_check_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem set_return_data_computes_minimal_domain[simp]:
-  computes_minimal_domain (set_return_data x)
+Theorem computes_minimal_domain_context_updates[simp]:
+    (∀x. computes_minimal_domain (set_return_data x))
+  ∧ (∀x. computes_minimal_domain (push_logs x))
+  ∧ computes_minimal_domain inc_pc
+  ∧ computes_minimal_domain (write_memory x y)
+  ∧ computes_minimal_domain (expand_memory x)
 Proof
-  rw[set_return_data_def]
+  rpt conj_tac
+  \\ rw[set_return_data_def, push_logs_def, inc_pc_def, write_memory_def, expand_memory_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem get_num_contexts_computes_minimal_domain[simp]:
-  computes_minimal_domain get_num_contexts
+Theorem computes_minimal_domain_state_fields[simp]:
+    computes_minimal_domain get_num_contexts
+  ∧ computes_minimal_domain (update_accounts x)
+  ∧ computes_minimal_domain finish
+  ∧ computes_minimal_domain get_accounts
+  ∧ computes_minimal_domain get_tx_params
+  ∧ computes_minimal_domain get_tStorage
+  ∧ (∀x. computes_minimal_domain (set_tStorage x))
+  ∧ computes_minimal_domain get_rollback
+  ∧ (∀x. computes_minimal_domain (push_context x))
+  ∧ computes_minimal_domain revert
+  ∧ (∀x. computes_minimal_domain (add_to_delete x))
 Proof
-  rw[get_num_contexts_def, computes_minimal_domain_def, return_def]
+  rpt conj_tac
+  \\ rw[get_num_contexts_def, update_accounts_def, finish_def, get_accounts_def,
+        get_tx_params_def, get_tStorage_def, set_tStorage_def, get_rollback_def,
+        push_context_def, revert_def, add_to_delete_def, computes_minimal_domain_def,
+        return_def]
   \\ rw[execution_state_component_equality]
-QED
-
-Theorem get_return_data_computes_minimal_domain[simp]:
-  computes_minimal_domain get_return_data
-Proof
-  rw[get_return_data_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_output_to_computes_minimal_domain[simp]:
-  computes_minimal_domain get_output_to
-Proof
-  rw[get_output_to_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
 Theorem pop_context_computes_minimal_domain[simp]:
@@ -254,26 +267,11 @@ Proof
   \\ gvs[]
 QED
 
-Theorem unuse_gas_computes_minimal_domain[simp]:
-  computes_minimal_domain (unuse_gas x)
-Proof
-  rw[unuse_gas_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
 Theorem set_rollback_computes_minimal_domain[simp]:
   computes_minimal_domain (set_rollback x)
 Proof
   rw[computes_minimal_domain_def, set_rollback_def, return_def]
   \\ rw[execution_state_component_equality]
-QED
-
-Theorem push_logs_computes_minimal_domain[simp]:
-  computes_minimal_domain (push_logs x)
-Proof
-  rw[push_logs_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
 Theorem update_gas_refund_computes_minimal_domain[simp]:
@@ -284,36 +282,25 @@ Proof
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem pop_and_incorporate_context_computes_minimal_domain[simp]:
-  computes_minimal_domain (pop_and_incorporate_context x)
+Theorem pop_stack_computes_minimal_domain[simp]:
+  computes_minimal_domain (pop_stack x)
 Proof
-  rw[pop_and_incorporate_context_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
+  rw[pop_stack_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem inc_pc_computes_minimal_domain[simp]:
-  computes_minimal_domain inc_pc
+Theorem computes_minimal_domain_pop_context_and_mstore[simp]:
+    computes_minimal_domain (pop_and_incorporate_context x)
+  ∧ (∀x. computes_minimal_domain (step_mstore x))
 Proof
-  rw[inc_pc_def]
+  rpt conj_tac
+  \\ rw[pop_and_incorporate_context_def, step_mstore_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem push_stack_computes_minimal_domain[simp]:
-  computes_minimal_domain (push_stack x)
-Proof
-  rw[push_stack_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem write_memory_computes_minimal_domain[simp]:
-  computes_minimal_domain (write_memory x y)
-Proof
-  rw[write_memory_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
+  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
 Theorem handle_exception_computes_minimal_domain[simp]:
@@ -336,13 +323,6 @@ Proof
   \\ TOP_CASE_TAC \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem update_accounts_computes_minimal_domain[simp]:
-  computes_minimal_domain (update_accounts x)
-Proof
-  rw[update_accounts_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
 QED
 
 Theorem handle_create_computes_minimal_domain[simp]:
@@ -386,79 +366,24 @@ Proof
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem finish_computes_minimal_domain[simp]:
-  computes_minimal_domain finish
+Theorem computes_minimal_domain_arithmetic_steps[simp]:
+    computes_minimal_domain (step_binop x y)
+  ∧ (∀y. computes_minimal_domain (step_modop x y))
+  ∧ computes_minimal_domain step_exp
+  ∧ (∀y. computes_minimal_domain (step_monop x y))
 Proof
-  rw[finish_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem pop_stack_computes_minimal_domain[simp]:
-  computes_minimal_domain (pop_stack x)
-Proof
-  rw[pop_stack_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_binop_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_binop x y)
-Proof
-  rw[step_binop_def]
+  rpt conj_tac
+  \\ rw[step_binop_def, step_modop_def, step_exp_def, step_monop_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem step_modop_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_modop x y)
+Theorem computes_minimal_domain_memory_steps[simp]:
+    computes_minimal_domain step_keccak256
+  ∧ computes_minimal_domain step_mload
 Proof
-  rw[step_modop_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_exp_computes_minimal_domain[simp]:
-  computes_minimal_domain step_exp
-Proof
-  rw[step_exp_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_monop_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_monop x y)
-Proof
-  rw[step_monop_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem memory_expansion_info_computes_minimal_domain[simp]:
-  computes_minimal_domain (memory_expansion_info x y)
-Proof
-  rw[memory_expansion_info_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem expand_memory_computes_minimal_domain[simp]:
-  computes_minimal_domain (expand_memory x)
-Proof
-  rw[expand_memory_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem read_memory_computes_minimal_domain[simp]:
-  computes_minimal_domain (read_memory x y)
-Proof
-  rw[read_memory_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_keccak256_computes_minimal_domain[simp]:
-  computes_minimal_domain step_keccak256
-Proof
-  rw[step_keccak256_def]
+  rpt conj_tac
+  \\ rw[step_keccak256_def, step_mload_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
@@ -466,10 +391,12 @@ Proof
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem step_context_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_context x y)
+Theorem computes_minimal_domain_context_and_tx_params[simp]:
+    computes_minimal_domain (step_context x y)
+  ∧ (∀y. computes_minimal_domain (step_txParams x y))
 Proof
-  rw[step_context_def]
+  rpt conj_tac
+  \\ rw[step_context_def, step_txParams_def]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
@@ -534,75 +461,41 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem access_address_computes_minimal_domain[simp]:
-  computes_minimal_domain (access_address x)
+Theorem computes_minimal_domain_access[simp]:
+    computes_minimal_domain (access_address x)
+  ∧ (∀x. computes_minimal_domain (access_slot x))
 Proof
-  rw[access_address_def]
+  rpt conj_tac
+  \\ rpt gen_tac
+  \\ rw[access_address_def, access_slot_def]
   \\ irule domain_check_computes_minimal_domain
-  \\ rw[]
-  \\ TRY (
-    gvs[subdomain_def, fIN_IN, IN_toSet_fINSERT, SUBSET_DEF]
-    \\ gvs[return_def]
-    \\ rw[domain_component_equality]
-    \\ rw[finite_setTheory.EXTENSION, fIN_IN]
-    \\ metis_tac[])
   \\ rw[computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
+  \\ gvs[subdomain_def, fIN_IN, IN_toSet_fINSERT, SUBSET_DEF]
+  \\ rw[domain_component_equality, execution_state_component_equality]
+  \\ rw[finite_setTheory.EXTENSION, fIN_IN]
+  \\ metis_tac[]
 QED
 
-Theorem get_accounts_computes_minimal_domain[simp]:
-  computes_minimal_domain get_accounts
+Theorem computes_minimal_domain_account_queries[simp]:
+    computes_minimal_domain step_balance
+  ∧ computes_minimal_domain step_ext_code_size
+  ∧ computes_minimal_domain step_ext_code_hash
 Proof
-  rw[get_accounts_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem step_balance_computes_minimal_domain[simp]:
-  computes_minimal_domain step_balance
-Proof
-  rw[step_balance_def]
+  rpt conj_tac
+  \\ rw[step_balance_def, step_ext_code_size_def, step_ext_code_hash_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem get_tx_params_computes_minimal_domain[simp]:
-  computes_minimal_domain get_tx_params
+Theorem computes_minimal_domain_data_and_block_queries[simp]:
+    computes_minimal_domain step_call_data_load
+  ∧ computes_minimal_domain step_block_hash
+  ∧ computes_minimal_domain step_blob_hash
 Proof
-  rw[get_tx_params_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem step_txParams_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_txParams x y)
-Proof
-  rw[step_txParams_def]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_call_data_computes_minimal_domain[simp]:
-  computes_minimal_domain get_call_data
-Proof
-  rw[get_call_data_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_call_data_load_computes_minimal_domain[simp]:
-  computes_minimal_domain step_call_data_load
-Proof
-  rw[step_call_data_load_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_ext_code_size_computes_minimal_domain[simp]:
-  computes_minimal_domain step_ext_code_size
-Proof
-  rw[step_ext_code_size_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
+  rpt conj_tac
+  \\ rw[step_call_data_load_def, step_block_hash_def, step_blob_hash_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
@@ -622,10 +515,14 @@ Proof
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
 QED
 
-Theorem get_code_computes_minimal_domain[simp]:
-  computes_minimal_domain (get_code x)
+Theorem computes_minimal_domain_code_and_memory_copy[simp]:
+    computes_minimal_domain (get_code x)
+  ∧ (∀x. ((∀f. b = SOME f ⇒ computes_minimal_domain f) ⇒
+       computes_minimal_domain (step_copy_to_memory x b)))
+  ∧ computes_minimal_domain step_return_data_copy
 Proof
-  rw[get_code_def]
+  rpt conj_tac
+  \\ rw[get_code_def, step_copy_to_memory_def, step_return_data_copy_def]
   \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
@@ -636,71 +533,6 @@ Proof
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule bind_computes_minimal_domain \\ rw[]
   \\ irule copy_to_memory_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_current_code_computes_minimal_domain[simp]:
-  computes_minimal_domain get_current_code
-Proof
-  rw[get_current_code_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_copy_to_memory_computes_minimal_domain[simp]:
-  (∀f. b = SOME f ⇒ computes_minimal_domain f) ⇒
-  computes_minimal_domain (step_copy_to_memory x b)
-Proof
-  rw[step_copy_to_memory_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_return_data_check_computes_minimal_domain[simp]:
-  computes_minimal_domain (get_return_data_check x y)
-Proof
-  rw[get_return_data_check_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_return_data_copy_computes_minimal_domain[simp]:
-  computes_minimal_domain step_return_data_copy
-Proof
-  rw[step_return_data_copy_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_ext_code_hash_computes_minimal_domain[simp]:
-  computes_minimal_domain step_ext_code_hash
-Proof
-  rw[step_ext_code_hash_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_block_hash_computes_minimal_domain[simp]:
-  computes_minimal_domain step_block_hash
-Proof
-  rw[step_block_hash_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_blob_hash_computes_minimal_domain[simp]:
-  computes_minimal_domain step_blob_hash
-Proof
-  rw[step_blob_hash_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_callee_computes_minimal_domain[simp]:
-  computes_minimal_domain get_callee
-Proof
-  rw[get_callee_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
 QED
 
 Theorem step_self_balance_computes_minimal_domain[simp]:
@@ -717,50 +549,6 @@ Theorem step_pop_computes_minimal_domain[simp]:
 Proof
   rw[step_pop_def]
   \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_mload_computes_minimal_domain[simp]:
-  computes_minimal_domain step_mload
-Proof
-  rw[step_mload_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem step_mstore_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_mstore x)
-Proof
-  rw[step_mstore_def]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-  \\ irule ignore_bind_computes_minimal_domain \\ rw[]
-QED
-
-Theorem get_tStorage_computes_minimal_domain[simp]:
-  computes_minimal_domain get_tStorage
-Proof
-  rw[get_tStorage_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem access_slot_computes_minimal_domain[simp]:
-  computes_minimal_domain (access_slot x)
-Proof
-  rw[access_slot_def]
-  \\ irule domain_check_computes_minimal_domain
-  \\ rw[]
-  \\ TRY (
-    gvs[subdomain_def, fIN_IN, IN_toSet_fINSERT, SUBSET_DEF]
-    \\ gvs[return_def]
-    \\ rw[domain_component_equality]
-    \\ rw[finite_setTheory.EXTENSION, fIN_IN]
-    \\ metis_tac[])
-  \\ rw[computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
 QED
 
 Theorem step_sload_computes_minimal_domain[simp]:
@@ -788,96 +576,46 @@ Proof
   \\ rw[execution_state_component_equality]
 QED
 
-Theorem step_sstore_gas_consumption_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_sstore_gas_consumption x y z)
+Theorem computes_minimal_domain_storage_updates[simp]:
+    computes_minimal_domain (step_sstore_gas_consumption x y z)
+  ∧ computes_minimal_domain (write_storage x y z)
+  ∧ computes_minimal_domain (write_transient_storage x y z)
 Proof
-  rw[step_sstore_gas_consumption_def]
+  rpt conj_tac
+  \\ rw[step_sstore_gas_consumption_def, write_storage_def, write_transient_storage_def]
   \\ tac
 QED
 
-Theorem get_static_computes_minimal_domain[simp]:
-  computes_minimal_domain get_static
+Theorem computes_minimal_domain_message_reads_and_static_check[simp]:
+    computes_minimal_domain get_static
+  ∧ computes_minimal_domain assert_not_static
+  ∧ computes_minimal_domain get_caller
+  ∧ computes_minimal_domain get_value
 Proof
-  rw[get_static_def] \\ tac
+  rpt conj_tac
+  \\ rw[get_static_def, assert_not_static_def, get_caller_def, get_value_def] \\ tac
 QED
 
-Theorem assert_not_static_computes_minimal_domain[simp]:
-  computes_minimal_domain assert_not_static
+Theorem computes_minimal_domain_stack_and_jumps[simp]:
+    (∀x. computes_minimal_domain (set_jump_dest x))
+  ∧ computes_minimal_domain step_jump
+  ∧ computes_minimal_domain step_jumpi
+  ∧ computes_minimal_domain (step_push x y)
+  ∧ computes_minimal_domain (step_swap n)
+  ∧ computes_minimal_domain (step_dup n)
 Proof
-  rw[assert_not_static_def] \\ tac
+  rpt conj_tac
+  \\ rw[set_jump_dest_def, step_jump_def, step_jumpi_def, step_push_def, step_swap_def,
+        step_dup_def] \\ tac
 QED
 
-Theorem write_storage_computes_minimal_domain[simp]:
-  computes_minimal_domain (write_storage x y z)
+Theorem computes_minimal_domain_aborts[simp]:
+    computes_minimal_domain (abort_unuse x)
+  ∧ (∀x. computes_minimal_domain (abort_create_exists x))
+  ∧ computes_minimal_domain (abort_call_value x)
 Proof
-  rw[write_storage_def] \\ tac
-QED
-
-Theorem set_tStorage_computes_minimal_domain[simp]:
-  computes_minimal_domain (set_tStorage x)
-Proof
-  rw[set_tStorage_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem write_transient_storage_computes_minimal_domain[simp]:
-  computes_minimal_domain (write_transient_storage x y z)
-Proof
-  rw[write_transient_storage_def] \\ tac
-QED
-
-Theorem step_sstore_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_sstore x)
-Proof
-  rw[step_sstore_def] \\ tac
-QED
-
-Theorem set_jump_dest_computes_minimal_domain[simp]:
-  computes_minimal_domain (set_jump_dest x)
-Proof
-  rw[set_jump_dest_def] \\ tac
-QED
-
-Theorem step_jump_computes_minimal_domain[simp]:
-  computes_minimal_domain step_jump
-Proof
-  rw[step_jump_def] \\ tac
-QED
-
-Theorem step_jumpi_computes_minimal_domain[simp]:
-  computes_minimal_domain step_jumpi
-Proof
-  rw[step_jumpi_def] \\ tac
-QED
-
-Theorem step_push_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_push x y)
-Proof
-  rw[step_push_def] \\ tac
-QED
-
-Theorem step_swap_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_swap n)
-Proof
-  rw[step_swap_def] \\ tac
-QED
-
-Theorem step_dup_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_dup n)
-Proof
-  rw[step_dup_def] \\ tac
-QED
-
-Theorem step_log_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_log x)
-Proof
-  rw[step_log_def] \\ tac
-QED
-
-Theorem abort_unuse_computes_minimal_domain[simp]:
-  computes_minimal_domain (abort_unuse x)
-Proof
-  rw[abort_unuse_def] \\ tac
+  rpt conj_tac
+  \\ rw[abort_unuse_def, abort_create_exists_def, abort_call_value_def] \\ tac
 QED
 
 Theorem ensure_storage_in_domain_computes_minimal_domain[simp]:
@@ -892,69 +630,12 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem abort_create_exists_computes_minimal_domain[simp]:
-  computes_minimal_domain (abort_create_exists x)
-Proof
-  rw[abort_create_exists_def] \\ tac
-QED
-
-Theorem get_rollback_computes_minimal_domain[simp]:
-  computes_minimal_domain get_rollback
-Proof
-  rw[get_rollback_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem push_context_computes_minimal_domain[simp]:
-  computes_minimal_domain (push_context x)
-Proof
-  rw[push_context_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
 Theorem set_original_computes_minimal_domain[simp]:
   computes_minimal_domain (set_original a)
 Proof
   rw[computes_minimal_domain_def, set_original_def]
   \\ gvs[CaseEq"bool", CaseEq"prod", fail_def, return_def]
   \\ gvs[execution_state_component_equality]
-QED
-
-Theorem proceed_create_computes_minimal_domain[simp]:
-  computes_minimal_domain (proceed_create a b c d e)
-Proof
-  rw[proceed_create_def] \\ tac
-QED
-
-Theorem step_create_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_create x)
-Proof
-  rw[step_create_def] \\ tac
-QED
-
-Theorem abort_call_value_computes_minimal_domain[simp]:
-  computes_minimal_domain (abort_call_value x)
-Proof
-  rw[abort_call_value_def] \\ tac
-QED
-
-Theorem get_caller_computes_minimal_domain[simp]:
-  computes_minimal_domain get_caller
-Proof
-  rw[get_caller_def] \\ tac
-QED
-
-Theorem get_value_computes_minimal_domain[simp]:
-  computes_minimal_domain get_value
-Proof
-  rw[get_value_def] \\ tac
-QED
-
-Theorem revert_computes_minimal_domain[simp]:
-  computes_minimal_domain revert
-Proof
-  rw[revert_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
 QED
 
 Theorem precompiles_compute_minimal_domain[simp]:
@@ -999,10 +680,12 @@ Proof
   rw[dispatch_precompiles_def]
 QED
 
-Theorem proceed_call_computes_minimal_domain[simp]:
-  computes_minimal_domain (proceed_call a b c d e f g h i)
+Theorem computes_minimal_domain_proceed[simp]:
+    (∀a b c d e. computes_minimal_domain (proceed_create a b c d e))
+  ∧ computes_minimal_domain (proceed_call a b c d e f g h i)
 Proof
-  rw[proceed_call_def] \\ tac
+  rpt conj_tac
+  \\ rw[proceed_create_def, proceed_call_def] \\ tac
 QED
 
 Theorem step_call_computes_minimal_domain[simp]:
@@ -1012,23 +695,16 @@ Proof
   \\ TRY CASE_TAC \\ rw[UNCURRY] \\ tac
 QED
 
-Theorem step_return_computes_minimal_domain[simp]:
-  computes_minimal_domain (step_return x)
+Theorem computes_minimal_domain_final_steps[simp]:
+    computes_minimal_domain (step_log x)
+  ∧ (∀x. computes_minimal_domain (step_return x))
+  ∧ computes_minimal_domain step_self_destruct
+  ∧ (∀x. computes_minimal_domain (step_sstore x))
+  ∧ (∀x. computes_minimal_domain (step_create x))
 Proof
-  rw[step_return_def] \\ tac
-QED
-
-Theorem add_to_delete_computes_minimal_domain[simp]:
-  computes_minimal_domain (add_to_delete x)
-Proof
-  rw[add_to_delete_def, computes_minimal_domain_def, return_def]
-  \\ rw[execution_state_component_equality]
-QED
-
-Theorem step_self_destruct_computes_minimal_domain[simp]:
-  computes_minimal_domain step_self_destruct
-Proof
-  rw[step_self_destruct_def] \\ tac
+  rpt conj_tac
+  \\ rw[step_log_def, step_return_def, step_self_destruct_def,
+        step_sstore_def, step_create_def] \\ tac
 QED
 
 Theorem step_inst_computes_minimal_domain[simp]:

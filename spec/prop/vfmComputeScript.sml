@@ -1,6 +1,6 @@
 Theory vfmCompute
 Ancestors
-  arithmetic byte combin pair option list rich_list
+  arithmetic byte combin pair option list rich_list expMod
   finite_set sptree words While
   cv cv_type cv_std
   blake2f
@@ -15,12 +15,11 @@ Overload Num[local] = “cv$Num”
 Theorem word_lsl_modexp:
   word_lsl (w:'a word) n =
   if n < dimindex(:'a) then
-    n2w (modexp 2 n (dimword(:'a)) (w2n w))
+    n2w (exp_mod_step 2 n (dimword(:'a)) (w2n w))
   else 0w
 Proof
   Cases_on`w`
-  \\ simp[word_lsl_n2w]
-  \\ DEP_REWRITE_TAC[modexp_exp]
+  \\ simp[word_lsl_n2w, exp_mod_step_eqn]
   \\ rw[]
   \\ fs[dimword_def]
   \\ gvs[]
@@ -364,8 +363,6 @@ Theorem sign_extend_pre[cv_pre]:
 Proof
   rw[sign_extend_pre_def, NULL_EQ]
 QED
-
-val () = cv_auto_trans modexp_def;
 
 val () = cv_auto_trans $
   REWRITE_RULE [GSYM word_of_bytes_be_def] address_for_create_def;

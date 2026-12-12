@@ -430,11 +430,27 @@ Proof
   rw[preserves_rollback_eq_preserves, preserves_cond]
 QED
 
-Theorem preserves_rollback_get_current_context[simp]:
-  preserves_rollback get_current_context
+Theorem preserves_rollback_readers[simp]:
+    preserves_rollback get_current_context
+  ∧ preserves_rollback get_static
+  ∧ preserves_rollback (read_memory off sz)
+  ∧ preserves_rollback assert_not_static
+  ∧ preserves_rollback get_callee
+  ∧ preserves_rollback (memory_expansion_info off sz)
+  ∧ preserves_rollback get_accounts
+  ∧ preserves_rollback get_gas_left
+  ∧ preserves_rollback get_original
+  ∧ preserves_rollback get_output_to
+  ∧ preserves_rollback get_return_data
+  ∧ preserves_rollback get_num_contexts
+  ∧ preserves_rollback get_value
+  ∧ preserves_rollback get_caller
+  ∧ preserves_rollback get_rollback
+  ∧ preserves_rollback get_call_data
 Proof
-  rw[preserves_rollback_def, get_current_context_def, bind_def,
-     return_def, fail_def, AllCaseEqs()]
+  rpt conj_tac
+  \\ simp[preserves_rollback_eq_preserves, preserves_snd,
+          rollback_rel_refl, SND_readers]
 QED
 
 Theorem preserves_rollback_set_current_context[simp]:
@@ -442,12 +458,6 @@ Theorem preserves_rollback_set_current_context[simp]:
 Proof
   rw[preserves_rollback_def, set_current_context_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_static[simp]:
-  preserves_rollback get_static
-Proof
-  rw[get_static_def] >> irule preserves_rollback_bind >> rw[]
 QED
 
 Theorem preserves_rollback_assert[simp]:
@@ -476,34 +486,10 @@ Proof
   rw[expand_memory_def]
 QED
 
-Theorem preserves_rollback_read_memory[simp]:
-  preserves_rollback (read_memory off sz)
-Proof
-  rw[read_memory_def]
-QED
-
-Theorem preserves_rollback_assert_not_static[simp]:
-  preserves_rollback assert_not_static
-Proof
-  rw[assert_not_static_def]
-QED
-
-Theorem preserves_rollback_get_callee[simp]:
-  preserves_rollback get_callee
-Proof
-  rw[get_callee_def]
-QED
-
 Theorem preserves_rollback_push_logs[simp]:
   preserves_rollback (push_logs ls)
 Proof
   rw[push_logs_def]
-QED
-
-Theorem preserves_rollback_memory_expansion_info[simp]:
-  preserves_rollback (memory_expansion_info off sz)
-Proof
-  rw[memory_expansion_info_def]
 QED
 
 Theorem preserves_rollback_update_gas_refund[simp]:
@@ -606,25 +592,6 @@ Theorem preserves_storage_access_address[simp]:
 Proof
   rw[preserves_storage_def, access_address_def, domain_check_def,
      set_domain_def, return_def, fail_def, ignore_bind_def, bind_def]
-  >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_accounts[simp]:
-  preserves_rollback get_accounts
-Proof
-  rw[preserves_rollback_def, get_accounts_def, return_def]
-QED
-
-Theorem preserves_rollback_get_gas_left[simp]:
-  preserves_rollback get_gas_left
-Proof
-  rw[get_gas_left_def]
-QED
-
-Theorem preserves_rollback_get_original[simp]:
-  preserves_rollback get_original
-Proof
-  rw[preserves_rollback_def, get_original_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
 QED
 
@@ -1130,18 +1097,6 @@ Proof
   rw[same_frame_rel_def]
 QED
 
-Theorem preserves_rollback_get_output_to[simp]:
-  preserves_rollback get_output_to
-Proof
-  rw[get_output_to_def]
-QED
-
-Theorem preserves_rollback_get_return_data[simp]:
-  preserves_rollback get_return_data
-Proof
-  rw[get_return_data_def]
-QED
-
 (* handle_create preserves storage: it may install code at the callee
    but doesn't touch .storage field. *)
 Theorem preserves_storage_handle_create:
@@ -1201,28 +1156,6 @@ Proof
   >> gvs[AllCaseEqs()]
 QED
 
-Theorem preserves_rollback_get_num_contexts[simp]:
-  preserves_rollback get_num_contexts
-Proof
-  rw[preserves_rollback_def, get_num_contexts_def, return_def]
-QED
-
-Theorem preserves_rollback_get_value[simp]:
-  preserves_rollback get_value
-Proof
-  rw[preserves_rollback_def, get_value_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_caller[simp]:
-  preserves_rollback get_caller
-Proof
-  rw[preserves_rollback_def, get_caller_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
-
 Theorem preserves_rollback_set_domain[simp]:
   preserves_rollback (set_domain d)
 Proof
@@ -1245,12 +1178,6 @@ Theorem preserves_rollback_set_original[simp]:
 Proof
   rw[preserves_rollback_def, set_original_def, return_def, fail_def]
   >> gvs[AllCaseEqs()]
-QED
-
-Theorem preserves_rollback_get_rollback[simp]:
-  preserves_rollback get_rollback
-Proof
-  rw[preserves_rollback_def, get_rollback_def, return_def]
 QED
 
 Theorem preserves_rollback_abort_call_value[simp]:
@@ -1310,173 +1237,39 @@ QED
  * only abort paths took place. These all preserve storage.
  * ===================================================================== *)
 
-(* preserves_rollback_get_call_data: needed for precompile lemmas. *)
-Theorem preserves_rollback_get_call_data[simp]:
-  preserves_rollback get_call_data
-Proof
-  rw[preserves_rollback_def, get_call_data_def, bind_def,
-     get_current_context_def, return_def, fail_def]
-  >> gvs[AllCaseEqs()]
-QED
-
 (* Each precompile is preserves_rollback. *)
-Theorem preserves_rollback_precompile_ecrecover[simp]:
-  preserves_rollback precompile_ecrecover
+Theorem preserves_rollback_precompiles[simp]:
+    preserves_rollback precompile_ecrecover
+  ∧ preserves_rollback precompile_identity
+  ∧ preserves_rollback precompile_modexp
+  ∧ preserves_rollback precompile_sha2_256
+  ∧ preserves_rollback precompile_ripemd_160
+  ∧ preserves_rollback precompile_ecadd
+  ∧ preserves_rollback precompile_ecmul
+  ∧ preserves_rollback precompile_ecpairing
+  ∧ preserves_rollback precompile_blake2f
+  ∧ preserves_rollback precompile_point_eval
+  ∧ preserves_rollback precompile_bls_g1add
+  ∧ preserves_rollback precompile_bls_g1msm
+  ∧ preserves_rollback precompile_bls_g2add
+  ∧ preserves_rollback precompile_bls_g2msm
+  ∧ preserves_rollback precompile_bls_pairing
+  ∧ preserves_rollback precompile_bls_map_fp_to_g1
+  ∧ preserves_rollback precompile_bls_map_fp2_to_g2
+  ∧ preserves_rollback precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_identity[simp]:
-  preserves_rollback precompile_identity
-Proof
-  rw[precompile_identity_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[])
-QED
-
-Theorem preserves_rollback_precompile_modexp[simp]:
-  preserves_rollback precompile_modexp
-Proof
-  rw[precompile_modexp_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[])
-QED
-
-Theorem preserves_rollback_precompile_sha2_256[simp]:
-  preserves_rollback precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[])
-QED
-
-Theorem preserves_rollback_precompile_ripemd_160[simp]:
-  preserves_rollback precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_ecadd[simp]:
-  preserves_rollback precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_ecmul[simp]:
-  preserves_rollback precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_ecpairing[simp]:
-  preserves_rollback precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_blake2f[simp]:
-  preserves_rollback precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_point_eval[simp]:
-  preserves_rollback precompile_point_eval
-Proof
-  rw[precompile_point_eval_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_g1add[simp]:
-  preserves_rollback precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_g1msm[simp]:
-  preserves_rollback precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_g2add[simp]:
-  preserves_rollback precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_g2msm[simp]:
-  preserves_rollback precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_pairing[simp]:
-  preserves_rollback precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_map_fp_to_g1[simp]:
-  preserves_rollback precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_rollback precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
-QED
-
-Theorem preserves_rollback_precompile_p256verify[simp]:
-  preserves_rollback precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  >> rpt (irule preserves_rollback_bind >> rw[]
-          ORELSE irule preserves_rollback_ignore_bind >> rw[]
-          ORELSE CASE_TAC >> simp[])
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_identity_def, precompile_modexp_def,
+     precompile_sha2_256_def, precompile_ripemd_160_def, precompile_ecadd_def,
+     precompile_ecmul_def, precompile_ecpairing_def, precompile_blake2f_def,
+     precompile_point_eval_def, precompile_bls_g1add_def,
+     precompile_bls_g1msm_def, precompile_bls_g2add_def,
+     precompile_bls_g2msm_def, precompile_bls_pairing_def,
+     precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def,
+     precompile_p256verify_def]
+  \\ rpt (irule preserves_rollback_bind \\ rw[]
+          ORELSE irule preserves_rollback_ignore_bind \\ rw[]
+          ORELSE CASE_TAC \\ simp[])
 QED
 
 (* Precompiles are all preserves_rollback. *)

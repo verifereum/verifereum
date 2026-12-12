@@ -477,24 +477,13 @@ Proof
   >> cp_simp_tac []
 QED
 
-Theorem cp_get_code[simp]:
-  cp (get_code addr)
+Theorem cp_readers[simp]:
+    cp (get_code addr)
+  ∧ cp (get_return_data_check off sz)
+  ∧ cp get_original
 Proof
-  cp_simp_tac [get_code_def]
-QED
-
-Theorem cp_get_return_data_check[simp]:
-  cp (get_return_data_check off sz)
-Proof
-  cp_simp_tac [get_return_data_check_def]
-QED
-
-Theorem cp_get_original[simp]:
-  cp get_original
-Proof
-  rw[cp_def, get_original_def, return_def, fail_def]
-  >> rpt strip_tac >> Cases_on `s.contexts` >> gvs[]
-  >> PairCases_on `h` >> gvs[]
+  rpt conj_tac
+  \\ simp[cp_eq_preserves_when, preserves_when_snd, cp_rel_refl, SND_readers]
 QED
 
 
@@ -1595,11 +1584,11 @@ Proof
           get_rollback_def, get_original_def,
           get_current_context_def,
           set_original_def, vfmExecutionTheory.update_accounts_def,
-          push_context_def,
           vfmContextTheory.initial_context_def,
           vfmContextTheory.initial_msg_params_def]
   >> Cases_on `s.contexts` >> gvs[]
   >> PairCases_on `h` >> gvs[]
+  >> irule push_context_snc
   >> gvs[snc_def, set_last_accounts_every_fst]
 QED
 

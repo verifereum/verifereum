@@ -223,6 +223,9 @@ Definition account_empty_def:
   account_empty a ⇔ a.balance = 0 ∧ a.nonce = 0 ∧ NULL a.code
 End
 
+(* Absent and empty accounts are deliberately the same value: EIP-161 deletes
+   touched empty accounts and EIP-7523 leaves post-merge states holding one
+   undefined, so on defined states an account exists iff ¬account_empty. *)
 Type evm_accounts = “:address -> account_state”
 
 Definition lookup_account_def:

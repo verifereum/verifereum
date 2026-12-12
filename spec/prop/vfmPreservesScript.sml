@@ -47,6 +47,76 @@ Definition preserves_when_def:
     ∀s r s'. m s = (r, s') ∧ pre s ⇒ R s s'
 End
 
+Theorem preserves_when_snd:
+  preserves_when pre R m ⇔ ∀s. pre s ⇒ R s (SND (m s))
+Proof
+  rw[preserves_when_def, EQ_IMP_THM]
+  >- metis_tac[pairTheory.PAIR]
+  \\ metis_tac[pairTheory.SND]
+QED
+
+Theorem preserves_snd:
+  preserves R m ⇔ ∀s. R s (SND (m s))
+Proof
+  rw[preserves_def, EQ_IMP_THM]
+  >- metis_tac[pairTheory.PAIR]
+  \\ metis_tac[pairTheory.SND]
+QED
+
+Theorem SND_readers:
+    SND (assert_not_static s) = s
+  ∧ SND (get_current_context s) = s
+  ∧ SND (get_num_contexts s) = s
+  ∧ SND (get_tx_params s) = s
+  ∧ SND (get_accounts s) = s
+  ∧ SND (get_rollback s) = s
+  ∧ SND (get_tStorage s) = s
+  ∧ SND (get_gas_left s) = s
+  ∧ SND (get_callee s) = s
+  ∧ SND (get_caller s) = s
+  ∧ SND (get_value s) = s
+  ∧ SND (get_static s) = s
+  ∧ SND (get_output_to s) = s
+  ∧ SND (get_return_data s) = s
+  ∧ SND (get_return_data_check x y s) = s
+  ∧ SND (get_code a s) = s
+  ∧ SND (get_current_code s) = s
+  ∧ SND (get_call_data s) = s
+  ∧ SND (get_original s) = s
+  ∧ SND (read_memory x y s) = s
+  ∧ SND (memory_expansion_info x y s) = s
+Proof
+  rpt conj_tac
+  \\ rw[assert_not_static_def, get_current_context_def, get_num_contexts_def,
+     get_tx_params_def, get_accounts_def, get_rollback_def, get_tStorage_def,
+     get_gas_left_def, get_callee_def, get_caller_def, get_value_def,
+     get_static_def, get_output_to_def, get_return_data_def,
+     get_return_data_check_def, get_code_def, get_current_code_def,
+     get_call_data_def, get_original_def, read_memory_def,
+     memory_expansion_info_def, return_def, fail_def, assert_def, bind_def,
+     ignore_bind_def]
+  \\ rpt CASE_TAC \\ simp[]
+QED
+
+Theorem SND_contexts_update:
+    (SND (update_accounts f s)).contexts = s.contexts
+  ∧ (SND (set_original a s)).contexts = s.contexts
+  ∧ (SND (set_rollback r s)).contexts = s.contexts
+  ∧ (SND (set_tStorage ts s)).contexts = s.contexts
+  ∧ (SND (add_to_delete ad s)).contexts = s.contexts
+  ∧ (SND (set_domain d s)).contexts = s.contexts
+  ∧ (SND (access_address ad s)).contexts = s.contexts
+  ∧ (SND (access_slot slot s)).contexts = s.contexts
+  ∧ (SND (ensure_storage_in_domain ad s)).contexts = s.contexts
+Proof
+  rpt conj_tac
+  \\ rw[update_accounts_def, set_original_def, set_rollback_def, set_tStorage_def,
+     add_to_delete_def, set_domain_def, access_address_def, access_slot_def,
+     ensure_storage_in_domain_def, domain_check_def, return_def, fail_def,
+     bind_def, ignore_bind_def]
+  \\ rpt CASE_TAC \\ simp[return_def, fail_def, set_domain_def]
+QED
+
 (* ================================================================== *)
 (* Implication bridges                                                *)
 (* ================================================================== *)

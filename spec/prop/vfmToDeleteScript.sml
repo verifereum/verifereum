@@ -276,35 +276,34 @@ fun td_compose ths goal =
          CASE_TAC >> simp[] >> td_compose ths,
          pairarg_tac >> simp[] >> td_compose ths] goal;
 
-Theorem TD_exec_get_callee[local]:
-  TD_exec (=) get_callee get_callee
+Theorem TD_exec_context_reads[local]:
+    TD_exec (=) get_callee get_callee
+  ∧ TD_exec (=) get_caller get_caller
+  ∧ TD_exec (=) get_value get_value
+  ∧ TD_exec (=) get_output_to get_output_to
+  ∧ TD_exec (=) get_return_data get_return_data
+  ∧ TD_exec (=) get_static get_static
+  ∧ TD_exec (=) get_current_code get_current_code
+  ∧ TD_exec (=) get_call_data get_call_data
+  ∧ TD_exec (=) (read_memory off sz) (read_memory off sz)
 Proof
-  rewrite_tac[get_callee_def] >> td_compose [TD_exec_get_current_context]
+  rpt conj_tac
+  \\ rewrite_tac[get_callee_def, get_caller_def, get_value_def, get_output_to_def,
+                 get_return_data_def, get_static_def, get_current_code_def,
+                 get_call_data_def, read_memory_def] >> td_compose
+                 [TD_exec_get_current_context]
 QED
 
-Theorem TD_exec_get_caller[local]:
-  TD_exec (=) get_caller get_caller
-Proof
-  rewrite_tac[get_caller_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_get_value[local]:
-  TD_exec (=) get_value get_value
-Proof
-  rewrite_tac[get_value_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_get_output_to[local]:
-  TD_exec (=) get_output_to get_output_to
-Proof
-  rewrite_tac[get_output_to_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_get_return_data[local]:
-  TD_exec (=) get_return_data get_return_data
-Proof
-  rewrite_tac[get_return_data_def] >> td_compose [TD_exec_get_current_context]
-QED
+Theorem TD_exec_get_return_data[local] =
+  List.nth (CONJUNCTS TD_exec_context_reads, 4);
+Theorem TD_exec_get_static[local] =
+  List.nth (CONJUNCTS TD_exec_context_reads, 5);
+Theorem TD_exec_get_current_code[local] =
+  List.nth (CONJUNCTS TD_exec_context_reads, 6);
+Theorem TD_exec_get_call_data[local] =
+  List.nth (CONJUNCTS TD_exec_context_reads, 7);
+Theorem TD_exec_read_memory[local] =
+  List.nth (CONJUNCTS TD_exec_context_reads, 8);
 
 Theorem TD_exec_get_return_data_check[local]:
   TD_exec (=) (get_return_data_check off sz) (get_return_data_check off sz)
@@ -312,18 +311,24 @@ Proof
   rewrite_tac[get_return_data_check_def] >> td_compose [TD_exec_get_return_data]
 QED
 
-Theorem TD_exec_set_return_data[local]:
-  TD_exec (=) (set_return_data rd) (set_return_data rd)
+Theorem TD_exec_context_updates[local]:
+    TD_exec (=) (set_return_data rd) (set_return_data rd)
+  ∧ TD_exec (=) (consume_gas n) (consume_gas n)
+  ∧ TD_exec (=) (unuse_gas n) (unuse_gas n)
+  ∧ TD_exec (=) (pop_stack n) (pop_stack n)
+  ∧ TD_exec (=) (push_stack v) (push_stack v)
 Proof
-  simp[set_return_data_def] >>
+  rpt conj_tac
+  \\ simp[set_return_data_def, consume_gas_def, unuse_gas_def, pop_stack_def, push_stack_def] >>
   td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
 QED
 
-Theorem TD_exec_get_static[local]:
-  TD_exec (=) get_static get_static
-Proof
-  rewrite_tac[get_static_def] >> td_compose [TD_exec_get_current_context]
-QED
+Theorem TD_exec_consume_gas[local] =
+  List.nth (CONJUNCTS TD_exec_context_updates, 1);
+Theorem TD_exec_unuse_gas[local] =
+  List.nth (CONJUNCTS TD_exec_context_updates, 2);
+Theorem TD_exec_pop_stack[local] =
+  List.nth (CONJUNCTS TD_exec_context_updates, 3);
 
 Theorem TD_exec_get_code[local]:
   TD_exec (=) (get_code a) (get_code a)
@@ -331,64 +336,28 @@ Proof
   rewrite_tac[get_code_def] >> td_compose [TD_exec_get_accounts]
 QED
 
-Theorem TD_exec_get_current_code[local]:
-  TD_exec (=) get_current_code get_current_code
+Theorem TD_exec_memory_and_context[local]:
+    TD_exec (=) (set_jump_dest j) (set_jump_dest j)
+  ∧ TD_exec (=) (push_logs ls) (push_logs ls)
+  ∧ TD_exec (=) (expand_memory n) (expand_memory n)
+  ∧ TD_exec (=) (write_memory off bs) (write_memory off bs)
 Proof
-  rewrite_tac[get_current_code_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_get_call_data[local]:
-  TD_exec (=) get_call_data get_call_data
-Proof
-  rewrite_tac[get_call_data_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_set_jump_dest[local]:
-  TD_exec (=) (set_jump_dest j) (set_jump_dest j)
-Proof
-  rewrite_tac[set_jump_dest_def] >>
+  rpt conj_tac
+  \\ rewrite_tac[set_jump_dest_def, push_logs_def, expand_memory_def, write_memory_def] >>
   td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
 QED
 
-Theorem TD_exec_push_logs[local]:
-  TD_exec (=) (push_logs ls) (push_logs ls)
-Proof
-  rewrite_tac[push_logs_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
+Theorem TD_exec_push_logs[local] =
+  List.nth (CONJUNCTS TD_exec_memory_and_context, 1);
+Theorem TD_exec_expand_memory[local] =
+  List.nth (CONJUNCTS TD_exec_memory_and_context, 2);
+Theorem TD_exec_write_memory[local] =
+  List.nth (CONJUNCTS TD_exec_memory_and_context, 3);
 
 Theorem TD_exec_update_gas_refund[local]:
   TD_exec (=) (update_gas_refund p) (update_gas_refund p)
 Proof
   Cases_on `p` >> rewrite_tac[update_gas_refund_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
-
-Theorem TD_exec_consume_gas[local]:
-  TD_exec (=) (consume_gas n) (consume_gas n)
-Proof
-  simp[consume_gas_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
-
-Theorem TD_exec_unuse_gas[local]:
-  TD_exec (=) (unuse_gas n) (unuse_gas n)
-Proof
-  simp[unuse_gas_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
-
-Theorem TD_exec_pop_stack[local]:
-  TD_exec (=) (pop_stack n) (pop_stack n)
-Proof
-  simp[pop_stack_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
-
-Theorem TD_exec_push_stack[local]:
-  TD_exec (=) (push_stack v) (push_stack v)
-Proof
-  simp[push_stack_def] >>
   td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
 QED
 
@@ -414,19 +383,17 @@ Proof
   fs[TD_exec_def] >> first_x_assum drule >> simp[]
 QED
 
-Theorem TD_exec_access_address[local]:
-  TD_exec (=) (access_address a) (access_address a)
+Theorem TD_exec_access[local]:
+    TD_exec (=) (access_address a) (access_address a)
+  ∧ TD_exec (=) (access_slot k) (access_slot k)
 Proof
-  rewrite_tac[access_address_def] >> irule TD_exec_domain_check >>
+  rpt conj_tac
+  \\ rewrite_tac[access_address_def, access_slot_def] >> irule TD_exec_domain_check >>
   simp[TD_exec_def, return_def, erase_toDelete_fields, TD_rollback_fields]
 QED
 
-Theorem TD_exec_access_slot[local]:
-  TD_exec (=) (access_slot k) (access_slot k)
-Proof
-  rewrite_tac[access_slot_def] >> irule TD_exec_domain_check >>
-  simp[TD_exec_def, return_def, erase_toDelete_fields, TD_rollback_fields]
-QED
+Theorem TD_exec_access_address[local] =
+  CONJUNCT1 TD_exec_access;
 
 Theorem TD_exec_ensure_storage_in_domain[local]:
   TD_exec (=) (ensure_storage_in_domain a) (ensure_storage_in_domain a)
@@ -439,26 +406,6 @@ Theorem TD_exec_memory_expansion_info[local]:
   TD_exec (=) (memory_expansion_info off sz) (memory_expansion_info off sz)
 Proof
   simp[memory_expansion_info_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_expand_memory[local]:
-  TD_exec (=) (expand_memory n) (expand_memory n)
-Proof
-  rewrite_tac[expand_memory_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
-QED
-
-Theorem TD_exec_read_memory[local]:
-  TD_exec (=) (read_memory off sz) (read_memory off sz)
-Proof
-  rewrite_tac[read_memory_def] >> td_compose [TD_exec_get_current_context]
-QED
-
-Theorem TD_exec_write_memory[local]:
-  TD_exec (=) (write_memory off bs) (write_memory off bs)
-Proof
-  rewrite_tac[write_memory_def] >>
-  td_compose [TD_exec_get_current_context, TD_exec_set_current_context]
 QED
 
 Theorem TD_exec_write_storage[local]:
@@ -495,43 +442,72 @@ Proof
 QED
 
 val td_primitives =
+  (CONJUNCTS TD_exec_context_reads) @
+  (CONJUNCTS TD_exec_context_updates) @
+  (CONJUNCTS TD_exec_memory_and_context) @
+  (CONJUNCTS TD_exec_access) @
   [TD_exec_get_current_context, TD_exec_set_current_context,
    TD_exec_get_tx_params, TD_exec_get_accounts, TD_exec_update_accounts,
    TD_exec_get_tStorage, TD_exec_set_tStorage, TD_exec_get_original,
-   TD_exec_get_gas_left, TD_exec_get_callee, TD_exec_get_caller,
-   TD_exec_get_value, TD_exec_get_output_to, TD_exec_get_return_data,
-   TD_exec_set_return_data, TD_exec_get_static, TD_exec_get_code,
-   TD_exec_get_current_code, TD_exec_get_call_data, TD_exec_set_jump_dest,
-   TD_exec_push_logs, TD_exec_update_gas_refund, TD_exec_consume_gas,
-   TD_exec_unuse_gas, TD_exec_pop_stack, TD_exec_push_stack,
-   TD_exec_access_address, TD_exec_access_slot, TD_exec_ensure_storage_in_domain,
-   TD_exec_memory_expansion_info, TD_exec_expand_memory, TD_exec_read_memory,
-   TD_exec_write_memory, TD_exec_write_storage, TD_exec_write_transient_storage,
+   TD_exec_get_gas_left, TD_exec_get_code, TD_exec_update_gas_refund,
+   TD_exec_ensure_storage_in_domain, TD_exec_memory_expansion_info,
+   TD_exec_write_storage, TD_exec_write_transient_storage,
    TD_exec_assert_not_static, TD_exec_add_to_delete];
 
-Theorem TD_exec_step_binop[local]:
-  TD_exec (=) (step_binop op f) (step_binop op f)
+Theorem TD_exec_opcodes[local]:
+    TD_exec (=) (step_binop op f) (step_binop op f)
+  ∧ (∀f. TD_exec (=) (step_monop op f) (step_monop op f))
+  ∧ (∀f. TD_exec (=) (step_modop op f) (step_modop op f))
+  ∧ (∀f. TD_exec (=) (step_context op f) (step_context op f))
+  ∧ (∀f. TD_exec (=) (step_txParams op f) (step_txParams op f))
+  ∧ TD_exec (=) step_exp step_exp
+  ∧ TD_exec (=) step_keccak256 step_keccak256
+  ∧ TD_exec (=) (step_sstore_gas_consumption a k v)
+              (step_sstore_gas_consumption a k v)
+  ∧ TD_exec (=) step_balance step_balance
+  ∧ TD_exec (=) step_call_data_load step_call_data_load
+  ∧ TD_exec (=) step_ext_code_size step_ext_code_size
+  ∧ TD_exec (=) step_ext_code_hash step_ext_code_hash
+  ∧ TD_exec (=) step_block_hash step_block_hash
+  ∧ TD_exec (=) step_blob_hash step_blob_hash
+  ∧ TD_exec (=) step_self_balance step_self_balance
+  ∧ TD_exec (=) step_mload step_mload
+  ∧ TD_exec (=) (step_mstore op) (step_mstore op)
+  ∧ TD_exec (=) step_jump step_jump
+  ∧ TD_exec (=) step_jumpi step_jumpi
+  ∧ TD_exec (=) (step_push n ws) (step_push n ws)
+  ∧ TD_exec (=) step_pop step_pop
+  ∧ TD_exec (=) (step_dup n) (step_dup n)
+  ∧ TD_exec (=) (step_swap n) (step_swap n)
+  ∧ TD_exec (=) (step_log n) (step_log n)
+  ∧ TD_exec (=) step_self_destruct step_self_destruct
+  ∧ TD_exec (=) inc_pc inc_pc
+  ∧ TD_exec (=) (handle_create e) (handle_create e)
+  ∧ TD_exec (=) (inc_pc_or_jump op) (inc_pc_or_jump op)
 Proof
-  simp[step_binop_def] >> td_compose td_primitives
+  rpt conj_tac
+  \\ rpt gen_tac
+  \\ simp[step_binop_def, step_monop_def, step_modop_def, step_context_def,
+          step_txParams_def, step_exp_def, step_keccak256_def,
+          step_sstore_gas_consumption_def, step_balance_def,
+          step_call_data_load_def, step_ext_code_size_def, step_ext_code_hash_def,
+          step_block_hash_def, step_blob_hash_def, step_self_balance_def,
+          step_mload_def, step_mstore_def, step_jump_def, step_jumpi_def,
+          step_push_def, step_pop_def, step_dup_def, step_swap_def, step_log_def,
+          step_self_destruct_def, inc_pc_def, handle_create_def, inc_pc_or_jump_def]
+  \\ td_compose td_primitives
 QED
 
-Theorem TD_exec_step_monop[local]:
-  TD_exec (=) (step_monop op f) (step_monop op f)
-Proof
-  simp[step_monop_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_modop[local]:
-  TD_exec (=) (step_modop op f) (step_modop op f)
-Proof
-  simp[step_modop_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_context[local]:
-  TD_exec (=) (step_context op f) (step_context op f)
-Proof
-  simp[step_context_def] >> td_compose td_primitives
-QED
+Theorem TD_exec_step_context[local] =
+  SPEC_ALL (List.nth (CONJUNCTS TD_exec_opcodes, 3));
+Theorem TD_exec_step_sstore_gas_consumption[local] =
+  List.nth (CONJUNCTS TD_exec_opcodes, 7);
+Theorem TD_exec_inc_pc[local] =
+  List.nth (CONJUNCTS TD_exec_opcodes, 25);
+Theorem TD_exec_handle_create[local] =
+  List.nth (CONJUNCTS TD_exec_opcodes, 26);
+Theorem TD_exec_inc_pc_or_jump[local] =
+  List.nth (CONJUNCTS TD_exec_opcodes, 27);
 
 Theorem TD_exec_step_msgParams[local]:
   TD_exec (=) (step_msgParams op f) (step_msgParams op f)
@@ -539,35 +515,12 @@ Proof
   simp[step_msgParams_def, TD_exec_step_context]
 QED
 
-Theorem TD_exec_step_txParams[local]:
-  TD_exec (=) (step_txParams op f) (step_txParams op f)
+Theorem TD_exec_conditional_opcodes[local]:
+    TD_exec (=) (step_sload b) (step_sload b)
+  ∧ TD_exec (=) (step_return b) (step_return b)
 Proof
-  simp[step_txParams_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_exp[local]:
-  TD_exec (=) step_exp step_exp
-Proof
-  simp[step_exp_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_keccak256[local]:
-  TD_exec (=) step_keccak256 step_keccak256
-Proof
-  simp[step_keccak256_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_sload[local]:
-  TD_exec (=) (step_sload b) (step_sload b)
-Proof
-  Cases_on `b` >> simp[step_sload_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_sstore_gas_consumption[local]:
-  TD_exec (=) (step_sstore_gas_consumption a k v)
-              (step_sstore_gas_consumption a k v)
-Proof
-  simp[step_sstore_gas_consumption_def] >> td_compose td_primitives
+  rpt conj_tac
+  \\ Cases_on `b` >> simp[step_sload_def, step_return_def] >> td_compose td_primitives
 QED
 
 Theorem TD_exec_step_sstore[local]:
@@ -575,18 +528,6 @@ Theorem TD_exec_step_sstore[local]:
 Proof
   Cases_on `b` >> simp[step_sstore_def] >>
   td_compose (TD_exec_step_sstore_gas_consumption :: td_primitives)
-QED
-
-Theorem TD_exec_step_balance[local]:
-  TD_exec (=) step_balance step_balance
-Proof
-  simp[step_balance_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_call_data_load[local]:
-  TD_exec (=) step_call_data_load step_call_data_load
-Proof
-  simp[step_call_data_load_def] >> td_compose td_primitives
 QED
 
 Theorem TD_exec_step_copy_to_memory[local]:
@@ -610,12 +551,6 @@ Proof
   simp[TD_exec_pop_stack]
 QED
 
-Theorem TD_exec_step_ext_code_size[local]:
-  TD_exec (=) step_ext_code_size step_ext_code_size
-Proof
-  simp[step_ext_code_size_def] >> td_compose td_primitives
-QED
-
 Theorem TD_exec_step_ext_code_copy[local]:
   TD_exec (=) step_ext_code_copy step_ext_code_copy
 Proof
@@ -628,243 +563,53 @@ Proof
       simp[TD_exec_access_address]) >> simp[TD_exec_pop_stack]
 QED
 
-Theorem TD_exec_step_ext_code_hash[local]:
-  TD_exec (=) step_ext_code_hash step_ext_code_hash
+Theorem TD_exec_precompiles[local]:
+    TD_exec (=) precompile_ecrecover precompile_ecrecover
+  ∧ TD_exec (=) precompile_identity precompile_identity
+  ∧ TD_exec (=) precompile_modexp precompile_modexp
+  ∧ TD_exec (=) precompile_sha2_256 precompile_sha2_256
+  ∧ TD_exec (=) precompile_ripemd_160 precompile_ripemd_160
+  ∧ TD_exec (=) precompile_ecadd precompile_ecadd
+  ∧ TD_exec (=) precompile_ecmul precompile_ecmul
+  ∧ TD_exec (=) precompile_ecpairing precompile_ecpairing
+  ∧ TD_exec (=) precompile_blake2f precompile_blake2f
+  ∧ TD_exec (=) precompile_point_eval precompile_point_eval
+  ∧ TD_exec (=) precompile_bls_g1add precompile_bls_g1add
+  ∧ TD_exec (=) precompile_bls_g1msm precompile_bls_g1msm
+  ∧ TD_exec (=) precompile_bls_g2add precompile_bls_g2add
+  ∧ TD_exec (=) precompile_bls_g2msm precompile_bls_g2msm
+  ∧ TD_exec (=) precompile_bls_pairing precompile_bls_pairing
+  ∧ TD_exec (=) precompile_bls_map_fp_to_g1 precompile_bls_map_fp_to_g1
+  ∧ TD_exec (=) precompile_bls_map_fp2_to_g2 precompile_bls_map_fp2_to_g2
+  ∧ TD_exec (=) precompile_p256verify precompile_p256verify
 Proof
-  simp[step_ext_code_hash_def] >> td_compose td_primitives
+  rpt conj_tac
+  \\ simp[precompile_ecrecover_def, precompile_identity_def,
+       precompile_modexp_def, precompile_sha2_256_def,
+       precompile_ripemd_160_def, precompile_ecadd_def, precompile_ecmul_def,
+       precompile_ecpairing_def, precompile_blake2f_def,
+       precompile_point_eval_def, precompile_bls_g1add_def,
+       precompile_bls_g1msm_def, precompile_bls_g2add_def,
+       precompile_bls_g2msm_def, precompile_bls_pairing_def,
+       precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def,
+       precompile_p256verify_def]
+  \\ td_compose td_primitives
 QED
-
-Theorem TD_exec_step_block_hash[local]:
-  TD_exec (=) step_block_hash step_block_hash
-Proof
-  simp[step_block_hash_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_blob_hash[local]:
-  TD_exec (=) step_blob_hash step_blob_hash
-Proof
-  simp[step_blob_hash_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_self_balance[local]:
-  TD_exec (=) step_self_balance step_self_balance
-Proof
-  simp[step_self_balance_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_mload[local]:
-  TD_exec (=) step_mload step_mload
-Proof
-  simp[step_mload_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_mstore[local]:
-  TD_exec (=) (step_mstore op) (step_mstore op)
-Proof
-  simp[step_mstore_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_jump[local]:
-  TD_exec (=) step_jump step_jump
-Proof
-  simp[step_jump_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_jumpi[local]:
-  TD_exec (=) step_jumpi step_jumpi
-Proof
-  simp[step_jumpi_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_push[local]:
-  TD_exec (=) (step_push n ws) (step_push n ws)
-Proof
-  simp[step_push_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_pop[local]:
-  TD_exec (=) step_pop step_pop
-Proof
-  simp[step_pop_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_dup[local]:
-  TD_exec (=) (step_dup n) (step_dup n)
-Proof
-  simp[step_dup_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_swap[local]:
-  TD_exec (=) (step_swap n) (step_swap n)
-Proof
-  simp[step_swap_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_log[local]:
-  TD_exec (=) (step_log n) (step_log n)
-Proof
-  simp[step_log_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_return[local]:
-  TD_exec (=) (step_return b) (step_return b)
-Proof
-  Cases_on `b` >> simp[step_return_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_step_self_destruct[local]:
-  TD_exec (=) step_self_destruct step_self_destruct
-Proof
-  simp[step_self_destruct_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecrecover[local]:
-  TD_exec (=) precompile_ecrecover precompile_ecrecover
-Proof
-  simp[precompile_ecrecover_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_identity[local]:
-  TD_exec (=) precompile_identity precompile_identity
-Proof
-  simp[precompile_identity_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_modexp[local]:
-  TD_exec (=) precompile_modexp precompile_modexp
-Proof
-  simp[precompile_modexp_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_sha2_256[local]:
-  TD_exec (=) precompile_sha2_256 precompile_sha2_256
-Proof
-  simp[precompile_sha2_256_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ripemd_160[local]:
-  TD_exec (=) precompile_ripemd_160 precompile_ripemd_160
-Proof
-  simp[precompile_ripemd_160_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecadd[local]:
-  TD_exec (=) precompile_ecadd precompile_ecadd
-Proof
-  simp[precompile_ecadd_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecmul[local]:
-  TD_exec (=) precompile_ecmul precompile_ecmul
-Proof
-  simp[precompile_ecmul_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_ecpairing[local]:
-  TD_exec (=) precompile_ecpairing precompile_ecpairing
-Proof
-  simp[precompile_ecpairing_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_blake2f[local]:
-  TD_exec (=) precompile_blake2f precompile_blake2f
-Proof
-  simp[precompile_blake2f_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_point_eval[local]:
-  TD_exec (=) precompile_point_eval precompile_point_eval
-Proof
-  simp[precompile_point_eval_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g1add[local]:
-  TD_exec (=) precompile_bls_g1add precompile_bls_g1add
-Proof
-  simp[precompile_bls_g1add_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g1msm[local]:
-  TD_exec (=) precompile_bls_g1msm precompile_bls_g1msm
-Proof
-  simp[precompile_bls_g1msm_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g2add[local]:
-  TD_exec (=) precompile_bls_g2add precompile_bls_g2add
-Proof
-  simp[precompile_bls_g2add_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_g2msm[local]:
-  TD_exec (=) precompile_bls_g2msm precompile_bls_g2msm
-Proof
-  simp[precompile_bls_g2msm_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_pairing[local]:
-  TD_exec (=) precompile_bls_pairing precompile_bls_pairing
-Proof
-  simp[precompile_bls_pairing_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_map_fp_to_g1[local]:
-  TD_exec (=) precompile_bls_map_fp_to_g1 precompile_bls_map_fp_to_g1
-Proof
-  simp[precompile_bls_map_fp_to_g1_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_bls_map_fp2_to_g2[local]:
-  TD_exec (=) precompile_bls_map_fp2_to_g2 precompile_bls_map_fp2_to_g2
-Proof
-  simp[precompile_bls_map_fp2_to_g2_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_precompile_p256verify[local]:
-  TD_exec (=) precompile_p256verify precompile_p256verify
-Proof
-  simp[precompile_p256verify_def] >> td_compose td_primitives
-QED
-
-val td_precompiles =
-  [TD_exec_precompile_ecrecover, TD_exec_precompile_identity,
-   TD_exec_precompile_modexp, TD_exec_precompile_sha2_256,
-   TD_exec_precompile_ripemd_160, TD_exec_precompile_ecadd,
-   TD_exec_precompile_ecmul, TD_exec_precompile_ecpairing,
-   TD_exec_precompile_blake2f, TD_exec_precompile_point_eval,
-   TD_exec_precompile_bls_g1add, TD_exec_precompile_bls_g1msm,
-   TD_exec_precompile_bls_g2add, TD_exec_precompile_bls_g2msm,
-   TD_exec_precompile_bls_pairing, TD_exec_precompile_bls_map_fp_to_g1,
-   TD_exec_precompile_bls_map_fp2_to_g2, TD_exec_precompile_p256verify];
 
 Theorem TD_exec_dispatch_precompiles[local]:
   TD_exec (=) (dispatch_precompiles a) (dispatch_precompiles a)
 Proof
-  rewrite_tac[dispatch_precompiles_def] >> td_compose td_precompiles
+  rewrite_tac[dispatch_precompiles_def] >> td_compose (CONJUNCTS TD_exec_precompiles)
 QED
 
-Theorem TD_exec_inc_pc[local]:
-  TD_exec (=) inc_pc inc_pc
+Theorem TD_exec_aborts[local]:
+    TD_exec (=) (abort_unuse n) (abort_unuse n)
+  ∧ TD_exec (=) (abort_create_exists a) (abort_create_exists a)
+  ∧ TD_exec (=) (abort_call_value n) (abort_call_value n)
 Proof
-  simp[inc_pc_def] >> td_compose td_primitives
-QED
-
-Theorem TD_exec_abort_unuse[local]:
-  TD_exec (=) (abort_unuse n) (abort_unuse n)
-Proof
-  simp[abort_unuse_def] >> td_compose (TD_exec_inc_pc :: td_primitives)
-QED
-
-Theorem TD_exec_abort_create_exists[local]:
-  TD_exec (=) (abort_create_exists a) (abort_create_exists a)
-Proof
-  simp[abort_create_exists_def] >> td_compose (TD_exec_inc_pc :: td_primitives)
-QED
-
-Theorem TD_exec_abort_call_value[local]:
-  TD_exec (=) (abort_call_value n) (abort_call_value n)
-Proof
-  simp[abort_call_value_def] >> td_compose (TD_exec_inc_pc :: td_primitives)
+  rpt conj_tac
+  \\ simp[abort_unuse_def, abort_create_exists_def, abort_call_value_def] >> td_compose
+          (TD_exec_inc_pc :: td_primitives)
 QED
 
 Theorem TD_exec_proceed_create[local]:
@@ -887,16 +632,16 @@ Theorem TD_exec_step_create[local]:
   TD_exec (=) (step_create b) (step_create b)
 Proof
   simp[step_create_def] >>
-  td_compose ([TD_exec_proceed_create, TD_exec_abort_unuse,
-               TD_exec_abort_create_exists, TD_exec_get_num_contexts] @ td_primitives)
+  td_compose ([TD_exec_proceed_create, TD_exec_get_num_contexts] @
+               CONJUNCTS TD_exec_aborts @ td_primitives)
 QED
 
 Theorem TD_exec_step_call[local]:
   TD_exec (=) (step_call op) (step_call op)
 Proof
   simp[step_call_def] >>
-  td_compose ([TD_exec_proceed_call, TD_exec_abort_unuse,
-               TD_exec_abort_call_value, TD_exec_get_num_contexts] @ td_primitives)
+  td_compose ([TD_exec_proceed_call, TD_exec_get_num_contexts] @
+               CONJUNCTS TD_exec_aborts @ td_primitives)
 QED
 
 Theorem TD_exec_pop_and_incorporate_context[local]:
@@ -916,12 +661,6 @@ Proof
             TD_exec_update_gas_refund, TD_exec_set_rollback]
 QED
 
-Theorem TD_exec_handle_create[local]:
-  TD_exec (=) (handle_create e) (handle_create e)
-Proof
-  simp[handle_create_def] >> td_compose td_primitives
-QED
-
 Theorem TD_exec_handle_exception[local]:
   TD_exec (=) (handle_exception e) (handle_exception e)
 Proof
@@ -939,24 +678,11 @@ Proof
   simp[TD_exec_handle_create, TD_exec_handle_exception]
 QED
 
-Theorem TD_exec_inc_pc_or_jump[local]:
-  TD_exec (=) (inc_pc_or_jump op) (inc_pc_or_jump op)
-Proof
-  simp[inc_pc_or_jump_def] >> td_compose td_primitives
-QED
-
 val td_instructions =
-  [TD_exec_step_binop, TD_exec_step_monop, TD_exec_step_modop,
-   TD_exec_step_context, TD_exec_step_msgParams, TD_exec_step_txParams,
-   TD_exec_step_exp, TD_exec_step_keccak256, TD_exec_step_sload,
-   TD_exec_step_sstore, TD_exec_step_balance, TD_exec_step_call_data_load,
-   TD_exec_step_return_data_copy, TD_exec_step_ext_code_size,
-   TD_exec_step_ext_code_copy, TD_exec_step_ext_code_hash,
-   TD_exec_step_block_hash, TD_exec_step_blob_hash, TD_exec_step_self_balance,
-   TD_exec_step_mload, TD_exec_step_mstore, TD_exec_step_jump,
-   TD_exec_step_jumpi, TD_exec_step_push, TD_exec_step_pop,
-   TD_exec_step_dup, TD_exec_step_swap, TD_exec_step_log,
-   TD_exec_step_return, TD_exec_step_self_destruct,
+  map SPEC_ALL (CONJUNCTS TD_exec_opcodes) @
+  (CONJUNCTS TD_exec_conditional_opcodes) @
+  [TD_exec_step_msgParams, TD_exec_step_sstore,
+   TD_exec_step_return_data_copy, TD_exec_step_ext_code_copy,
    TD_exec_step_call, TD_exec_step_create];
 
 Theorem TD_exec_step_inst[local]:

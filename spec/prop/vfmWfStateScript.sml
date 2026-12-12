@@ -1307,6 +1307,19 @@ Proof
   rw[call_gas_def]
 QED
 
+Theorem call_gas_cost_covers_stipend:
+  call_gas value gas gasLeft mCost
+    (accessCost + (if 0 < value then call_value_cost else 0) + cCost + dCost) =
+      (dynamicGas,stipend) ==>
+  stipend <= staticCost + dynamicGas + mCost
+Proof
+  strip_tac >>
+  `stipend <= dynamicGas + mCost` suffices_by decide_tac >>
+  irule call_gas_stipend_le_consumed >>
+  goal_assum (drule_at Any) >>
+  Cases_on `0 < value` >> simp[call_value_cost_def, call_stipend_def]
+QED
+
 Theorem proceed_call_parent_gas_ok:
   proceed_call op sender address value argsOffset argsSize code stipend outputTo s = (r, s') ∧
   s.contexts ≠ [] ∧
