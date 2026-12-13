@@ -146,20 +146,6 @@ Proof
   \\ metis_tac[DIVISION, DECIDE “0 < 256n”]
 QED
 
-(* A bounded size for sptrees: could move to sptreeTheory. *)
-
-(* the number of values stored in t if it is at most k, and otherwise some
-   number above k, found without visiting many more than k values *)
-Definition size_upto_def:
-  size_upto LN (k:num) = 0n ∧
-  size_upto (LS _) k = 1 ∧
-  size_upto (BN l r) k =
-    (let a = size_upto l k in if k < a then a else a + size_upto r (k - a)) ∧
-  size_upto (BS l _ r) k =
-    (let a = size_upto l k + 1 in
-     if k < a then a else a + size_upto r (k - a))
-End
-
 (* Buffers *)
 
 (* A byte list with constant-time length and logarithmic-time access, used
@@ -302,7 +288,7 @@ Definition buffer_sub_def:
   let n = MIN sz (b.len - offset) in
   let k = (n + 31) DIV 32 in
   <| len := n;
-     words := if size_upto b.words k ≤ k
+     words := if sptree$size_upto b.words k ≤ k
               then sparse_words b.words offset n (toAList b.words) LN
               else sub_words b.words offset n 0 k LN |>
 End
@@ -915,7 +901,7 @@ fun cv_measure_tac q =
 
 (* the generic sections *)
 val () = cv_auto_trans splice_bytes_def;
-val () = cv_auto_trans size_upto_def;
+val () = cv_auto_trans sptreeTheory.size_upto_def;
 
 (* buffers *)
 val () = cv_auto_trans word_at_def;
