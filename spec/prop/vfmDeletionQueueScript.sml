@@ -1996,7 +1996,7 @@ Theorem call_loop_queue_suffix[local]:
         MAP (\xs. xs ++ b)
           (MAP (\rb. rb.toDelete) (active_rollbacks d (SND w)))
 Proof
-  strip_tac >> ho_match_mp_tac vfmOriginalStateTheory.OWHILE_simulation >> conj_tac
+  strip_tac >> ho_match_mp_tac WhileTheory.OWHILE_simulation >> conj_tac
   >- (qx_gen_tac `x` >> qx_gen_tac `y` >>
       PairCases_on `x` >> PairCases_on `y` >> simp[] >>
       strip_tac >>
