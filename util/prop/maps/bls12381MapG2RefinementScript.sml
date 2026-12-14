@@ -100,12 +100,14 @@ Proof
   simp[fp2_rep_def, bls12381_p_def]
 QED
 
-val bls12381_map_g2_iso_rep_poly_closed = prove(
-  ``!cs q. EVERY (\c. c IN bls12381_fp2.carrier) cs /\
+Theorem bls12381_map_g2_iso_rep_poly_closed[local]:
+  !cs q. EVERY (\c. c IN bls12381_fp2.carrier) cs /\
       q IN bls12381_fp2.carrier ==>
-      poly_eval bls12381_fp2 cs q IN bls12381_fp2.carrier``,
+      poly_eval bls12381_fp2 cs q IN bls12381_fp2.carrier
+Proof
   Induct >> asm_simp_tac std_ss
-    (fp2_closure_rules @ [EVERY_DEF, poly_eval_def]));
+    (fp2_closure_rules @ [EVERY_DEF, poly_eval_def])
+QED
 
 val isogeny_identity_field = SIMP_RULE std_ss [fp2_ring_ops]
   (Q.ISPEC `toRing bls12381_fp2`
@@ -2969,24 +2971,28 @@ QED
 (* RFC 9380 E.3: certify the fixed Fp2 coefficients before using the
    normalized degree-three rational-map identities. *)
 
-val bls12381_map_g2_iso_curve_numeral_value = prove(
-  ``!n. n < bls12381_p ==>
+Theorem bls12381_map_g2_iso_curve_numeral_value[local]:
+  !n. n < bls12381_p ==>
     fp2_of_pair bls12381_p (n,0) =
-      bls12381_fp2.sum.exp bls12381_fp2.prod.id n``,
+      bls12381_fp2.sum.exp bls12381_fp2.prod.id n
+Proof
   rpt strip_tac >> irule bls12381_map_g2_rep_value >>
   mp_tac (Q.SPEC `n` bls12381_map_g2_numeral_rep) >>
-  asm_simp_tac std_ss [MOD_LESS]);
-val bls12381_map_g2_iso_curve_scale_value = prove(
-  ``fp2_rep bls12381_p ab aa /\ n < bls12381_p ==>
+  asm_simp_tac std_ss [MOD_LESS]
+QED
+Theorem bls12381_map_g2_iso_curve_scale_value[local]:
+  fp2_rep bls12381_p ab aa /\ n < bls12381_p ==>
     fp2_of_pair bls12381_p (bls12381$f2muls ab n) =
       bls12381_fp2.prod.op aa
-        (bls12381_fp2.sum.exp bls12381_fp2.prod.id n)``,
+        (bls12381_fp2.sum.exp bls12381_fp2.prod.id n)
+Proof
   rpt strip_tac >>
   `fp2_rep bls12381_p (bls12381$f2muls ab n)
     (bls12381_fp2.prod.op aa (fp2_of_pair bls12381_p (n,0)))` by
     metis_tac[bls12381_f2muls_rep] >>
   metis_tac[bls12381_map_g2_iso_curve_numeral_value,
-            bls12381_map_g2_rep_value]);
+            bls12381_map_g2_rep_value]
+QED
 
 (* Construct only small raw arithmetic certificates, then lift them through
    the native representation theorems. No field exponent is evaluated. *)
@@ -3082,8 +3088,8 @@ val bls12381_map_g2_iso_curve_scaled_x =
 val bls12381_map_g2_iso_curve_scaled_y =
   bls12381_map_g2_iso_curve_scaled_values ``iso_3_y_num`` ``27:num``;
 
-val bls12381_map_g2_iso_curve_horner_scale = prove(
-  ``!(r:'a Ring) c0 c1 c2 c3 x k.
+Theorem bls12381_map_g2_iso_curve_horner_scale[local]:
+  !(r:'a Ring) c0 c1 c2 c3 x k.
     c0 IN ring_carrier r /\ c1 IN ring_carrier r /\
     c2 IN ring_carrier r /\ c3 IN ring_carrier r /\
     x IN ring_carrier r /\ k IN ring_carrier r ==>
@@ -3094,8 +3100,10 @@ val bls12381_map_g2_iso_curve_horner_scale = prove(
     ring_add r (ring_mul r c0 k) (ring_mul r
       (ring_add r (ring_mul r c1 k) (ring_mul r
         (ring_add r (ring_mul r c2 k)
-          (ring_mul r (ring_mul r c3 k) x)) x)) x)``,
-  ringLib.RING_TAC);
+          (ring_mul r (ring_mul r c3 k) x)) x)) x)
+Proof
+  ringLib.RING_TAC
+QED
 val bls12381_map_g2_iso_curve_horner_scale_field =
   SIMP_RULE std_ss [fp2_ring_ops]
     (Q.ISPEC `toRing bls12381_fp2`
@@ -3111,8 +3119,8 @@ val bls12381_map_g2_iso_curve_denominator_field =
   SIMP_RULE std_ss [fp2_ring_ops]
     (Q.ISPEC `toRing bls12381_fp2`
       bls12381_map_g2_denominator_factorization);
-val bls12381_map_g2_iso_curve_normalized = prove(
-  ``!x. x IN bls12381_fp2.carrier ==>
+Theorem bls12381_map_g2_iso_curve_normalized:
+  !x. x IN bls12381_fp2.carrier ==>
     bls12381_fp2.prod.op
       (poly_eval bls12381_fp2
         (MAP (fp2_of_pair bls12381_p)
@@ -3138,7 +3146,8 @@ val bls12381_map_g2_iso_curve_normalized = prove(
         bls12381_map_g2_y_den_coefficients) x =
       bls12381_fp2.prod.exp
         (bls12381_map_g2_h (toRing bls12381_fp2)
-          (fp2_of_pair bls12381_p (0,1)) x) 3``,
+          (fp2_of_pair bls12381_p (0,1)) x) 3
+Proof
   gen_tac >> strip_tac >>
   `fp2_of_pair bls12381_p (0,1) IN bls12381_fp2.carrier /\
    bls12381_fp2.prod.op (fp2_of_pair bls12381_p (0,1))
@@ -3165,21 +3174,24 @@ val bls12381_map_g2_iso_curve_normalized = prove(
      fp2_ring_ops] >>
   REPEAT(FIRST_X_ASSUM (fn th =>
     if is_eq(concl th) then kall_tac th else NO_TAC)) >>
-  rpt conj_tac >> fp2_ring_tac);
+  rpt conj_tac >> fp2_ring_tac
+QED
 
-val bls12381_map_g2_iso_curve_normalized_closed = prove(
-  ``!x. x IN bls12381_fp2.carrier ==>
+Theorem bls12381_map_g2_iso_curve_normalized_closed[local]:
+  !x. x IN bls12381_fp2.carrier ==>
     bls12381_map_g2_h (toRing bls12381_fp2)
       (fp2_of_pair bls12381_p (0,1)) x IN bls12381_fp2.carrier /\
     bls12381_map_g2_xn (toRing bls12381_fp2)
       (fp2_of_pair bls12381_p (0,1)) x IN bls12381_fp2.carrier /\
     bls12381_map_g2_yn (toRing bls12381_fp2)
-      (fp2_of_pair bls12381_p (0,1)) x IN bls12381_fp2.carrier``,
+      (fp2_of_pair bls12381_p (0,1)) x IN bls12381_fp2.carrier
+Proof
   metis_tac[bls12381_map_g2_normalized_polys_closed,
-            bls12381_map_g2_imaginary_square]);
+            bls12381_map_g2_imaginary_square]
+QED
 
-val bls12381_map_g2_iso_curve_polys_closed = prove(
-  ``!x. x IN bls12381_fp2.carrier ==>
+Theorem bls12381_map_g2_iso_curve_polys_closed[local]:
+  !x. x IN bls12381_fp2.carrier ==>
     poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
       bls12381_map_g2_x_num_coefficients) x IN bls12381_fp2.carrier /\
     poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
@@ -3187,7 +3199,8 @@ val bls12381_map_g2_iso_curve_polys_closed = prove(
     poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
       bls12381_map_g2_y_num_coefficients) x IN bls12381_fp2.carrier /\
     poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
-      bls12381_map_g2_y_den_coefficients) x IN bls12381_fp2.carrier``,
+      bls12381_map_g2_y_den_coefficients) x IN bls12381_fp2.carrier
+Proof
   gen_tac >> strip_tac >> rpt conj_tac >>
   irule bls12381_map_g2_iso_rep_poly_closed >>
   asm_rewrite_tac[] >>
@@ -3195,42 +3208,49 @@ val bls12381_map_g2_iso_curve_polys_closed = prove(
   asm_simp_tac std_ss
     [GSYM bls12381_map_g2_isogeny_parameters,
      iso_3_x_num_def,iso_3_x_den_def,iso_3_y_num_def,
-     iso_3_y_den_def,MAP,EVERY_DEF]);
+     iso_3_y_den_def,MAP,EVERY_DEF]
+QED
 
-val bls12381_map_g2_iso_curve_denominator_kernel = prove(
-  ``!x. x IN bls12381_fp2.carrier ==>
+Theorem bls12381_map_g2_iso_curve_denominator_kernel:
+  !x. x IN bls12381_fp2.carrier ==>
     ((poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
         bls12381_map_g2_x_den_coefficients) x = bls12381_fp2.sum.id \/
       poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
         bls12381_map_g2_y_den_coefficients) x = bls12381_fp2.sum.id) <=>
      bls12381_map_g2_h (toRing bls12381_fp2)
-       (fp2_of_pair bls12381_p (0,1)) x = bls12381_fp2.sum.id)``,
+       (fp2_of_pair bls12381_p (0,1)) x = bls12381_fp2.sum.id)
+Proof
   gen_tac >> strip_tac >>
   mp_tac (Q.SPEC `x` bls12381_map_g2_iso_curve_normalized) >>
   mp_tac (Q.SPEC `x` bls12381_map_g2_iso_curve_normalized_closed) >>
   asm_simp_tac std_ss [] >> rpt strip_tac >>
   asm_simp_tac std_ss
-    [field_exp_eq_zero,bls12381_map_g2_refinement_field]);
+    [field_exp_eq_zero,bls12381_map_g2_refinement_field]
+QED
 
-val bls12381_map_g2_iso_curve_fraction_x = prove(
-  ``!(r:'a Ring) a h d t.
+Theorem bls12381_map_g2_iso_curve_fraction_x[local]:
+  !(r:'a Ring) a h d t.
     a IN ring_carrier r /\ h IN ring_carrier r /\
     d IN ring_carrier r /\ t IN ring_carrier r /\
     ring_mul r (ring_pow r h 2) d = ring_1 r /\
     ring_mul r (ring_mul r (ring_of_num r 3) h) t = ring_1 r ==>
     ring_mul r a d =
-      ring_mul r (ring_mul r a (ring_of_num r 9)) (ring_pow r t 2)``,
-  rpt gen_tac >> strip_tac >> ringLib.RING_TAC);
-val bls12381_map_g2_iso_curve_fraction_y = prove(
-  ``!(r:'a Ring) b h e t y.
+      ring_mul r (ring_mul r a (ring_of_num r 9)) (ring_pow r t 2)
+Proof
+  rpt gen_tac >> strip_tac >> ringLib.RING_TAC
+QED
+Theorem bls12381_map_g2_iso_curve_fraction_y[local]:
+  !(r:'a Ring) b h e t y.
     b IN ring_carrier r /\ h IN ring_carrier r /\
     e IN ring_carrier r /\ t IN ring_carrier r /\ y IN ring_carrier r /\
     ring_mul r (ring_pow r h 3) e = ring_1 r /\
     ring_mul r (ring_mul r (ring_of_num r 3) h) t = ring_1 r ==>
     ring_mul r y (ring_mul r b e) =
       ring_mul r (ring_mul r y (ring_mul r b (ring_of_num r 27)))
-        (ring_pow r t 3)``,
-  rpt gen_tac >> strip_tac >> ringLib.RING_TAC);
+        (ring_pow r t 3)
+Proof
+  rpt gen_tac >> strip_tac >> ringLib.RING_TAC
+QED
 val bls12381_map_g2_iso_curve_fraction_x_field =
   SIMP_RULE std_ss [fp2_ring_ops]
     (Q.ISPEC `toRing bls12381_fp2` bls12381_map_g2_iso_curve_fraction_x);
@@ -3245,28 +3265,33 @@ val bls12381_map_g2_iso_curve_chart_field =
   SIMP_RULE std_ss [fp2_ring_ops]
     (Q.ISPEC `toRing bls12381_fp2` bls12381_map_g2_isogeny_chart);
 
-val bls12381_map_g2_iso_curve_three_nonzero = prove(
-  ``bls12381_fp2.sum.exp bls12381_fp2.prod.id 3
+Theorem bls12381_map_g2_iso_curve_three_nonzero[local]:
+  bls12381_fp2.sum.exp bls12381_fp2.prod.id 3
        IN bls12381_fp2.carrier /\
     bls12381_fp2.sum.exp bls12381_fp2.prod.id 3 <>
-       bls12381_fp2.sum.id``,
+       bls12381_fp2.sum.id
+Proof
   `fp2_rep bls12381_p (3,0)
     (bls12381_fp2.sum.exp bls12381_fp2.prod.id 3)` by
     (mp_tac(Q.SPEC `3` bls12381_map_g2_numeral_rep) >>
      simp[bls12381_p_def]) >>
   `(3,0) <> bls12381$f2zero` by simp[bls12381Theory.f2zero_def] >>
-  metis_tac[fp2_rep_bls12381_carrier,bls12381_map_g2_zero]);
+  metis_tac[fp2_rep_bls12381_carrier,bls12381_map_g2_zero]
+QED
 
-val bls12381_map_g2_iso_curve_target_a = prove(
-  ``bls12381_g2_a = bls12381_fp2.sum.id``,
+Theorem bls12381_map_g2_iso_curve_target_a[local]:
+  bls12381_g2_a = bls12381_fp2.sum.id
+Proof
   mp_tac bls12381_f2zero_rep >>
-  simp[fp2_rep_def,bls12381Theory.f2zero_def,bls12381_g2_a_def]);
+  simp[fp2_rep_def,bls12381Theory.f2zero_def,bls12381_g2_a_def]
+QED
 
-val bls12381_map_g2_iso_curve_preserves = prove(
-  ``!P.
+Theorem bls12381_map_g2_iso_curve_preserves:
+  !P.
     sw_on_curve bls12381_fp2 bls12381_map_g2_a bls12381_map_g2_b P ==>
     sw_on_curve bls12381_fp2 bls12381_g2_a bls12381_g2_b
-      (bls12381_map_g2_isogeny P)``,
+      (bls12381_map_g2_isogeny P)
+Proof
   Cases
   >- simp[bls12381_map_g2_isogeny_def,sw_on_curve_def] >>
   rename1 `ECAffine x y` >>
@@ -3393,12 +3418,14 @@ val bls12381_map_g2_iso_curve_preserves = prove(
   asm_simp_tac std_ss
     (fp2_closure_rules @
      [sw_on_curve_def,sw_curve_rhs_def,bls12381_map_g2_iso_curve_target_a,
-      field_mult_lzero,field_add_rzero,bls12381_map_g2_refinement_field]));
+      field_mult_lzero,field_add_rzero,bls12381_map_g2_refinement_field])
+QED
 
-val bls12381_map_g2_iso_curve_numeral_nonzero = prove(
-  ``!n. 0 < n /\ n < bls12381_p ==>
+Theorem bls12381_map_g2_iso_curve_numeral_nonzero[local]:
+  !n. 0 < n /\ n < bls12381_p ==>
     bls12381_fp2.sum.exp bls12381_fp2.prod.id n IN bls12381_fp2.carrier /\
-    bls12381_fp2.sum.exp bls12381_fp2.prod.id n <> bls12381_fp2.sum.id``,
+    bls12381_fp2.sum.exp bls12381_fp2.prod.id n <> bls12381_fp2.sum.id
+Proof
   rpt strip_tac >>
   `fp2_rep bls12381_p (n,0)
     (bls12381_fp2.sum.exp bls12381_fp2.prod.id n)` by
@@ -3406,21 +3433,24 @@ val bls12381_map_g2_iso_curve_numeral_nonzero = prove(
      asm_simp_tac std_ss [MOD_LESS]) >>
   `(n,0) <> bls12381$f2zero` by
     simp[bls12381Theory.f2zero_def] >>
-  metis_tac[fp2_rep_bls12381_carrier,bls12381_map_g2_zero]);
-val bls12381_map_g2_iso_curve_unscale = prove(
-  ``!a k. a IN bls12381_fp2.carrier /\ k IN bls12381_fp2.carrier /\
+  metis_tac[fp2_rep_bls12381_carrier,bls12381_map_g2_zero]
+QED
+Theorem bls12381_map_g2_iso_curve_unscale[local]:
+  !a k. a IN bls12381_fp2.carrier /\ k IN bls12381_fp2.carrier /\
       k <> bls12381_fp2.sum.id ==>
     a = bls12381_fp2.prod.op (bls12381_fp2.prod.op a k)
-      ((Invertibles bls12381_fp2.prod).inv k)``,
+      ((Invertibles bls12381_fp2.prod).inv k)
+Proof
   rpt strip_tac >>
   `(Invertibles bls12381_fp2.prod).inv k IN bls12381_fp2.carrier /\
    bls12381_fp2.prod.op k ((Invertibles bls12381_fp2.prod).inv k) =
      bls12381_fp2.prod.id` by
     metis_tac[bls12381_map_g2_inverse_properties] >>
   asm_simp_tac std_ss
-    [field_mult_assoc,field_mult_rone,bls12381_map_g2_refinement_field]);
-val bls12381_map_g2_iso_curve_rational_normalized = prove(
-  ``!x. x IN bls12381_fp2.carrier ==>
+    [field_mult_assoc,field_mult_rone,bls12381_map_g2_refinement_field]
+QED
+Theorem bls12381_map_g2_iso_curve_rational_normalized:
+  !x. x IN bls12381_fp2.carrier ==>
     poly_eval bls12381_fp2 (MAP (fp2_of_pair bls12381_p)
       bls12381_map_g2_x_num_coefficients) x =
       bls12381_fp2.prod.op
@@ -3434,7 +3464,8 @@ val bls12381_map_g2_iso_curve_rational_normalized = prove(
         (bls12381_map_g2_yn (toRing bls12381_fp2)
           (fp2_of_pair bls12381_p (0,1)) x)
         ((Invertibles bls12381_fp2.prod).inv
-          (bls12381_fp2.sum.exp bls12381_fp2.prod.id 27))``,
+          (bls12381_fp2.sum.exp bls12381_fp2.prod.id 27))
+Proof
   gen_tac >> strip_tac >>
   map_every assume_tac
     [MATCH_MP (Q.SPEC `9` bls12381_map_g2_iso_curve_numeral_nonzero)
@@ -3456,16 +3487,9 @@ val bls12381_map_g2_iso_curve_rational_normalized = prove(
       bls12381_map_g2_y_num_coefficients) x`,
      `bls12381_fp2.sum.exp bls12381_fp2.prod.id 27`]
     bls12381_map_g2_iso_curve_unscale) >>
-  asm_simp_tac std_ss []);
+  asm_simp_tac std_ss []
+QED
 
-val _ = save_thm("bls12381_map_g2_iso_curve_normalized",
-  bls12381_map_g2_iso_curve_normalized);
-val _ = save_thm("bls12381_map_g2_iso_curve_rational_normalized",
-  bls12381_map_g2_iso_curve_rational_normalized);
-val _ = save_thm("bls12381_map_g2_iso_curve_denominator_kernel",
-  bls12381_map_g2_iso_curve_denominator_kernel);
-val _ = save_thm("bls12381_map_g2_iso_curve_preserves",
-  bls12381_map_g2_iso_curve_preserves);
 
 (* Lift homogeneous Horner evaluation through canonical Fp2 coordinates,
    retaining quotient semantics at infinity and each zero denominator. *)
@@ -3482,8 +3506,8 @@ fun fp2_horner_scaled_tac horner_rep =
     [bls12381_map_g2_refinement_field, field_mult_rzero, field_add_rzero]) >>
   fp2_ring_tac;
 
-val bls12381_map_g2_iso_rep_horner3_scaled = prove(
-  ``fp2_rep bls12381_p c0 cc0 /\ fp2_rep bls12381_p c1 cc1 /\
+Theorem bls12381_map_g2_iso_rep_horner3_scaled[local]:
+  fp2_rep bls12381_p c0 cc0 /\ fp2_rep bls12381_p c1 cc1 /\
     fp2_rep bls12381_p c2 cc2 /\ fp2_rep bls12381_p c3 cc3 /\
     qq IN bls12381_fp2.carrier /\
     fp2_rep bls12381_p x (bls12381_fp2.prod.op zz qq) /\
@@ -3493,10 +3517,12 @@ val bls12381_map_g2_iso_rep_horner3_scaled = prove(
         [z; bls12381$f2mul z z;
          bls12381$f2mul (bls12381$f2mul z z) z] x)
       (bls12381_fp2.prod.op (bls12381_fp2.prod.exp zz 3)
-        (poly_eval bls12381_fp2 [cc0;cc1;cc2;cc3] qq))``,
-  fp2_horner_scaled_tac bls12381_map_g2_horner3_rep);
-val bls12381_map_g2_iso_rep_horner2_scaled = prove(
-  ``fp2_rep bls12381_p c0 cc0 /\ fp2_rep bls12381_p c1 cc1 /\
+        (poly_eval bls12381_fp2 [cc0;cc1;cc2;cc3] qq))
+Proof
+  fp2_horner_scaled_tac bls12381_map_g2_horner3_rep
+QED
+Theorem bls12381_map_g2_iso_rep_horner2_scaled[local]:
+  fp2_rep bls12381_p c0 cc0 /\ fp2_rep bls12381_p c1 cc1 /\
     fp2_rep bls12381_p c2 cc2 /\ qq IN bls12381_fp2.carrier /\
     fp2_rep bls12381_p x (bls12381_fp2.prod.op zz qq) /\
     fp2_rep bls12381_p z zz ==>
@@ -3505,8 +3531,10 @@ val bls12381_map_g2_iso_rep_horner2_scaled = prove(
         [z; bls12381$f2mul z z;
          bls12381$f2mul (bls12381$f2mul z z) z] x)
       (bls12381_fp2.prod.op (bls12381_fp2.prod.exp zz 2)
-        (poly_eval bls12381_fp2 [cc0;cc1;cc2] qq))``,
-  fp2_horner_scaled_tac bls12381_map_g2_horner2_rep);
+        (poly_eval bls12381_fp2 [cc0;cc1;cc2] qq))
+Proof
+  fp2_horner_scaled_tac bls12381_map_g2_horner2_rep
+QED
 
 val bls12381_map_g2_iso_rep_coefficients = SIMP_RULE std_ss
   [EVERY_APPEND, EVERY_DEF, iso_3_x_num_def, iso_3_x_den_def,
@@ -3553,8 +3581,8 @@ val bls12381_map_g2_iso_rep_yden =
 
 val bls12381_map_g2_iso_rep_polys_closed =
   SPEC ``q:num list`` bls12381_map_g2_iso_curve_polys_closed;
-val bls12381_map_g2_iso_rep_output_algebra = prove(
-  ``!(r:'a Ring) z a b c d v.
+Theorem bls12381_map_g2_iso_rep_output_algebra[local]:
+  !(r:'a Ring) z a b c d v.
     z IN ring_carrier r /\ a IN ring_carrier r /\
     b IN ring_carrier r /\ c IN ring_carrier r /\
     d IN ring_carrier r /\ v IN ring_carrier r ==>
@@ -3567,14 +3595,16 @@ val bls12381_map_g2_iso_rep_output_algebra = prove(
       ring_mul r (ring_pow r z 7) (ring_mul r (ring_mul r v c) b) /\
     ring_mul r (ring_mul r (ring_mul r (ring_pow r z 2) b) z)
       (ring_mul r (ring_mul r (ring_pow r z 3) d) z) =
-      ring_mul r (ring_pow r z 7) (ring_mul r b d)``,
-  ringLib.RING_TAC);
+      ring_mul r (ring_pow r z 7) (ring_mul r b d)
+Proof
+  ringLib.RING_TAC
+QED
 val bls12381_map_g2_iso_rep_output_field = SIMP_RULE std_ss
   [fp2_ring_ops]
   (Q.ISPEC `toRing bls12381_fp2`
     bls12381_map_g2_iso_rep_output_algebra);
-val bls12381_map_g2_iso_rep_scaled_coordinates = prove(
-  ``u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier /\
+Theorem bls12381_map_g2_iso_rep_scaled_coordinates[local]:
+  u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier /\
     fp2_rep bls12381_p x (bls12381_fp2.prod.op zz u) /\
     fp2_rep bls12381_p y (bls12381_fp2.prod.op zz v) /\
     fp2_rep bls12381_p z zz ==>
@@ -3598,7 +3628,8 @@ val bls12381_map_g2_iso_rep_scaled_coordinates = prove(
          (bls12381_fp2.prod.op k
            (bls12381_fp2.prod.op (bls12381_fp2.prod.op v yn) xd)) /\
        fp2_rep bls12381_p (SND (SND out))
-         (bls12381_fp2.prod.op k (bls12381_fp2.prod.op xd yd))``,
+         (bls12381_fp2.prod.op k (bls12381_fp2.prod.op xd yd))
+Proof
   strip_tac >>
   `zz IN bls12381_fp2.carrier` by
     metis_tac[fp2_rep_bls12381_carrier] >>
@@ -3622,30 +3653,35 @@ val bls12381_map_g2_iso_rep_scaled_coordinates = prove(
     irule bls12381_map_g2_iso_rep_xnum,
     irule bls12381_map_g2_iso_rep_xden,
     irule bls12381_map_g2_iso_rep_ynum,
-    irule bls12381_map_g2_iso_rep_yden]));
+    irule bls12381_map_g2_iso_rep_yden])
+QED
 
-val bls12381_map_g2_iso_rep_ratio = prove(
-  ``a IN bls12381_fp2.carrier /\ d IN bls12381_fp2.carrier /\
+Theorem bls12381_map_g2_iso_rep_ratio[local]:
+  a IN bls12381_fp2.carrier /\ d IN bls12381_fp2.carrier /\
     e IN bls12381_fp2.carrier /\ d <> bls12381_fp2.sum.id /\
     e <> bls12381_fp2.sum.id ==>
     bls12381_fp2.prod.op (bls12381_fp2.prod.op e a)
       ((Invertibles bls12381_fp2.prod).inv
         (bls12381_fp2.prod.op e d)) =
-    bls12381_fp2.prod.op a ((Invertibles bls12381_fp2.prod).inv d)``,
+    bls12381_fp2.prod.op a ((Invertibles bls12381_fp2.prod).inv d)
+Proof
   metis_tac[field_div_cancel, field_div_def, field_nonzero_eq,
-    bls12381_map_g2_refinement_field]);
-val bls12381_map_g2_iso_rep_lift = prove(
-  ``fp2_rep bls12381_p x xx /\ fp2_rep bls12381_p y yy /\
+    bls12381_map_g2_refinement_field]
+QED
+Theorem bls12381_map_g2_iso_rep_lift[local]:
+  fp2_rep bls12381_p x xx /\ fp2_rep bls12381_p y yy /\
     fp2_rep bls12381_p z zz /\
     sw_projective_rep bls12381_fp2 bls12381_g2_a bls12381_g2_b
-      (xx,yy,zz) P ==> bls12381_g2_rep (x,y,z) P``,
+      (xx,yy,zz) P ==> bls12381_g2_rep (x,y,z) P
+Proof
   strip_tac >> Cases_on `z = bls12381$f2zero` >>
   asm_simp_tac std_ss [bls12381_g2_rep_def]
   >- metis_tac[bls12381_g2_coordinate_zero, sw_projective_rep_def,
        sw_projective_to_point_def] >>
-  metis_tac[]);
-val bls12381_map_g2_iso_rep_fraction = prove(
-  ``a IN bls12381_fp2.carrier /\ b IN bls12381_fp2.carrier /\
+  metis_tac[]
+QED
+Theorem bls12381_map_g2_iso_rep_fraction[local]:
+  a IN bls12381_fp2.carrier /\ b IN bls12381_fp2.carrier /\
     d IN bls12381_fp2.carrier /\ e IN bls12381_fp2.carrier /\
     k IN bls12381_fp2.carrier /\ k <> bls12381_fp2.sum.id /\
     fp2_rep bls12381_p x
@@ -3667,7 +3703,8 @@ val bls12381_map_g2_iso_rep_fraction = prove(
          (bls12381_fp2.prod.op a
            ((Invertibles bls12381_fp2.prod).inv d))
          (bls12381_fp2.prod.op b
-           ((Invertibles bls12381_fp2.prod).inv e)))``,
+           ((Invertibles bls12381_fp2.prod).inv e)))
+Proof
   strip_tac >>
   Cases_on `d = bls12381_fp2.sum.id`
   >- (`bls12381_fp2.prod.op k (bls12381_fp2.prod.op d e) =
@@ -3698,32 +3735,39 @@ val bls12381_map_g2_iso_rep_fraction = prove(
      bls12381_map_g2_refinement_field]) >>
   asm_simp_tac std_ss [sw_on_curve_def] >>
   metis_tac[bls12381_map_g2_iso_rep_ratio, field_mult_comm,
-    bls12381_map_g2_refinement_field]);
+    bls12381_map_g2_refinement_field]
+QED
 
-val bls12381_map_g2_iso_rep_mul_zero = prove(
-  ``!a. bls12381$f2mul a bls12381$f2zero = bls12381$f2zero /\
-        bls12381$f2mul bls12381$f2zero a = bls12381$f2zero``,
+Theorem bls12381_map_g2_iso_rep_mul_zero[local]:
+  !a. bls12381$f2mul a bls12381$f2zero = bls12381$f2zero /\
+        bls12381$f2mul bls12381$f2zero a = bls12381$f2zero
+Proof
   gen_tac >> PairCases_on `a` >> simp[f2mul_def, f2zero_def, fmul_def,
-    fadd_def, fsub_def, LET_THM]);
-val bls12381_map_g2_iso_rep_infinity = prove(
-  ``!x y. bls12381_g2_rep
-      (iso_map_g2 (x,y,bls12381$f2zero)) ECInfinity``,
+    fadd_def, fsub_def, LET_THM]
+QED
+Theorem bls12381_map_g2_iso_rep_infinity[local]:
+  !x y. bls12381_g2_rep
+      (iso_map_g2 (x,y,bls12381$f2zero)) ECInfinity
+Proof
   simp[iso_map_g2_def, LET_THM, bls12381_map_g2_iso_rep_mul_zero,
-    bls12381_g2_rep_infinity]);
-val bls12381_map_g2_iso_rep_unscale = prove(
-  ``xx IN bls12381_fp2.carrier /\ zz IN bls12381_fp2.carrier /\
+    bls12381_g2_rep_infinity]
+QED
+Theorem bls12381_map_g2_iso_rep_unscale[local]:
+  xx IN bls12381_fp2.carrier /\ zz IN bls12381_fp2.carrier /\
     zz <> bls12381_fp2.sum.id ==>
     bls12381_fp2.prod.op zz
       (bls12381_fp2.prod.op xx
-        ((Invertibles bls12381_fp2.prod).inv zz)) = xx``,
+        ((Invertibles bls12381_fp2.prod).inv zz)) = xx
+Proof
   strip_tac >>
   `(Invertibles bls12381_fp2.prod).inv zz IN bls12381_fp2.carrier` by
     metis_tac[field_inv_element, field_nonzero_eq,
       bls12381_map_g2_refinement_field] >>
   metis_tac[field_mult_linv_assoc, field_mult_comm,
-    field_nonzero_eq, bls12381_map_g2_refinement_field]);
-val bls12381_map_g2_iso_rep_isogeny_fraction = prove(
-  ``u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier ==>
+    field_nonzero_eq, bls12381_map_g2_refinement_field]
+QED
+Theorem bls12381_map_g2_iso_rep_isogeny_fraction[local]:
+  u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier ==>
     bls12381_map_g2_isogeny (ECAffine u v) =
     let xn = poly_eval bls12381_fp2
           (MAP (fp2_of_pair bls12381_p)
@@ -3742,24 +3786,27 @@ val bls12381_map_g2_iso_rep_isogeny_fraction = prove(
          (bls12381_fp2.prod.op xn
            ((Invertibles bls12381_fp2.prod).inv xd))
          (bls12381_fp2.prod.op (bls12381_fp2.prod.op v yn)
-           ((Invertibles bls12381_fp2.prod).inv yd))``,
+           ((Invertibles bls12381_fp2.prod).inv yd))
+Proof
   strip_tac >>
   imp_res_tac bls12381_map_g2_iso_rep_polys_closed >>
   rw[bls12381_map_g2_isogeny_def, LET_THM] >>
   metis_tac[field_mult_assoc, field_inv_element, field_nonzero_eq,
-    bls12381_map_g2_refinement_field]);
+    bls12381_map_g2_refinement_field]
+QED
 
 (* The image-on-curve premise is intentional. The independent preservation
    theorem discharges it when this representation lemma is integrated. *)
-val bls12381_map_g2_iso_rep_scaled = prove(
-  ``u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier /\
+Theorem bls12381_map_g2_iso_rep_scaled[local]:
+  u IN bls12381_fp2.carrier /\ v IN bls12381_fp2.carrier /\
     fp2_rep bls12381_p x (bls12381_fp2.prod.op zz u) /\
     fp2_rep bls12381_p y (bls12381_fp2.prod.op zz v) /\
     fp2_rep bls12381_p z zz /\ zz <> bls12381_fp2.sum.id /\
     sw_on_curve bls12381_fp2 bls12381_g2_a bls12381_g2_b
       (bls12381_map_g2_isogeny (ECAffine u v)) ==>
     bls12381_g2_rep (iso_map_g2 (x,y,z))
-      (bls12381_map_g2_isogeny (ECAffine u v))``,
+      (bls12381_map_g2_isogeny (ECAffine u v))
+Proof
   strip_tac >>
   `zz IN bls12381_fp2.carrier` by
     metis_tac[fp2_rep_bls12381_carrier] >>
@@ -3786,17 +3833,19 @@ val bls12381_map_g2_iso_rep_scaled = prove(
   qpat_x_assum
     `sw_on_curve _ _ _ (bls12381_map_g2_isogeny _)` mp_tac >>
   asm_simp_tac std_ss
-    [bls12381_map_g2_iso_rep_isogeny_fraction, LET_THM]);
+    [bls12381_map_g2_iso_rep_isogeny_fraction, LET_THM]
+QED
 
-val bls12381_map_g2_iso_rep_actual = prove(
-  ``fp2_rep bls12381_p x xx /\ fp2_rep bls12381_p y yy /\
+Theorem bls12381_map_g2_iso_rep_actual:
+  fp2_rep bls12381_p x xx /\ fp2_rep bls12381_p y yy /\
     fp2_rep bls12381_p z zz /\
     sw_projective_rep bls12381_fp2 bls12381_map_g2_a
       bls12381_map_g2_b (xx,yy,zz) P /\
     sw_on_curve bls12381_fp2 bls12381_g2_a bls12381_g2_b
       (bls12381_map_g2_isogeny P) ==>
     bls12381_g2_rep (iso_map_g2 (x,y,z))
-      (bls12381_map_g2_isogeny P)``,
+      (bls12381_map_g2_isogeny P)
+Proof
   strip_tac >> Cases_on `P`
   >- (`zz = bls12381_fp2.sum.id` by
         metis_tac[sw_projective_rep_infinity,
@@ -3814,10 +3863,9 @@ val bls12381_map_g2_iso_rep_actual = prove(
     metis_tac[bls12381_map_g2_iso_rep_unscale] >>
   mp_tac (Q.INST [`u` |-> `u`, `v` |-> `v`, `zz` |-> `zz`]
     bls12381_map_g2_iso_rep_scaled) >>
-  asm_rewrite_tac[]);
+  asm_rewrite_tac[]
+QED
 
-val _ = save_thm ("bls12381_map_g2_iso_rep_actual",
-  bls12381_map_g2_iso_rep_actual);
 
 Theorem bls12381_iso_map_g2_rep:
   fp2_rep bls12381_p x xx /\ fp2_rep bls12381_p y yy /\

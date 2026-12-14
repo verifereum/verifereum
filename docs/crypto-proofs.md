@@ -79,6 +79,13 @@ instantiations and availability/charge facts remain explicit at each client.
 The witness premise is discharged into the exported implication, preserving
 the existing caller-state conditions and separation-logic model.
 
+`vfmCryptoCall` owns the shared `step_precompile_exception_exact` and
+`SPEC_Call_precompile_exception` settlement proofs. Their exception guard
+allows only `OutOfGas` or `KZGProofError`, excluding REVERT. The existing
+OutOfGas and KZG client rules remain instances with unchanged public
+statements; rollback, forwarded-gas burn and caller restoration are not
+reproved in parallel chains.
+
 The large group-operation theories expose their representation/closure,
 polynomial-chart, complete-operation and scalar-loop stages as cohesive
 sections. Scalar accumulator steps reuse the existing binary-exponent facts;
@@ -209,235 +216,95 @@ part of the exported statements.
 
 ## Verification
 
-Observed with Poly/ML 5.9.2, ARM64, and the HOL revision above:
+### Rebased proof baseline
 
-- The declared HOL toolchain built successfully using holbuild 0.14.77.
-- Primary holbuild 0.15.41 replay and fresh artifact checks also passed
-  `bn254TwistCardinalityTheory`, `bls12381TwistCardinalityTheory` and
-  `pairingTwistMorphismsTheory`. Their full-cardinality results are proved
-  prerequisites, not assumptions retained in the subgroup/API contracts.
-- Primary holbuild replay also passed the full G2 map, its primitive contract,
-  both-map CALL theory, extension embeddings and all actual BN Frobenius/
-  conjugation bridges. Native and primary replay passed the closed BLS raw
-  pairing, byte API, EVM and CALL graph and the fixed-model KZG verifier,
-  point-evaluation and CALL graph. Honest-polynomial completeness is closed
-  using the genuine independent bilinearity theorem, through actual verifier
-  acceptance and the supplied-encoding point-evaluation state contract.
-- Native HOL replay passed for the checked results in the theorem map.
-  Primary holbuild 0.15.41 replay and fresh checks passed for the foundational
-  field, conversion, quadratic-additive, byte/codec and boundary theories with
-  an explicit 30-second tactic allowance and optional theory-module cache
-  writes disabled. Additional primary-harness build/check runs passed for the
-  BN/P256/K1 CALL roots, K1 GLV/recovery, BLS G1 API, degree-12 multiplication
-  and final exponentiation, both complete polynomial inverses/divisions,
-  G1 mapping and degree-12 boundary cases. Advanced replay used an explicit
-  3600-second tactic allowance; no proof step was skipped. The stable-source
-  snapshot for parallel replay avoided the upstream build's per-project lock.
-- Subsequent primary replay/check passed the complete BN Miller/correction
-  refinement, fixed mathematical EIP-197 contract and closed CALL clients.
-  A fresh consumer derived the total fixed-spec byte equation, exact EVM and
-  CALL contracts and a genuine BN independent-model nonidentity witness,
-  printing `FRESH_BN_CLOSED_CONSUMER_OK`.
-- `tests/cryptoBoundaryScript.sml` evaluated actual executable APIs inside HOL:
-  byte endianness/right-padding/truncation, BLS zero/max/noncanonical field
-  elements, wrong lengths, coefficient order, BN254 infinity/inverses,
-  off-curve/noncanonical coordinates, and zero/one/order/order-plus-one scalars.
-  These are regressions, not universal arithmetic correctness proofs.
-- `tests/cryptoPrecompileBoundaryScript.sml` checked actual empty-input ECADD
-  and ECMUL execution at gas budgets 149/150 and 5999/6000, including exact
-  termination constructors, charges and the 64-byte infinity result.
-- `tests/cryptoP256BoundaryScript.sml` checked actual valid and high-s
-  signatures, scalar/key/false-signature rejection, 159/161-byte inputs,
-  gas 6899/6900 and exact results.
-- `tests/cryptoK1BoundaryScript.sml` checked actual secret-one recovery,
-  high-s/parity equivalence, infinity/nonresidue rejection, invalid v/scalars,
-  2999/3000 gas, suffix handling, partial-word padding and old return data.
-- `tests/cryptoBlsCompressedBoundaryScript.sml` checked both generator signs,
-  canonical infinity, malformed flags/lengths, x=p and wrong-subgroup rejection.
-- `tests/cryptoBlsApiBoundaryScript.sml` checked both groups' full-curve ADD
-  versus subgroup-checked MSM, zero-scalar validation, order-plus-one scalars,
-  cancellation, infinity, malformed/noncanonical input and exact ADD gas
-  thresholds 374/375 and 599/600.
-- `tests/cryptoBn254G2BoundaryScript.sml` exposed a reachable equal-input
-  mixed-addition error using a valid full-twist point and scalar 22699.
-  The intended nonidentity result failed before the repair and passed after
-  it; equal/opposite/infinity and zero/one boundaries also passed. The
-  regression is retained alongside the universal full-twist refinement.
-- `tests/cryptoDegree12BoundaryScript.sml` checked actual BN inversion of
-  `1+W` against the independently derived remainder-65 inverse and its product
-  identity, both sparse-modulus `W^12` reductions, and BLS inverses of `W`
-  and `1+W`. These exercise long EEA execution, coefficient positions and
-  safe final extraction rather than only zero/one identities.
-- `tests/cryptoBlsMapBoundaryScript.sml` checked the unchanged published
-  [G1](https://raw.githubusercontent.com/ethereum/EIPs/66cf1f2ba4455873a82a59798baa28684d957528/assets/eip-2537/map_fp_to_G1_bls.json)
-  and [G2](https://raw.githubusercontent.com/ethereum/EIPs/66cf1f2ba4455873a82a59798baa28684d957528/assets/eip-2537/map_fp2_to_G2_bls.json)
-  field-element vectors: exact 128/256-byte outputs, input-width rejection,
-  both quadratic coefficient bounds, nonzero high padding, gas thresholds
-  5499/5500 and 23799/23800, and charge-before-invalid-input behavior.
-  Proof evaluation uses explicit `word8` inputs/outputs and word-dimension
-  normalization; no implementation or specification changed for the vectors.
-  This runtime G2 conformance case is not a universal G2 mapping proof.
-- `tests/cryptoKzgBoundaryScript.sml` checked a valid infinity opening and
-  an actually false opening, gas 49999/50000, 191/193-byte pre-charge failure,
-  charged hash/scalar/flag/subgroup/proof rejection, exact 64-byte success
-  output and preservation of old return data on failure.
-- A fresh standalone runtime smoke checked the pinned EIP-2537 nonidentity
-  pairing vector (encoded false) and the two-pair inverse cancellation vector
-  (encoded true), byte-for-byte. This is conformance evidence, not a universal
-  bilinearity or nondegeneracy proof.
-- `tests/cryptoPairingBoundaryScript.sml` passed the published false and
-  cancellation vectors, infinity, empty/malformed/noncanonical/subgroup
-  rejection, gas 70299/70300 and 102899/102900, and paid invalid-input charge.
-  BN cases cover empty/infinity gas 44999/45000 and 78999/79000, plus the
-  floor-based charge and exceptional rejection of 191/193-byte inputs.
-- A fresh HOL process loaded 115 coherent built proof/regression theories and
-  checked every exported entry for empty hypotheses, only standard
-  `DISK_THM` loading tags, no axioms beyond the initial Boolean foundation,
-  and no newly declared axioms. The concrete `(1,2)` BN254 client derived
-  the zero/one/order/order-plus-one ECMUL equations. Both unconditional map
-  refinements derived the published vectors' independent mathematical
-  specification equations. A genuinely polymorphic cocycle-word theorem was
-  also instantiated with the actual BLS G2 point group, GT and Frobenius
-  endomorphism using typed variable substitution, with the generic map
-  parameter eliminated. Fixed BN/BLS byte, EVM and CALL contracts, raw BLS
-  batches and both independent-model nonidentity witnesses were derived.
-  Exact consumers checked both universal bilinearity predicates, two-sided
-  nondegeneracy conclusions, and all five forward/reverse/signed normalization
-  identities with their original source domains. KZG consumers checked the
-  fixed public equation, encoded opening, validity, EVM and CALL contracts,
-  plus one setup scalar before all polynomials/evaluation points and an
-  actual-verifier specialization at `tau=z`. No external refinement or
-  bilinearity premise remains. It printed
-  `FRESH_CRYPTO_CONSUMER_OK theories=115` in 12.43 seconds.
-  This is a theorem provenance/assumption audit, not a kernel audit.
+The reviewed proof baseline is `ad93c70a5`, based on `develop`
+`065ad4d6dd4de8a3a9c82ae1a323de91cd31bff8`. Its toolchain is
+HOL `5da890e716bb47caff1dd1adb23f074a83dd9ec2`, Poly/ML 5.9.2, ARM64.
+The results below distinguish that rebased source from earlier development.
 
-The complete native aggregate passed with the freshly built pinned HOL installation:
+| Source snapshot | Check | Observed result |
+| --- | --- | --- |
+| Rebased proof baseline `ad93c70a5` | Complete native `verifereumTheory.uo` dependency graph | Passed; the initial serial run reached its command deadline, and the resumed two-worker build completed all remaining targets. |
+| Rebased proof baseline `ad93c70a5` | Fresh HOL process loading the aggregate, then evaluating all four curves' inverses and the BN254 full-twist `[22699]` regression | Passed. |
+| Rebased proof baseline `ad93c70a5` | Primary `holbuild` replay and full EEST execution suite | Not run for this baseline snapshot; subsequent cleanup verification is recorded below. |
+
+From the repository root, with `HOL` set to the installation matching the
+pin in `holproject.toml`, the native aggregate command is:
 
 ```sh
-# In the repository root
-HOL=/home/ubuntu/verifereum/.cache-holbuild/hol-toolchains/35942a809125bbbc5f92e36a8929e7e26cafdc887d57ed1d657fe8c9699950d6/hol
 "$HOL/bin/Holmake" --nolmbc --no-project --rebuild=cachekey \
-  --heap-size=1536 -j1 verifereumTheory.uo
+  --heap-size=1536 -j2 -k verifereumTheory.uo
 ```
 
-The complete aggregate also passed primary replay and checks using
-holbuild 0.15.41:
+`--rebuild=cachekey` propagates ancestor changes to native dependent theories.
+The aggregate imports the new proof and boundary theories; a successful
+aggregate build therefore checks their reachable proof graph, not merely
+the executable curve definitions. Boundary evaluations supplement rather
+than replace the universal refinement theorems.
+
+Fresh-process interface comparisons inspect fully typed constant identities,
+types and conclusions, and check kernel hypotheses. Empty hypotheses or
+ordinary disk-loading tags alone do not certify the absence of transitive
+axiom/oracle dependencies or establish kernel soundness.
+
+### Post-review cleanup based on `ad93c70a5`
+
+The shared exceptional-CALL proof and modern map theorem declarations passed
+the complete native aggregate command above at the same HOL pin.
+Fresh-process snapshots of `vfmCryptoCall`, `vfmKzgCall` and
+`bls12381MapG2Refinement` preserved all 116 preceding exported conclusions
+exactly, including their types and constant identities. All preceding and new
+exports had empty kernel hypotheses. The only added exports were
+`vfmCryptoCall.step_precompile_exception_exact` and
+`vfmCryptoCall.SPEC_Call_precompile_exception`; the five map exports were
+retained, not made local.
+
+Before and after replay, a fresh aggregate-loaded HOL process executed
+ordinary transactions whose contract CALLs transferred value to ECMUL with
+insufficient gas or point evaluation with an invalid length. Both errors
+returned caller flag zero and empty returndata, restored the contract's
+balance, and left the precompile target uncredited. Increasing requested
+forwarded gas by 100 increased consumed transaction gas by exactly 100 in
+both cases. The caller continued and stored the observed flag and returndata
+size, distinguishing handled failure from aborting the outer transaction.
+
+The subsequent primary aggregate rebuild passed with holbuild 0.15.41 at the
+same HOL pin, with proof-step checks enabled and an explicit 3600-second
+per-step allowance:
 
 ```sh
-HOLBUILD=/tmp/verifereum-proof-holbuild/bin/holbuild
-CACHE=/home/ubuntu/verifereum/.cache-holbuild
-"$HOLBUILD" --cache-dir "$CACHE" -j1 --max-heap 1536 \
+"$HOLBUILD" --cache-dir "$CACHE" -j2 --max-heap 1536 \
   build --skip-checkpoints --tactic-timeout 3600 verifereumTheory
-"$HOLBUILD" --cache-dir "$CACHE" -j1 --max-heap 1536 check \
-  bls12381MapG2RefinementTheory cryptoDegree12BlsInverseTheory \
-  cryptoDegree12InverseTheory vfmProgCallTheory vfmPairingCallTheory \
-  vfmKzgCallTheory verifereumTheory
 ```
 
-Native dependent replay uses `--rebuild=cachekey` when an ancestor theory
-changes. After the directory reorganization, cached native dependencies still
-referenced the old source locations. Obsolete moved-theory artifacts in
-`util/.hol/objs` and `prog/.hol/objs`, together with the project's generated
-`.hol/make-deps` caches, were removed before the successful aggregate replay.
-Theory UID checks remained enabled.
+Here `HOLBUILD` selects the compatible executable and `CACHE` its shared
+cache. The default PATH installation, holbuild 0.13.64, was too old for the
+project's minimum version. The build again stalled on optional theory-module
+cache writes; temporarily removing write permissions from that store and its
+lock files allowed the rebuild to complete. Every original permission mode
+was restored and verified afterward. No proof step or kernel check was
+disabled, and no implementation or toolchain pin was changed.
 
-The reorganization was also checked in a fresh pinned HOL process across
-146 affected and aggregate-imported theories. Canonical serialization of the
-fully typed statements, kernel hypotheses and axiom tags preserved all 4,915
-original exported results exactly: no removed or changed results. The only
-additions were `cryptoDegree12BlsInverse.bls_inverse_coprime_update` and
-`cryptoDegree12BlsInverse.bls_inverse_modular_scale`, giving 4,917 results.
-Every result had empty kernel hypotheses and axiom tags; the encoder rejected
-oracle tags other than the normal `DISK_THM` loading tag. This checks exported
-theorem preservation and provenance, not the soundness of the HOL kernel.
-
-The subsequent shared-proof pass replayed the complete native aggregate at
-the same HOL pin. A fresh-process comparison covered 183 project theories
-and preserved all 11,667 original exported results: identical fully typed
-conclusions, kernel hypotheses and axiom tags, with no nonstandard oracle
-tags. Its only additions were `cryptoBytes.fixed_width_stream_acc_refinement`,
-`cryptoBytes.fixed_width_stream_valid`, `cryptoBytes.num_of_be_bytes_eq_zero`
-and `vfmCryptoCall.precompile_failure_charge_bound`.
-
-Fresh concrete consumers also proved G1/G2 scalar-stream ordering with a
-nonempty initial accumulator and distinct scalar values, and rejection of
-trailing incomplete chunks, both before and after the shared-proof changes.
-The existing crypto boundary theories replayed with the aggregate. This pass
-did not rerun primary holbuild or the full EEST suite. Pre-existing suspended
-framework obligations, including transaction/account and generic CALL frame
-obligations, remain; aggregate success does not claim their full discharge.
-
-The arithmetic, pairing, proof-robustness and import cleanup also passed the
-complete native aggregate at the same pin. Fresh-process comparison across
-183 project theories preserved all 11,671 preceding exported results exactly,
-including their fully typed conclusions, hypotheses and axiom tags. Only the
-three shared embedding lemmas described above were added. The cleanup removed
-109 redundant explicit ancestor opens and nine redundant theory reopens;
-their retained transitive ancestry still supplies the required load closure.
-
-Before/after fresh consumers derived the concrete BN254 `(1,2)` scalar
-contracts at zero, one, the group order and order-plus-one; checked G1/G2
-stream ordering/truncated-chunk rejection; and evaluated the published BLS
-false/cancellation pairing vectors. The same primary-build, full-EEST and
-pre-existing suspended-obligation limitations stated above apply.
-
-The review-driven naming, local-theorem syntax and indentation fixes passed
-the complete native aggregate, rebuilding 135 theories. Fresh-process typed
-snapshots of all 11,674 exports across 183 project theories were identical
-before and after: no changed or removed statements, hypotheses or axiom tags.
-Fresh clients also derived the G2 infinity-addition representation contract
-and evaluated the published BLS false/cancellation pairing vectors before
-and after these fixes. The same verification limitations above remain.
-
-The dead-weight cleanup removed the two generic fixed-width stream lemmas
-and replaced their four uses with direct inductions over the existing
-decoder/grammar equations, following the pairing decoder proof pattern.
-It also removed the unused duplicate signed parameter and its companion
-theorem, and four local charge-bound aliases; all clients now use the single
-directly proved `precompile_failure_charge_bound`.
-
-The direct stream theories and complete native aggregate passed. Fresh
-typed-export comparison retained all 11,670 remaining entries unchanged;
-the only four removed exports were `cryptoBytes.fixed_width_stream_acc_refinement`,
-`cryptoBytes.fixed_width_stream_valid`,
-`cryptoPairingSignedMiller.bls12381_pairing_signed_parameter_def` and
-`cryptoPairingSignedMiller.bls12381_pairing_signed_parameter_absx`.
-No new exports were introduced. Fresh G1/G2 consumers also checked nonempty
-accumulator ordering and rejection of trailing incomplete chunks. The same
-verification limitations above apply.
-
-The six upstream proof substitutions passed the complete native aggregate.
-A fresh aggregate consumer checked the fully typed conclusions and empty
-hypotheses of all five directly changed exported theorems and
-`fp2_of_pair_mult`, which consumes the changed local reduction proof.
-Concrete quadratic products over `GF 3` covered cancellation to zero and
-negative-coefficient modular wraparound. Primary holbuild and the full EEST
-suite were not rerun for this pass; existing suspended framework obligations
-remain unchanged.
-
-All new theories are dependencies of `verifereumScript.sml`, not unreachable
-proof files. The complete aggregate passed native and primary builds.
 The full EEST execution suite was not replayed.
 
-The initial holbuild runs stalled while writing optional theory-module cache
-entries. Making that cache store and its existing `.lock` files read-only
-allowed the same prerequisite theories to finish. This disabled an optional
-loading optimization, not any proof or kernel check. Owner-write permissions
-were restored after final verification; the cache store and its existing
-locks are not left read-only. This workaround required no HOL-source,
-toolchain-pin or manifest-schema change.
+### Historical evidence — before the develop rebase
 
-The default 2.5-second tactic limit subsequently expired in unchanged
-`bn254.poly13_get_zero` and `blake2f.body_pre_length` proofs. The focused replay
-passed with `--tactic-timeout 30`; no proof step was skipped. The command shape
-is:
+Earlier development notes reported successful primary builds with holbuild
+0.14.77/0.15.41, complete native builds, typed-export comparisons, and fresh
+consumers for arithmetic, maps, pairings, KZG and CALL contracts. Their exact
+source revisions were not recorded here. They are historical reports, not
+primary-build verification of `ad93c70a5` or subsequent cleanup changes.
 
-```sh
-holbuild -j4 --max-heap 4096 build --skip-checkpoints --tactic-timeout 30 \
-  cryptoFieldTheory cryptoBytesTheory bn254CorrectnessTheory \
-  secp256r1CorrectnessTheory bls12381EncodingCorrectnessTheory \
-  cryptoBoundaryTheory vfmCryptoGasTheory cryptoPrecompileBoundaryTheory
-```
+Those reports used explicit tactic allowances: 30 seconds for some
+foundational replay and 3600 seconds for advanced replay. They also described
+a temporary workaround disabling writes to the optional theory-module cache;
+owner-write permissions were restored afterward. Neither workaround is part
+of the native verification command above or a change to the trusted kernel.
+No current primary-build claim should be inferred from those runs.
+
+### Public setup reference
+
 The fixed KZG setup is linked to the public
 [`KZG_SETUP_G2_MONOMIAL_1` entry in execution-specs at
 `4ac7a9ba5c545487cd6fbebbabbd16779f25cbf9`](https://github.com/ethereum/execution-specs/blob/4ac7a9ba5c545487cd6fbebbabbd16779f25cbf9/src/ethereum/crypto/kzg.py).

@@ -1,12 +1,14 @@
-(* Exact CALL settlement rules for BN254 ECADD and ECMUL.
+(* Exact CALL settlement rules for BN254 ECADD and ECMUL, and shared
+   exceptional settlement for precompiles.
    step_ecadd_points_exact and step_ecmul_points_exact, with their SPEC_Call
    counterparts, return encodings of mathematical group addition and scalar
    multiplication under the wire, gas and caller-state premises; ECMUL keeps
-   the decoded natural scalar unrestricted. step_precompile_outofgas_exact
-   and SPEC_Call_precompile_outofgas describe full forwarded-gas consumption,
-   rollback and failure settlement, also used for invalid primitive inputs.
-   precompile_failure_charge_bound shares the exceptional primitive budget
-   bound with the BLS and pairing clients. *)
+   the decoded natural scalar unrestricted. step_precompile_exception_exact
+   and SPEC_Call_precompile_exception share full forwarded-gas consumption,
+   rollback and failure settlement for OutOfGas and KZGProofError only.
+   The existing OutOfGas rules remain direct instances, also used for invalid
+   primitive inputs. precompile_failure_charge_bound shares the exceptional
+   primitive budget bound with the BLS and pairing clients. *)
 
 Theory vfmCryptoCall
 Ancestors
@@ -89,13 +91,16 @@ Theorem SPEC_Call_ecmul_points =
        (bn254_point_wire (bn254_g1_group.exp P k))`]
     SPEC_Call_precompile;
 
-Theorem handle_step_outofgas_memory_exact[local]:
+(* Restrict this shared rule to the two exceptional exits used by the crypto
+   clients: both discard returndata and burn gas, unlike REVERT settlement. *)
+Theorem handle_step_precompile_exception_memory_exact[local]:
   !es:execution_state.
   es.contexts = (c,saved)::(parent,prb)::rest /\
   c.msgParams.outputTo = Memory mr /\
   c.gasUsed <= c.msgParams.gasLimit /\
-  LENGTH parent.stack < stack_limit ==>
-  handle_step (SOME OutOfGas) es =
+  LENGTH parent.stack < stack_limit /\
+  (err = OutOfGas \/ err = KZGProofError) ==>
+  handle_step (SOME err) es =
     (INL (), es with <|
       rollback := saved;
       contexts := (parent with <|
@@ -116,24 +121,25 @@ Proof
        execution_state_component_equality, context_component_equality]
 QED
 
-Theorem proceed_call_precompile_outofgas[local]:
+Theorem proceed_call_precompile_exception[local]:
   !es:execution_state.
   es.contexts = (parent,prb)::rest /\ es.rollback = rb /\
   parent.msgParams.callee = sender /\
   data = buffer_take argsOffset argsSize parent.memory /\
   fIN addr precompile_addresses /\
+  (err = OutOfGas \/ err = KZGProofError) /\
   (!s ctxt crb rest.
     s.contexts = (ctxt,crb)::rest /\
     ctxt.msgParams.data = buffer_of_list data /\
     ctxt.msgParams.gasLimit = stipend /\
     ctxt.gasUsed = 0 /\ ctxt.returnData = [] ==>
     (dispatch_precompiles addr s : unit execution_result) =
-      (INR (SOME OutOfGas), s with contexts :=
+      (INR (SOME err), s with contexts :=
         (ctxt with gasUsed := pg,crb)::rest)) ==>
   ?c. c.msgParams.outputTo = outputTo /\
       c.msgParams.gasLimit = stipend /\ c.gasUsed = pg /\
       proceed_call op sender addr value argsOffset argsSize code stipend outputTo es =
-        (INR (SOME OutOfGas), es with <|
+        (INR (SOME err), es with <|
           rollback := rb with accounts updated_by
             (if op <> CallCode /\ 0 < value
              then transfer_value sender addr value else I);
@@ -164,7 +170,7 @@ QED
    The forwarded gas is all consumed, returndata is empty, the value
    transfer is rolled back, and the access/delegation preparation remains.
    Every other caller/state field is retained by the record-update equality. *)
-Theorem step_precompile_outofgas_exact:
+Theorem step_precompile_exception_exact:
   !es:execution_state.
   wf_state es /\ es.contexts = (caller,cb)::cs /\
   es.rollback = rb /\ es.msdomain = d /\
@@ -197,13 +203,14 @@ Theorem step_precompile_outofgas_exact:
   value <= (lookup_account p.callee rb.accounts).balance /\ LENGTH cs < 1024 /\
   data = buffer_take argsOffset argsSize em /\
   fIN addr precompile_addresses /\ pg <= stipend /\
+  (err = OutOfGas \/ err = KZGProofError) /\
   (!s ctxt crb rest.
     s.contexts = (ctxt,crb)::rest /\
     ctxt.msgParams.data = buffer_of_list data /\
     ctxt.msgParams.gasLimit = stipend /\
     ctxt.gasUsed = 0 /\ ctxt.returnData = [] ==>
     (dispatch_precompiles addr s : unit execution_result) =
-      (INR (SOME OutOfGas), s with contexts :=
+      (INR (SOME err), s with contexts :=
         (ctxt with gasUsed := pg,crb)::rest)) ==>
   step es =
     (INL (),es with <|
@@ -214,7 +221,8 @@ Theorem step_precompile_outofgas_exact:
         memory := buffer_write retOffset [] em;
         returnData := []|>,cb)::cs|>)
 Proof
-  rpt strip_tac >>
+  rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH ss <= stack_limit` by
     (qpat_x_assum `wf_state es` mp_tac >>
      simp[wf_state_def, wf_context_def]) >>
@@ -238,17 +246,19 @@ Proof
     memory := em; gasUsed := g + gasCost; returnData := []|>).memory` by simp[] >>
   drule_all (Q.INST
     [`outputTo` |-> `Memory <|offset := retOffset; size := retSize|>`]
-    proceed_call_precompile_outofgas) >>
+    proceed_call_precompile_exception) >>
   disch_then (qspecl_then [`value`, `retSize`, `retOffset`, `op`, `code`] strip_assume_tac) >>
   qpat_x_assum `proceed_call _ _ _ _ _ _ _ _ _ _ = _` (fn th =>
     qpat_x_assum `step_call op es = _` (assume_tac o REWRITE_RULE [th])) >>
-  qmatch_asmsub_abbrev_tac `step_call op es = (INR (SOME OutOfGas), returned)` >>
+  qmatch_asmsub_abbrev_tac `step_call op es = (INR (SOME err), returned)` >>
   `returned.contexts = (c,newRb)::
     (caller with <|stack := DROP (6 + vOff) ss;
      memory := em; gasUsed := g + gasCost; returnData := []|>,cb)::cs` by
     simp[Abbr `returned`] >>
   drule (Q.INST [`es` |-> `returned`]
-    (SPEC_ALL handle_step_outofgas_memory_exact)) >>
+    (SPEC_ALL handle_step_precompile_exception_memory_exact)) >>
+  simp[] >>
+  disch_then (qspec_then `err` mp_tac) >>
   simp[] >>
   (impl_tac >- (fs[stack_limit_def] >> decide_tac)) >>
   disch_then (assume_tac o REWRITE_RULE []) >>
@@ -263,6 +273,10 @@ Proof
        execution_state_component_equality, context_component_equality]
 QED
 
+Theorem step_precompile_outofgas_exact =
+  PURE_REWRITE_RULE [REFL_CLAUSE, OR_CLAUSES, AND_CLAUSES]
+    (Q.INST [`err` |-> `OutOfGas`] step_precompile_exception_exact);
+
 Theorem step_ecadd_failure_exact =
   crypto_call_rule witness_precompile_ecadd_failure
     [`addr` |-> `6w:address`,
@@ -275,7 +289,8 @@ Theorem step_ecmul_failure_exact =
      `pg` |-> `if 6000 <= stipend then 6000 else 0`]
     step_precompile_outofgas_exact;
 
-Theorem SPEC_Call_precompile_outofgas:
+Theorem SPEC_Call_precompile_exception:
+  (err = OutOfGas \/ err = KZGProofError) ==>
   SPEC EVM_MODEL
   (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
    evm_Memory m * evm_Rollback rb * evm_Msdomain d * evm_ReturnData rd *
@@ -316,7 +331,7 @@ Theorem SPEC_Call_precompile_outofgas:
             ctxt.msgParams.gasLimit = stipend /\
             ctxt.gasUsed = 0 /\ ctxt.returnData = [] ==>
             (dispatch_precompiles addr s : unit execution_result) =
-              (INR (SOME OutOfGas),
+              (INR (SOME err),
                s with contexts := (ctxt with gasUsed := pg,crb)::rest))))
   {(pc,call_inst)}
   (evm_Stack (0w::DROP (6 + vOff) ss) * evm_PC (pc + 1) *
@@ -326,6 +341,7 @@ Theorem SPEC_Call_precompile_outofgas:
    evm_JumpDest j * evm_Exception e * evm_CachedRB cb * evm_Contexts cs *
    evm_AddRefund ar * evm_SubRefund sr * evm_Logs l)
 Proof
+  disch_then (fn exception_guard =>
   irule IMP_EVM_SPEC >> rpt strip_tac >>
   qmatch_goalsub_rename_tac `evm2set_without dom es0 = _` >>
   rewrite_tac[STAR_evm2set, GSYM STAR_ASSOC, STAR_CODE_POOL_evm2set] >>
@@ -342,7 +358,9 @@ Proof
   mp_tac (Q.INST
     [`es` |-> `SND (es0 : (unit + exception option) # execution_state)`,
      `caller` |-> `FST (HD (SND (es0 : (unit + exception option) # execution_state)).contexts)`,
-     `op` |-> `call_inst`] (SPEC_ALL step_precompile_outofgas_exact)) >>
+     `op` |-> `call_inst`]
+    (PURE_REWRITE_RULE [EQT_INTRO exception_guard, AND_CLAUSES]
+      (SPEC_ALL step_precompile_exception_exact))) >>
   (impl_tac >- gvs[]) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac `step (SND es0) = result` >>
@@ -357,8 +375,12 @@ Proof
   simp[Abbr `result`, evm2set_without_def, evm2set_def, EXTENSION,
        evm2set_on_def] >>
   Cases >> simp[numberTheory.PUSH_IN_INTO_IF] >>
-  rw[Once EQ_IMP_THM] >> gvs[]
+  rw[Once EQ_IMP_THM] >> gvs[])
 QED
+
+Theorem SPEC_Call_precompile_outofgas =
+  PURE_REWRITE_RULE [REFL_CLAUSE, OR_CLAUSES, IMP_CLAUSES]
+    (Q.INST [`err` |-> `OutOfGas`] SPEC_Call_precompile_exception);
 
 Theorem SPEC_Call_ecadd_failure =
   crypto_call_rule witness_precompile_ecadd_failure
