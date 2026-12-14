@@ -14,9 +14,9 @@ Verifereum is an executable formal semantics of the [Ethereum](https://ethereum.
 
 ## Status
 
-[Verifereum v1.2.0](https://github.com/verifereum/verifereum/releases/tag/v1.2.0) targets Osaka and is tested against all 17,441 Osaka blockchain cases in the [Ethereum Execution Spec Tests (EEST) v21.0.2](https://github.com/ethereum/execution-specs/releases/tag/tests%40v21.0.2).
+[Verifereum v1.3.0](https://github.com/verifereum/verifereum/releases/tag/v1.3.0) targets Osaka and is tested against all 17,463 Osaka blockchain cases in the [Ethereum Execution Spec Tests (EEST) v21.0.3](https://github.com/ethereum/execution-specs/releases/tag/tests%40v21.0.3).
 
-The checked runner evaluates the semantics inside HOL4: a Passed result is backed by a kernel-checked theorem. The latest full run passed 17,386 cases (99.7%) in 5h22m on 16 cores; 55 cases timed out, with no other failures ([checked results](table.html)). The unchecked runner compiles the same definitions to native code and runs them without producing proofs. It passed all 17,441 cases (100%) in 38 minutes on CI, including every case that timed out in the checked run ([unchecked results](table-unchecked.html)).
+The checked runner evaluates the semantics inside HOL4: a Passed result is backed by a kernel-checked theorem. The latest full run passed 17,452 cases (99.9%) in 6h 4m 42s with eight workers on a 64-core ARM host. Eleven cases timed out, with no other failures ([checked results](table.html)). The unchecked runner compiles the same definitions to native code and runs them without producing proofs. It passed all 17,463 cases (100%) in 24 minutes on CI, including every case that timed out in the checked run ([unchecked results](table-unchecked.html)).
 
 ## What's in the repository
 
