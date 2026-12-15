@@ -8,6 +8,7 @@
 
 Theory bls12381G2ApiCorrectness
 Ancestors
+  bls12381SourceGroups
   bls12381G2Correctness bls12381G2GroupCorrectness bls12381EncodingCorrectness
   bls12381 cryptoBytes cryptoQuadraticCorrectness cryptoQuadraticField
   bls12381FieldCorrectness pairingTwistInstances pairingQuadraticFields

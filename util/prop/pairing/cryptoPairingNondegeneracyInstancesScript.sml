@@ -5,6 +5,7 @@
 
 Theory cryptoPairingNondegeneracyInstances
 Ancestors
+  bls12381SourceGroups
   cryptoPairingNondegeneracy cryptoPairingBilinearity cryptoPairingWitness
   cryptoPairingGroups pairingTwistInstances pairingDegree12Fields
   bn254G1Instance bls12381G1Instance cofactorOneInstances

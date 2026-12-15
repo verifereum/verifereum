@@ -9,6 +9,7 @@
 
 Theory cryptoPairingTate
 Ancestors
+  bls12381SourceGroups
   cryptoPairingModel cryptoPairingGroups cryptoPairingFunctions
   bn254PairingFunctions cryptoPairingLiftModel cryptoPairingLifts
   cryptoExtensionEmbedding

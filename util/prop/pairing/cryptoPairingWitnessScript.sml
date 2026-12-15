@@ -5,6 +5,7 @@
 
 Theory cryptoPairingWitness
 Ancestors
+  bls12381SourceGroups
   bn254 bls12381 bn254G2Correctness
   bls12381G1Correctness bls12381G2Correctness
   pairingTwistInstances cryptoQuadraticField namedPrimes
@@ -132,21 +133,6 @@ Proof
        bls12381_g1_generator_def,bls12381_g2_generator_def,
        bls12381Theory.g1_gen_def,bls12381Theory.g2_gen_def,bls12381Theory.f2one_def,
        poly_coeff_def,poly_deg_def,GF_eval]
-QED
-
-Theorem bls12381_pairing_witness_subgroups:
-  bls12381_g1_generator IN bls12381_g1_subgroup.carrier /\
-  bls12381_g2_generator IN bls12381_g2_subgroup.carrier
-Proof
-  `Group bls12381_g1_group /\ Group bls12381_g2_group` by
-    metis_tac[bls12381_g1_subgroup_is_subgroup,
-              bls12381_g2_subgroup_is_subgroup,subgroup_groups] >>
-  `bls12381_g1_generator IN bls12381_g1_group.carrier /\
-   bls12381_g2_generator IN bls12381_g2_group.carrier` by
-    simp[bls12381_g1_group_def,bls12381_g2_group_def,
-         bls12381_g1_generator_member,bls12381_g2_generator_member] >>
-  rw[bls12381_g1_subgroup_def,bls12381_g2_subgroup_def] >>
-  metis_tac[generated_gen_element]
 QED
 
 Theorem bls12381_pairing_witness_from_miller_refinement:

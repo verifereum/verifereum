@@ -7,6 +7,7 @@
 
 Theory bls12381PairingEndomorphism
 Ancestors
+  bls12381SourceGroups
   cryptoExtensionEmbedding cryptoPairingNaturality pairingTwistInstances
   pairingTwistMorphisms pairingFieldEmbeddings
   pairingQuadraticFields pairingDegree12Fields
@@ -177,15 +178,6 @@ Proof
   metis_tac[group_inv_exp, group_exp_mult, MULT_COMM]
 QED
 
-val bls_g2_group = CONJUNCT1 (REWRITE_RULE[FiniteAbelianGroup_def,
-  AbelianGroup_def] bls12381_g2_finite_group);
-
-Theorem bls12381_pairing_generator_member[local]:
-  bls12381_g2_generator IN bls12381_g2_group.carrier
-Proof
-  simp[bls12381_g2_group_def, sw_group_carrier, bls12381_g2_generator_member]
-QED
-
 Theorem bls12381_pairing_generator_eigenvalue:
   bls12381_pairing_psi bls12381_g2_generator =
   bls12381_g2_group.inv
@@ -193,8 +185,8 @@ Theorem bls12381_pairing_generator_eigenvalue:
 Proof
   `bls12381_g2_group.exp bls12381_g2_generator bls12381_pairing_absx
      IN bls12381_g2_group.carrier` by
-    metis_tac[bls_g2_group,
-              bls12381_pairing_generator_member, group_exp_element] >>
+    metis_tac[bls12381_g2_group_is_group,
+              (CONJUNCT2 bls12381_ambient_generators_member), group_exp_element] >>
   metis_tac[bls12381_pairing_generator_eigen_neg, bls12381_g2_curve,
             bls12381_g2_group_def, sw_group_inv, sw_group_carrier]
 QED
@@ -205,15 +197,9 @@ Theorem bls12381_pairing_psi_eigenvalue:
     bls12381_g2_group.inv (bls12381_g2_group.exp Q bls12381_pairing_absx)
 Proof
   metis_tac[bls_pairing_generated_negative_eigen,
-            bls_g2_group, bls12381_pairing_psi_group_homo,
-            bls12381_pairing_generator_member,
+            bls12381_g2_group_is_group, bls12381_pairing_psi_group_homo,
+            (CONJUNCT2 bls12381_ambient_generators_member),
             bls12381_pairing_generator_eigenvalue, bls12381_g2_subgroup_def]
-QED
-
-Theorem bls12381_pairing_g2_subgroup_group:
-  Group bls12381_g2_subgroup
-Proof
-  metis_tac[bls12381_g2_subgroup_is_subgroup, subgroup_property]
 QED
 
 Theorem bls12381_pairing_psi_subgroup_closed:
@@ -444,14 +430,14 @@ Proof
     metis_tac[subgroup_element, bls12381_g2_subgroup_is_subgroup] >>
   `bls12381_g2_group.exp Q bls12381_pairing_absx
      IN bls12381_g2_group.carrier` by
-    metis_tac[group_exp_element, bls_g2_group] >>
+    metis_tac[group_exp_element, bls12381_g2_group_is_group] >>
   `bls12381_pairing_frobenius (bls12381_twist_embedding Q) =
    bls12381_twist_embedding (bls12381_pairing_psi Q)` by
     metis_tac[bls12381_pairing_twist_frobenius,
               bls12381_pairing_frobenius_def] >>
   metis_tac[bls12381_pairing_psi_eigenvalue, group_homo_inv,
             bls12381_twist_embedding_group_homo,
-            bls_g2_group, bls12381_pairing_fp12_curve_group,
+            bls12381_g2_group_is_group, bls12381_pairing_fp12_curve_group,
             bls12381_twist_embedding_scalar]
 QED
 
