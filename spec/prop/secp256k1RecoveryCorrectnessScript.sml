@@ -14,7 +14,6 @@ Ancestors
   shortWeierstrass shortWeierstrassGroup shortWeierstrassProjective
   cryptoHashInterface vfmExecution
 
-open secp256k1Theory;
 (* SHA-256 ancestors export round functions named r and s. *)
 val _ = Parse.hide "r";
 val _ = Parse.hide "s";
@@ -67,10 +66,10 @@ Theorem k1_weierstrass_equation:
   weierstrassEquation x =
   sw_curve_rhs secp256k1_base_field secp256k1_a secp256k1_b x
 Proof
-  simp[weierstrassEquation_def, sw_curve_rhs_def, LET_THM,
+  simp[secp256k1Theory.weierstrassEquation_def, sw_curve_rhs_def, LET_THM,
        k1_field_power_mod, secp256k1_base_field_def, GF_eval,
        secp256k1_a_def, secp256k1_b_def, secp256k1b_def,
-       GSYM (CONJUNCT1 k1_parameters), fmul_def, fadd_def,
+       GSYM (CONJUNCT1 k1_parameters), secp256k1Theory.fmul_def, secp256k1Theory.fadd_def,
        crypto_mod_mul_lreduce, crypto_mod_add_lreduce, EXP] >>
   ONCE_REWRITE_TAC [GSYM crypto_mod_add_lreduce] >>
   simp_tac std_ss
@@ -167,7 +166,7 @@ Proof
   strip_tac >>
   qabbrev_tac `sy = secp256k1$fsqrt (weierstrassEquation r)` >>
   `weierstrassEquation r < secp256k1P` by
-    simp[weierstrassEquation_def, LET_THM, k1_fadd_canonical] >>
+    simp[secp256k1Theory.weierstrassEquation_def, LET_THM, k1_fadd_canonical] >>
   `sy < secp256k1P /\ fmul sy sy = weierstrassEquation r` by
     (fs[Abbr`sy`] >> metis_tac[k1_fsqrt_square]) >>
   `ECAffine r sy IN secp256k1_group.carrier` by simp[k1_affine_member] >>
@@ -194,7 +193,7 @@ Proof
         by fs[k1_affine_member] >>
       `y <> 0` by metis_tac[k1_affine_ordinate_nonzero] >>
       `weierstrassEquation r < secp256k1P` by
-        simp[weierstrassEquation_def, LET_THM, k1_fadd_canonical] >>
+        simp[secp256k1Theory.weierstrassEquation_def, LET_THM, k1_fadd_canonical] >>
       `weierstrassEquation r <> 0` by
         metis_tac[k1_fmul_field, field_mult_eq_zero,
                   secp256k1_base_field_field, k1_field_carrier,
