@@ -14,6 +14,7 @@ open HolKernel
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory
   vfmProgTheory vfmProgCallTheory vfmTransactionFrameTheory vfmBlockFrameTheory
   cryptoBn254G2BoundaryTheory cryptoHashInterfaceTheory vfmEcrecoverCorrectnessTheory
+  vfmP256CorrectnessTheory
 
 val () = new_theory "verifereum";
 
