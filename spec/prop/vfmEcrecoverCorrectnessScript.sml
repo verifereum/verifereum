@@ -1,10 +1,10 @@
-(* Lift mathematical secp256k1 recovery to Ethereum's padded wire API.
-   k1_ecrecover_wire_some characterizes successful address recovery;
-   k1_ecrecover_normalize and k1_ecrecover_ignored_suffix show right-zero
-   padding/truncation to 128 bytes. precompile_ecrecover_general_contract
-   gives exact current-context effects at the 3000 gas threshold.
-   Recovery rejection finishes normally and preserves existing return data;
-   precompile_ecrecover_reject_fresh specializes that to an empty buffer. *)
+(* secp256k1RecoveryCorrectness relates ecrecover to the independent
+   secp256k1 group and address specification. This theory lifts that result
+   to the EVM handler. It decodes four words from the first 128 input bytes,
+   right-pads short input with zeros, and ignores any suffix. The handler
+   charges 3000 gas and writes a 32-byte left-padded address on success.
+   Rejection finishes normally and preserves existing return data.
+   Insufficient gas yields OutOfGas with the original state. *)
 
 Theory vfmEcrecoverCorrectness
 Ancestors
