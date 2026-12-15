@@ -1,3 +1,12 @@
+(* Caller-facing rules for arbitrary-code CALL execution.
+   SPEC_Call_any packages execution and caller framing as a separation-logic
+   rule; SPEC_Call_stipend specializes the small-gas case.
+   run_call_stipend_footprint confines successful terminating runs with a
+   well-formed state, a parent frame, non-Code output and gas at most the
+   stipend: normal exit preserves account/deletion effects as stated and
+   exceptional exit restores the saved rollback state. Reachability metadata
+   lemmas preserve the selected outer frames, not arbitrary callee state. *)
+
 (* CALL to arbitrary code, as one SPEC step for the caller: control comes
    back to the caller's frame with the callee's effects confined to the
    rollback state, msdomain, originalAccounts, logs, refunds and return
@@ -282,32 +291,6 @@ Proof
   strip_tac >> drule_all call_abort_pair >>
   simp_tac std_ss [LET_THM] >> strip_tac >>
   Cases_on `balanceFail` >> Cases_on `depthFail` >> simp[]
-QED
-
-Theorem proceed_call_pair[local]:
-  s.contexts = (c,cb)::cs /\ ~fIN addr precompile_addresses ==>
-  proceed_call op sender addr value ao az code cg output s =
-  let callee = if op = CallCode \/ op = DelegateCall then sender else addr;
-      tx = <|from := if op = DelegateCall then c.msgParams.caller else sender;
-             to := SOME callee;
-             value := if op = DelegateCall then c.msgParams.value else value;
-             gasLimit := cg; data := buffer_take ao az c.memory;
-             nonce := 0; gasPrice := 0; accessList := [];
-             blobVersionedHashes := []; maxFeePerGas := NONE;
-             maxFeePerBlobGas := NONE; authorizationList := []|>
-  in (INL (), s with <|
-    contexts := (initial_context callee code
-      (op = StaticCall \/ c.msgParams.static) output tx,s.rollback)::(c,cb)::cs;
-    rollback := s.rollback with accounts updated_by
-      (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I)
-  |>)
-Proof
-  strip_tac >> Cases_on `op <> CallCode /\ 0 < value` >>
-  simp[proceed_call_def, get_rollback_def, read_memory_def,
-       get_current_context_def, update_accounts_def,
-       get_caller_def, get_value_def, get_static_def, push_context_def,
-       bind_def, ignore_bind_def, return_def] >>
-  simp[execution_state_component_equality, rollback_state_component_equality]
 QED
 
 Theorem handle_exception_memory_return[local]:
@@ -1258,7 +1241,8 @@ Resume call_returns_summary[entered]:
   qpat_x_assum `step_call op s = _` mp_tac >>
   pure_rewrite_tac[COND_CLAUSES, ignore_bind_def, bind_def] >>
   qpat_assum `set_return_data [] prepared = _` (fn th => rewrite_tac[th]) >>
-  drule_then (fn th => simp[th, LET_THM]) proceed_call_pair >>
+  drule_then (fn th => simp[th])
+    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) proceed_call_unavailable) >>
   qmatch_goalsub_abbrev_tac `(INL (),entry)` >>
   strip_tac >>
   `step s = (INL (),entry)` by
