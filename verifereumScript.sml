@@ -13,7 +13,7 @@ open HolKernel
   vfmOriginalStateTheory vfmOriginalAccountsTheory
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory
   vfmProgTheory vfmProgCallTheory vfmTransactionFrameTheory vfmBlockFrameTheory
-  cryptoBn254G2BoundaryTheory
+  cryptoBn254G2BoundaryTheory cryptoHashInterfaceTheory
 
 val () = new_theory "verifereum";
 
