@@ -12,10 +12,14 @@ frame premises, not external Miller, model-agreement or bilinearity assumptions.
 
 ## Revisions and dependency setup
 
-The proof work is rebased onto `develop` commit
-`065ad4d6dd4de8a3a9c82ae1a323de91cd31bff8`. That commit pins HOL to
-`5da890e716bb47caff1dd1adb23f074a83dd9ec2`, which includes the merged elliptic
-package. No further HOL revision change was necessary for DEP-PIN.
+The proof baseline was rebased onto `develop` commit
+`065ad4d6dd4de8a3a9c82ae1a323de91cd31bff8`, with HOL
+`5da890e716bb47caff1dd1adb23f074a83dd9ec2` and its merged elliptic package.
+The branch subsequently merged upstream `develop`
+`b2bb008320a672d748df137f6f4fdadf405d32f3`, retaining its HOL pin
+`b92a6db59ff2b41870fb3481adec0323bdb8803f`, holbuild 0.15.68 CI pin and
+Poly/ML `v5.9.2-seq19` CI pin. Historical verification below names the
+source snapshot and HOL revision it actually checked.
 
 `holexamples.manifest.toml` includes `examples/algebra`. Its standalone
 `selftest.sml` files are excluded from the dependency package because their
@@ -287,6 +291,46 @@ was restored and verified afterward. No proof step or kernel check was
 disabled, and no implementation or toolchain pin was changed.
 
 The full EEST execution suite was not replayed.
+
+### Upstream integration at `b2bb00832`
+
+Merge commit `e0fef0e60dd6265692017121a60e310618243c73` combines the proof
+branch and its committed cleanup with upstream `develop`
+`b2bb008320a672d748df137f6f4fdadf405d32f3`. The merge had no textual
+conflicts and required no proof-source changes. The complete
+`verifereumTheory` aggregate passed primary replay with HOL
+`b92a6db59ff2b41870fb3481adec0323bdb8803f`, holbuild 0.15.68 and
+Poly/ML `v5.9.2-seq19` (`a62efbc67c1553197593932a1f87218c096b0734`)
+on ARM64. Proof-step checks were enabled with the same explicit
+3600-second allowance:
+
+```sh
+PATH="$POLY_PREFIX/bin:$PATH" \
+PKG_CONFIG_PATH="$POLY_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+"$HOLBUILD" --cache-dir "$CACHE" -j2 --max-heap 1536 \
+  build --skip-checkpoints --tactic-timeout 3600 verifereumTheory
+```
+
+`POLY_PREFIX` selects the installation of the pinned runtime; `HOLBUILD`
+must itself be built with that runtime. An initial run under the older
+local Poly/ML stalled during dependency loading and was cancelled. Building
+the pinned runtime first exposed stale system `pkg-config` metadata:
+HOL's executable linker selected the old library and could not resolve
+`PolySaveStateWithModules` and `PolyShowModuleDependencies`. Selecting the
+pinned installation's metadata as above fixed the toolchain build.
+The successful replay required no cache-permission workaround, changed
+dependency pin or disabled proof/kernel check.
+
+A fresh process using that HOL installation then loaded the primary
+`.holbuild/obj/verifereumTheory` artifact explicitly, rather than the older
+native `.hol/objs` artifacts. It checked empty kernel hypotheses on the
+shared exceptional-CALL step and SPEC rules, KZG error specialization,
+both bilinearity exports and KZG equation refinement. Concrete evaluations
+passed for all four curves' inverses, BN254 opposite-point addition, and
+accepted infinity/rejected false KZG openings.
+
+The native aggregate and full EEST execution suite were not replayed for
+this integration snapshot.
 
 ### Historical evidence — before the develop rebase
 
