@@ -497,9 +497,9 @@ QED
    Ate normalization.  The affine chord is monic in y in both families.
 
    These expressions fix a normalization independently of executable code.
-   Identifying them with reduced Tate/Ate pairings requires the missing
-   principal-divisor, reciprocity, and parameter-comparison mathematics;
-   definitions alone do not assert those identifications. *)
+   cryptoPairingTate and cryptoPairingNormalization compare them with
+   canonical reduced r-Miller evaluations on the named source groups.
+   Descent to the full classical Tate quotient is not asserted here. *)
 Definition bls12381_geometric_positive_miller_def:
   bls12381_geometric_positive_miller Q P =
     pairing_geometric_miller bls12381_fp12 bls12381_fp12.sum.id

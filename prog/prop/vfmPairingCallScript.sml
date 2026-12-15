@@ -205,7 +205,7 @@ Proof
 QED
 
 (* EIP-197's empty product is accepted, returns canonical true and costs
-   45000. This closed case does not depend on a pending finite-pair bridge. *)
+   45000. Its proof needs only the identity case of final exponentiation. *)
 Theorem witness_precompile_bn254_pairing_empty:
   data = [] /\ 45000 <= stipend ==>
   !st ctxt crb rest.
@@ -460,7 +460,7 @@ Theorem SPEC_Call_bn254_pairing_points =
 (* Closed EIP-2537 clients use the independent field-valued geometric
    callback on the original named G2/G1 subgroups. The canonical per-pair
    raw-Miller theorem discharges the generic refinement once and for all;
-   no successful-operation or refinement premise remains in these clients.
+   no executable pairing-result or refinement premise remains in these clients.
    The admitted-input spec retains nonempty input and both subgroup checks. *)
 Theorem bls_pairing_call_product_bytes:
   bls12381_pairing_inputs_spec data = SOME ps ==>

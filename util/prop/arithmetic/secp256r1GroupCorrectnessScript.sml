@@ -743,6 +743,7 @@ Proof
   `sw_projective_equiv p256_base_field (u,v,1) p` by
     metis_tac[r1_reps_equivalent] >>
   fs[sw_projective_equiv_def, r1_field_carrier, r1_field_identities] >>
+  rename1 `p = sw_projective_scale p256_base_field k (u,v,1)` >>
   `u < secp256r1P /\ v < secp256r1P` by metis_tac[r1_affine_curve] >>
   `r1_dbl (sw_projective_scale p256_base_field k (u,v,1)) =
    sw_projective_scale p256_base_field (p256_base_field.prod.exp k 4)
@@ -1129,7 +1130,8 @@ Proof
 QED
 
 (* Scalar loop and multiplication: binary exponent decomposition, the
-   unrestricted accumulator invariant and full-group scalar reduction. *)
+   unrestricted accumulator invariant and multiplication by any natural
+   scalar. *)
 
 Theorem r1_binary_scalar[local]:
   (n:num) = (if ODD n then 1 else 0) + 2 * (n DIV 2)

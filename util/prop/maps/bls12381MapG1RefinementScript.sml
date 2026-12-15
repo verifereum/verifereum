@@ -1332,17 +1332,6 @@ QED
 val bls12381_map_g1_swu_ratio_chart_field = SIMP_RULE std_ss [bls12381_map_g1_refinement_ring_ops]
   (ISPEC ``toRing bls12381_base_field`` bls12381_map_g1_swu_ratio_chart);
 
-Theorem bls12381_map_g1_swu_inverse[local]:
-x < bls12381p /\ x <> 0 ==>
-  (Invertibles bls12381_base_field.prod).inv x < bls12381p /\
-  bls12381_base_field.prod.op x
-    ((Invertibles bls12381_base_field.prod).inv x) = 1
-Proof
-  simp_tac std_ss [GSYM bls12381_base_carrier,GSYM bls12381_map_g1_zero_one] >>
-  metis_tac[field_inv_element,field_mult_rinv,field_nonzero_eq,
-    bls12381_base_field_field]
-QED
-
 Theorem bls12381_map_g1_swu_zero_product[local]:
 x < bls12381p /\ y < bls12381p ==>
   (bls12381$fmul x y = 0 <=> x = 0 \/ y = 0)
@@ -1363,7 +1352,8 @@ val bls12381_map_g1_swu_x1_unfold = SIMP_RULE std_ss
    GSYM bls12381_fadd_field,GSYM bls12381_fneg_field]
   bls12381_map_g1_x1_def;
 
-val bls12381_map_g1_swu_inverse_mul = REWRITE_RULE[GSYM bls12381_fmul_field] bls12381_map_g1_swu_inverse;
+val bls12381_map_g1_swu_inverse_mul =
+  REWRITE_RULE [GSYM bls12381_fmul_field] bls_horner_inverse;
 Theorem bls12381_map_g1_swu_fneg_mul[local]:
 x < bls12381p /\ y < bls12381p ==>
   bls12381$fneg (bls12381$fmul x y) =
@@ -1419,12 +1409,12 @@ Proof
        (bls12381$fneg (bls12381$fmul bls12381_map_g1_a s))`]
    bls12381_map_g1_swu_inverse_chart_field) >>
  asm_simp_tac std_ss[bls12381_base_carrier,bls12381_map_g1_swu_params,bls12381_map_g1_zero_one,
-   bls12381_map_g1_swu_inverse,bls12381_fneg_closed,bls12381_fmul_closed,
+   bls_horner_inverse,bls12381_fneg_closed,bls12381_fmul_closed,
    GSYM bls12381_fmul_field,GSYM bls12381_fadd_field,
    GSYM bls12381_fneg_field] >>
  asm_simp_tac std_ss[bls12381_map_g1_swu_inverse_mul,bls12381_fmul_closed,
    bls12381_fneg_closed] >>
- asm_simp_tac std_ss[bls12381_map_g1_swu_fneg_mul,bls12381_map_g1_swu_params,bls12381_map_g1_swu_inverse] >>
+ asm_simp_tac std_ss[bls12381_map_g1_swu_fneg_mul,bls12381_map_g1_swu_params,bls_horner_inverse] >>
  metis_tac[]
 QED
 
@@ -1473,7 +1463,7 @@ Proof
       [`n`,`d`,`(Invertibles bls12381_base_field.prod).inv d`,
        `bls12381_map_g1_a`,`bls12381_map_g1_b`] bls12381_map_g1_swu_ratio_chart_field) >>
     asm_simp_tac std_ss
-      [bls12381_base_carrier,bls12381_map_g1_swu_params,bls12381_map_g1_swu_inverse,bls12381_map_g1_zero_one] >>
+      [bls12381_base_carrier,bls12381_map_g1_swu_params,bls_horner_inverse,bls12381_map_g1_zero_one] >>
     simp_tac std_ss[bls12381_map_g1_rhs_def,
       Abbr `x`,Abbr `u`,Abbr `v`,
       GSYM bls12381_fmul_field,GSYM bls12381_fadd_field]) >>
@@ -1541,7 +1531,7 @@ Proof
  mp_tac (Q.SPECL
    [`n`,`q`,`(Invertibles bls12381_base_field.prod).inv d`]
    bls12381_map_g1_swu_shuffle_field) >>
- asm_simp_tac std_ss[bls12381_base_carrier,bls12381_map_g1_swu_inverse,
+ asm_simp_tac std_ss[bls12381_base_carrier,bls_horner_inverse,
    GSYM bls12381_fmul_field]
 QED
 

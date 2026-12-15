@@ -3068,14 +3068,14 @@ fun bls12381_map_g2_iso_curve_scaled_values table n =
   let
     val raw = rhs(concl(EVAL table))
     val coeffs = fst(listSyntax.dest_list raw)
+    val bound = EQT_ELIM(EVAL
+      (mk_comb(mk_comb(``$< :num->num->bool``,n),``bls12381_p``)))
     fun one ab =
       let
         val canonical = prove(
           list_mk_comb(``fp2_rep bls12381_p``,
             [ab,mk_comb(``fp2_of_pair bls12381_p``,ab)]),
           simp[fp2_rep_def,bls12381_p_def])
-        val bound = EQT_ELIM(EVAL
-          (mk_comb(mk_comb(``$< :num->num->bool``,n),``bls12381_p``)))
         val th = MATCH_MP (INST [``ab:num#num`` |-> ab,
              ``aa:num list`` |-> mk_comb(``fp2_of_pair bls12381_p``,ab),
              ``n:num`` |-> n] bls12381_map_g2_iso_curve_scale_value)
@@ -3257,13 +3257,6 @@ val bls12381_map_g2_iso_curve_fraction_x_field =
 val bls12381_map_g2_iso_curve_fraction_y_field =
   SIMP_RULE std_ss [fp2_ring_ops]
     (Q.ISPEC `toRing bls12381_fp2` bls12381_map_g2_iso_curve_fraction_y);
-val bls12381_map_g2_iso_curve_identity_field =
-  SIMP_RULE std_ss [fp2_ring_ops]
-    (Q.ISPEC `toRing bls12381_fp2`
-      bls12381_map_g2_isogeny_polynomial_identity);
-val bls12381_map_g2_iso_curve_chart_field =
-  SIMP_RULE std_ss [fp2_ring_ops]
-    (Q.ISPEC `toRing bls12381_fp2` bls12381_map_g2_isogeny_chart);
 
 Theorem bls12381_map_g2_iso_curve_three_nonzero[local]:
   bls12381_fp2.sum.exp bls12381_fp2.prod.id 3
@@ -3400,7 +3393,7 @@ Proof
           (bls12381_fp2.sum.op bls12381_fp2.prod.id ii))
         (bls12381_fp2.prod.exp hh 6))` by
     (mp_tac (Q.SPECL [`ii`,`x`]
-       bls12381_map_g2_iso_curve_identity_field) >>
+       isogeny_identity_field) >>
      fs[Abbr`ff`,Abbr`gg`,Abbr`hh`,
         sw_curve_rhs_def,bls12381_map_g2_ring_parameters,
         Abbr`ii`,field_exp_small,bls12381_map_g2_refinement_field]) >>
@@ -3412,7 +3405,7 @@ Proof
        (bls12381_fp2.prod.op ff (bls12381_fp2.prod.exp tt 2)) 3)
      bls12381_g2_b` by
     (mp_tac (Q.SPECL [`ff`,`gg`,`hh`,`tt`,`ii`,`y`]
-       bls12381_map_g2_iso_curve_chart_field) >>
+       isogeny_chart_field) >>
      asm_simp_tac std_ss (fp2_closure_rules @
        [bls12381_map_g2_ring_parameters,Abbr`ii`])) >>
   asm_simp_tac std_ss
@@ -3888,7 +3881,8 @@ Theorem bls12381_map_g2_isogeny_swu_rep:
   bls12381_g2_rep (iso_map_g2 (sswu_g2 t))
     (bls12381_map_g2_isogeny (bls12381_map_g2_swu tt))
 Proof
-  strip_tac >> Cases_on `sswu_g2 t` >> Cases_on `r` >>
+  strip_tac >> Cases_on `sswu_g2 t` >>
+  rename1 `sswu_g2 t = (x,yz)` >> Cases_on `yz` >>
   rename1 `sswu_g2 t = (x,y,z)` >>
   mp_tac bls12381_sswu_g2_rep >>
   asm_simp_tac std_ss [LET_THM] >> strip_tac >>
@@ -4027,6 +4021,8 @@ Proof
   asm_simp_tac std_ss [bls12381Theory.bls_map_fp2_to_g2_def]
 QED
 
+(* Retain the word-polymorphic rejection contract through the decoder;
+   the successful byte-level refinement above is not sufficient here. *)
 Theorem bls12381_map_fp2_to_g2_rejection:
   bls12381$bls_map_fp2_to_g2 input = NONE <=>
   LENGTH input <> 128 \/

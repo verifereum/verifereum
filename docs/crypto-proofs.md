@@ -1,7 +1,7 @@
 # Elliptic-curve implementation proofs
 
-All 172 named goals in `/home/ubuntu/veriferium_proof_goals.md` are covered by
-the checked theorems below. BN254, P-256, secp256k1 and BLS operations refine
+The theorem index below covers the requested elliptic-curve correctness goals.
+BN254, P-256, secp256k1 and BLS operations refine
 independent mathematical models through their byte APIs, exact EVM contracts
 and CALL rules. Both pairings have universal two-source bilinearity,
 two-sided nondegeneracy and explicit geometric normalization proofs. KZG
@@ -12,14 +12,13 @@ frame premises, not external Miller, model-agreement or bilinearity assumptions.
 
 ## Revisions and dependency setup
 
-The proof baseline was rebased onto `develop` commit
-`065ad4d6dd4de8a3a9c82ae1a323de91cd31bff8`, with HOL
-`5da890e716bb47caff1dd1adb23f074a83dd9ec2` and its merged elliptic package.
-The branch subsequently merged upstream `develop`
-`b2bb008320a672d748df137f6f4fdadf405d32f3`, retaining its HOL pin
-`b92a6db59ff2b41870fb3481adec0323bdb8803f`, holbuild 0.15.68 CI pin and
-Poly/ML `v5.9.2-seq19` CI pin. Historical verification below names the
-source snapshot and HOL revision it actually checked.
+The branch integrates `develop` commit
+`b2bb008320a672d748df137f6f4fdadf405d32f3`. The dependency pins in
+`holproject.toml` and `.github/actions/setup-polyml/action.yml` select HOL
+`b92a6db59ff2b41870fb3481adec0323bdb8803f` and Poly/ML `v5.9.2-seq19`.
+CI selects holbuild 0.15.70; the recorded integration replay below used
+0.15.68. These versions are verification evidence, not replacements for
+the repository's effective configuration.
 
 `holexamples.manifest.toml` includes `examples/algebra`. Its standalone
 `selftest.sml` files are excluded from the dependency package because their
@@ -31,13 +30,9 @@ proof branch no longer carries a separate implementation change for this fix.
 
 ## Proof organization
 
-Theories are grouped by dependency layer while retaining their theory names
-and exported bindings. Public operation and API theorem statements are
-unchanged. Helpers for implementation loops removed upstream now refer to
-the shared `field_inv_loop` and `exp_mod_step` operations; square-root helpers
-follow the upstream secp256k1 exponentiation implementation instead of its
-removed Tonelli loop. These migrations preserve the mathematical guarantees
-without reintroducing obsolete implementation constants.
+Proofs follow the implementation layers. Theory basenames and public theorem
+names are independent of their source directories; native Holmake clients
+must include the directory containing the theory they use.
 
 Each added proof or regression script starts with a high-level comment naming
 its principal results and explaining their mathematical meaning and important
@@ -54,74 +49,40 @@ remain the authoritative contracts.
 | `spec/prop/` | Mathematical precompile decisions, gas and state contracts |
 | `prog/vfmProgScript.sml` | Foundational program logic and instruction rules |
 | `prog/prop/` | CALL clients and transaction/block frame proofs |
+| `tests/crypto*BoundaryScript.sml` | Concrete arithmetic, encoding, rejection and gas regressions |
 
 Native include paths follow this dependency order without a parent directory
-including a child that already imports it. Small generic pairing theories
-remain separate when merging would change qualified theorem names or pull
-executable witness dependencies into pure mathematics.
+including a child that already imports it. `verifereumScript.sml` imports
+the CALL clients, independent pairing results and boundary suites; their
+ancestors bring in the lower-level refinements.
 
-The G2 map refinement uses one field/closure environment and shared scaled
-Horner reasoning, with SWU, isogeny and final API proofs grouped together.
-Both degree-12 inverses share modular-scaling/inverse-identification and
-coprimality-update lemmas. Their distinct executable loop, quotient and fuel
-arguments remain curve-specific.
+Start with the client-facing `SPEC_Call_*` rules in `prog/prop/`, or the
+`precompile_*_contract` theorems in `spec/prop/` for primitive execution.
+Follow their ancestors to the byte specifications and representation
+relations. The relations distinguish canonical finite coordinates from
+implementation-specific infinity sentinels. Internal arithmetic hypotheses
+must be established by the byte decoder or preceding arithmetic theorem.
 
-The G1/G2 scalar-stream API proofs directly use the induction principles of
-their existing 160/288-byte grammars and accumulator decoders. They establish
-wire order, accumulator reversal, element validity and exact chunk counts
-without a separate generic parser-equation framework. The byte layer retains
-the shared zero-filled byte characterization.
+Shared reasoning lives at the lowest applicable layer:
 
-The pairing model keeps its existing `pairing_bls_parameter`; the unused
-duplicate signed parameter and its companion statement have been removed.
-CALL clients use `precompile_failure_charge_bound` directly, rather than
-introducing local aliases for the same inequality.
+- Arithmetic theories share field/extension representations, inverse
+  identification, byte conversions and subgroup arguments. Actual loop,
+  quotient and fuel invariants remain implementation-specific.
+- Map refinements separate the independent SWU/isogeny specification from
+  executable coordinates. The G2 refinement shares its field environment
+  and scaled Horner reasoning.
+- Pairing geometry and source laws remain separate from executable
+  refinements and concrete nonidentity witnesses. This keeps executable
+  witness dependencies out of the generic mathematical foundation.
+- `vfmCryptoCallLib` specializes kernel theorems for the seven CALL clients.
+  Witnesses, addresses, gas and outputs remain explicit at each client.
+- `vfmCryptoCall` shares exceptional settlement for `OutOfGas` and
+  `KZGProofError`. Its guard excludes REVERT; the specialized rules preserve
+  rollback, forwarded-gas burn and caller restoration.
 
-All seven cryptographic CALL clients use the signature-constrained `vfmCryptoCallLib` module
-for kernel theorem specialization. Mathematical witnesses, address/gas/output
-instantiations and availability/charge facts remain explicit at each client.
-The witness premise is discharged into the exported implication, preserving
-the existing caller-state conditions and separation-logic model.
-
-`vfmCryptoCall` owns the shared `step_precompile_exception_exact` and
-`SPEC_Call_precompile_exception` settlement proofs. Their exception guard
-allows only `OutOfGas` or `KZGProofError`, excluding REVERT. The existing
-OutOfGas and KZG client rules remain instances with unchanged public
-statements; rollback, forwarded-gas burn and caller restoration are not
-reproved in parallel chains.
-
-The large group-operation theories expose their representation/closure,
-polynomial-chart, complete-operation and scalar-loop stages as cohesive
-sections. Scalar accumulator steps reuse the existing binary-exponent facts;
-addition/doubling agreement uses named coordinates and existing canonicality
-and curve-equation consequences instead of repeating expanded equations.
-
-Loop proofs retain their induction hypotheses explicitly or select the
-intended quantified equation. Division and SWU proofs name the roles of
-case-split values; KZG quotient evaluation carries its factorization directly;
-pairing normalization names cocycle witnesses at their source. These choices
-avoid relying on the newest assumption or automatically generated names.
-Explicit imports are pruned only when their theories remain in the retained
-ancestry and no exported ML identifier requires a direct open.
-The BLS G2 and SWU case splits name tuple tails and affine coordinates before
-using them; fraction-image multiplication chooses its four witnesses by
-their represented operands. New local helper declarations use
-`Theorem name[local]`, retaining their original names and non-exported status.
-
-Pairing families share three obligation lemmas in `cryptoExtensionEmbedding`:
-`extension_curve_image_closed` inherits source closure from group embeddings;
-`extension_scale_frobenius_coordinate` transports coordinate powers through
-field inclusions; `extension_finite_field_sixth_power_negate` combines
-finite-field exponent reduction with the concrete sixth-power calculation.
-Curve-specific scales and Euler certificates remain explicit in the BN/BLS
-instances. Native inverse identification reuses `sw_field_prod_inv_eq`.
-
-Six proof blocks instantiate upstream results for modular cancellation
-(`ADD_MOD`), full BN254 G1 two-torsion exclusion, G2 inverse-coordinate
-equations (`field_mult_rinv_eqn`), ring cancellation, and Frobenius
-homomorphism (`ring_char_prime_endo`). Theorem statements and export statuses
-are unchanged. Ring subtraction uses `ringTheory.ring_sub_def` explicitly
-to distinguish it from the `ringLib` representation bridge.
+The theorem index is organized by operation family. Goal identifiers are
+navigation labels, not additional HOL declarations. The statements, including
+their representation, nonzero, subgroup and frame premises, are the contracts.
 
 
 ## Checked theorem-to-goal map
@@ -130,9 +91,11 @@ A complete row below denotes only that named goal, not the surrounding curve
 family or precompile milestone. All representation and nonzero hypotheses are
 part of the exported statements.
 
+### Shared foundations
+
 | Goal | Checked result | Proof file |
 | --- | --- | --- |
-| DEP-IMPORT / DEP-BUILD — complete | Algebra/Crypto dependencies are available at the recorded pin. The complete aggregate passes native and primary holbuild replay; fresh-process consumers cover all 115 proof/regression theories and the concrete mathematical contracts. | `holexamples.manifest.toml`, `util/Holmakefile`, `verifereumScript.sml`; commands and observed verification below |
+| DEP-PIN / DEP-IMPORT / DEP-BUILD | The pinned algebra/Crypto dependencies and aggregate build connect the proof graph. Verification is revision-specific; see the commands and evidence below. | `holproject.toml`, `holexamples.manifest.toml`, `util/Holmakefile`, `verifereumScript.sml` |
 | HOL-PRIME / HOL-FIELD — reused and instantiated | All eight named base/scalar moduli reuse upstream primality; named prime, quadratic and degree-12 fields supply the actual arithmetic targets and embeddings. | Upstream `namedPrimes`, `namedPrimeFields`, `pairingQuadraticFields`, `pairingDegree12Fields`; concrete `bn254_fields`, `r1_moduli_prime`, `k1_moduli_prime`, `bls12381_moduli_prime` |
 | HOL-CURVE / HOL-GROUP / HOL-ORDER — reused and instantiated | Independent short-Weierstrass curves, full-group laws and prime generated subgroups underpin the concrete operation refinements, not merely point bounds. | `bn254_curve`, `r1_curve`, `k1_curve`, `r1_generator_order`, `k1_generator_order`, `bn254_g2_subgroup_identity`, `bls12381_g1_subgroup_torsion`, `bls12381_g2_subgroup_torsion`; family proof files below |
 | HOL-PROJECTIVE / HOL-CM — reused and instantiated | Strict homogeneous decoding/scaling/uniqueness is used where valid; sentinel wrappers are separate. The secp256k1 beta/lambda action is applied to every represented full-group point. | Upstream `sw_projective_rep_scale`, `sw_projective_rep_unique`, `secp256k1_endo_is_lambda_scalar`; concrete `bn254_rep_scale`, `r1_rep_scale`, `k1_rep_scale`, `k1_beta_rep`, `k1_beta_scalar_rep` |
@@ -142,6 +105,11 @@ part of the exported statements.
 | ARITH-SCALAR / ARITH-POWER — implemented helpers checked | P-256/K1 scalar-field multiplication, subtraction and inverses include unreduced hash integers. Shared residue reduction and group scalar laws cover BN/BLS uses without inventing separate scalar-helper families. All actual binary power loops include exponent/base zero. | `r1_nmul_field`, `r1_nsub_field`, `r1_finvN_correct`, `k1_nmul_field`, `k1_nsub_field`, `k1_finvN_correct`, `k1_recovery_scalar_algebra`; `k1_fpow_correct`, `bls12381_fexp_correct`, `bls12381_f2exp_rep`, both `fp12_rep_*_exp_loop` results |
 | REP-FP / REP-SCALAR, shared portion | Canonical natural residues, carrier membership, reduction, equality and unique representatives in `GF p`; arbitrary-natural add/multiply reduction. The four families identify their distinct named base/scalar fields with these targets; no eight redundant representation aliases are required. | `util/prop/arithmetic/cryptoFieldScript.sml`: `crypto_field_carrier`, `crypto_field_reduce`, `crypto_field_reduce_eq`, `crypto_field_representative`, `crypto_field_add_reduce`, `crypto_field_mul_reduce`; concrete `bn254_fields`, `r1_field_carrier`, `r1_scalar_carrier`, `k1_field_carrier`, `k1_scalar_carrier`, `bls12381_fields`, `bls12381_scalar_carrier` |
 | ARITH-REDUCE, shared portion | Conditional natural subtraction and guarded negation refine the field operations with explicit canonical-input conditions; zero and underflow cases included. | `util/prop/arithmetic/cryptoFieldScript.sml`: `crypto_field_sub`, `crypto_field_neg`, `crypto_residue_sub_add`, `crypto_residue_euclid_step` |
+
+### BN254 G1 and ECADD/ECMUL
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | ARITH-FIELD, BN254 portion | Concrete subtraction/negation refinement and closure; add/multiply identification with the named base field. | `util/prop/arithmetic/bn254FieldCorrectnessScript.sml`: `bn254_fsub_field`, `bn254_fneg_field`; `util/prop/arithmetic/bn254CorrectnessScript.sml`: `bn254_fadd_field`, `bn254_fmul_field` |
 | ARITH-EUCLID / ARITH-INVERSE, BN254 portion | Actual recursive coefficient invariant, gcd congruence, canonical result, zero behaviour, and nonzero canonical input inverse correctness. Other concrete families are covered separately. | `util/prop/arithmetic/bn254FieldCorrectnessScript.sml`: `bn254_finv_loop_invariant`, `bn254_finv_gcd`, `bn254_finv_zero`, `bn254_finv_product`, `bn254_finv_correct` |
 | BN-PARAMS — complete | Executable constants identified with the upstream BN254 field, order and curve coefficient. | `util/prop/arithmetic/bn254CorrectnessScript.sml`: `bn254_params`, `bn254_fields`, `bn254_curve` |
@@ -155,6 +123,11 @@ part of the exported statements.
 | BN-G1-BOUNDARIES — complete | Universal identity, opposite, doubling agreement, and zero/one/order/order-plus-one scalar facts for every valid input. | `spec/prop/vfmBn254CorrectnessScript.sml`: `ecadd_right_identity`, `ecadd_opposite`, `ecadd_doubling_agrees`, `ecmul_boundary_scalars` |
 | BN-ECADD-EVM / BN-ECMUL-EVM — complete primitive contracts | Independent group result or exact failure for every byte input and available gas budget; right-zero-padding, ignored suffixes, 256-bit scalar, canonical 64-byte output, encoded infinity and exact permitted state changes. CALL composition is separate. | `spec/prop/vfmCryptoGasScript.sml`: `precompile_ecadd_contract`, `precompile_ecmul_contract`, `bn254_ecadd_input_padded`, `bn254_ecmul_input_padded`, `bn254_ecadd_ignored_suffix`, `bn254_ecmul_ignored_suffix`, `bn254_input_word_bound`, `bn254_wire_bytes_length`, `bn254_wire_bytes_infinity` |
 | REP-SCALING, BN254/P-256 portions | Nonzero homogeneous rescaling preserves representation; equivalent valid representatives denote the same mathematical point. | `util/prop/arithmetic/bn254CorrectnessScript.sml`: `bn254_rep_scale`, `bn254_reps_equivalent`; `util/prop/arithmetic/secp256r1CorrectnessScript.sml`: `r1_rep_scale`, `r1_reps_equivalent` |
+
+### P-256 verification
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | P256-PARAMS — complete | Constants, generator, coefficient `p-3`, base/scalar primality, curve validity and generator order. | `util/prop/arithmetic/secp256r1CorrectnessScript.sml`: `r1_parameters`, `r1_a_minus_three`, `r1_moduli_prime`, `r1_curve`, `r1_generator_order` |
 | P256-VALID — complete | Range/on-curve public-key checks characterize the upstream affine group members. Infinity is not an affine constructor. | `util/prop/arithmetic/secp256r1CorrectnessScript.sml`: `r1_on_curve_correct`, `r1_public_key_valid` |
 | P256-INVERSE — complete | Actual base/scalar Euclidean loops, canonical outputs, all-natural gcd congruences, zero cases and named-field inverse refinements. | `util/prop/arithmetic/secp256r1FieldCorrectnessScript.sml`: `r1_finv_gcd`, `r1_finvN_gcd`, `r1_finv_correct`, `r1_finvN_correct` |
@@ -162,6 +135,11 @@ part of the exported statements.
 | P256-ADD / P256-MUL — complete | Actual addition/doubling and natural scalar loop preserve strict representation and implement the full upstream group; negation is covered by the representation theory. | `util/prop/arithmetic/secp256r1GroupCorrectnessScript.sml`: `r1_dbl_rep`, `r1_add_rep`, `r1_mul_loop_rep`, `r1_mul_rep`; `util/prop/arithmetic/secp256r1CorrectnessScript.sml`: `r1_rep_neg`, `r1_neg_group` |
 | ECDSA-MODEL / P256-VERIFY-SOUND / P256-VERIFY-COMPLETE / P256-REJECTION — complete | Independent group/scalar-field ECDSA predicate and unconditional equivalence with the actual verifier, including range/key/infinity rejection. No low-s restriction. | `util/prop/arithmetic/secp256r1CorrectnessScript.sml`: `p256_ecdsa_verify_def`; `util/prop/arithmetic/secp256r1GroupCorrectnessScript.sml`: `p256verify_correct` and its soundness/completeness/rejection corollaries |
 | P256-EVM — complete primitive contract | Exact 160-byte parsing, gas 6900 before validation, encoded 32-byte true result and empty invalid/false result on a fresh frame; general states retain existing return data on finish-only branches. Insufficient gas is unchanged-state failure. | `spec/prop/vfmP256CorrectnessScript.sml`: `p256_wire_valid`, `precompile_p256verify_general_contract`, `precompile_p256verify_contract`, `precompile_p256verify_wrong_length` |
+
+### secp256k1 and ECRECOVER
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | K1-ROUNDING / K1-SPLIT / K1-SPLIT-BOUNDS — complete | Exact quotient/remainder rounding and tie behaviour; signed GLV reconstruction modulo the named scalar order and both component magnitudes strictly below `2 ** 128`, for all natural input scalars. | `util/prop/arithmetic/secp256k1ScalarCorrectnessScript.sml`: `k1_divNearest_interval`, `k1_divNearest_quotient_remainder`, `k1_endo_signed_components`, `k1_endo_reconstruct`, `k1_endo_component_bounds`, `k1_recoverPoint_scalar_range` |
 | K1-PARAMS / K1-REP / K1-NEG — complete | Named parameters/generator, strict homogeneous representation, scaling/canonicality and negation. Nonzero represented ordinates justify raw `fneg y=p-y`; `fneg 0=p` is explicitly distinguished. | `util/prop/arithmetic/secp256k1CorrectnessScript.sml`: `k1_parameters`, `k1_rep_base`, `k1_rep_zero`, `k1_rep_affine`, `k1_rep_scale`, `k1_rep_ordinate_nonzero`, `k1_fneg_zero`, `k1_rep_neg` |
 | K1-INVERSE / K1-POWER / K1-SQRT — complete | Actual base/scalar Euclidean loops, square-and-multiply, Legendre/residue characterization and square-root correctness on residues, with zero handled separately. The square-root proof uses the implementation's actual constants, not assumed textbook parameters. | `util/prop/arithmetic/secp256k1FieldCorrectnessScript.sml`: `k1_finv_correct`, `k1_finvN_correct`, `k1_fpow_correct`, `k1_fleg_power`, `k1_fsqrt_square`, `k1_fsqrt_correct` |
@@ -169,6 +147,11 @@ part of the exported statements.
 | K1-RECOVERY-MODEL / K1-RECOVER-POINT / K1-RECOVERY-VERIFY / K1-ECRECOVER / K1-ADDRESS — complete | Independent parity-selected `x=r` recovery, `[r^-1]([s]R-[h]G)`, recovered-key ECDSA, infinity rejection, and the low 160 bits of Keccak over exactly 64 coordinate bytes. | `spec/prop/secp256k1RecoveryCorrectnessScript.sml`: `k1_recovery_point_def`, `k1_recovery_key_def`, `k1_ecdsa_verify_def`, `k1_recoverPoint_correct`, `k1_recovered_key_ecdsa`, `k1_ecrecover_success`, `k1_ecrecover_failure`, `k1_ecrecover_ecdsa`, `k1_point_address` |
 | K1-SERIALIZE — complete | Finite represented points serialize as exactly 32-byte big-endian x then y, without a format prefix. Equivalent representatives give identical bytes; infinity is specified separately. | `util/prop/arithmetic/secp256k1CorrectnessScript.sml`: `k1_point_bytes_correct`, `k1_point_bytes_equivalent`, `k1_point_bytes_coordinates`, `k1_point_bytes_infinity` |
 | K1-EVM — complete primitive contract | Gas 3000 before validation, 128-byte right-padded/truncated input, ignored suffixes, 32-byte successful address and normal rejection. General finish-only rejection preserves old return data; a fresh frame returns empty bytes. | `spec/prop/vfmEcrecoverCorrectnessScript.sml` |
+
+### BLS12-381 arithmetic and MSM
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | BLS-PARAMS — complete | Actual moduli, generators, G1/twist coefficients and the quadratic/degree-12 conventions are identified with the independent named instances. | `bls12381_moduli`, `bls12381_moduli_prime`, `bls12381_fields`, `bls12381_g1_parameters`, `bls12381_g2_parameters`, both `bls12381_g1_generator_rep` / `bls12381_g2_generator_rep`, `fp12_bls12381_modulus` |
 | BLS-FP — complete | Named base-field add/multiply/subtract/negate, actual Euclidean inverse and square-and-multiply power loops, with canonical/nonzero hypotheses and zero cases stated explicitly. | `util/prop/arithmetic/bls12381FieldCorrectnessScript.sml`: `bls12381_fadd_field`, `bls12381_fmul_field`, `bls12381_fsub_field`, `bls12381_fneg_field`, `bls12381_finv_correct`, `bls12381_fexp_correct` |
 | BLS-G1-REP / BLS-G1-CONVERT — complete | Sentinel-aware homogeneous relation: every `z=0` triple represents infinity, without restrictions on unused X/Y; finite points use the strict upstream relation. Canonical conversion and normalization preserve meaning. | `util/prop/arithmetic/bls12381G1CorrectnessScript.sml`: `bls12381_g1_rep_def`, `bls12381_g1_generator_rep`, `bls12381_g1_is_inf_correct`, `bls12381_g1_from_affine_rep`, `bls12381_g1_to_affine_correct`, `bls12381_g1_normalize_rep` |
@@ -178,6 +161,11 @@ part of the exported statements.
 | BLS-G2-REP / BLS-G2-CONVERT / BLS-G2-OPS / BLS-G2-LOOP / BLS-G2-MUL — complete | Sentinel-aware full-twist representation; canonical affine conversion, infinity and meaning-preserving normalization; actual negation, addition, doubling and generalized scalar loop. Public multiplication is unreduced and correct for every natural scalar. | `util/prop/arithmetic/bls12381G2CorrectnessScript.sml`: `bls12381_g2_from_affine_rep`, `bls12381_g2_to_affine_correct`, `bls12381_g2_normalize_rep`; `util/prop/arithmetic/bls12381G2GroupCorrectnessScript.sml`: `bls12381_g2_double_rep`, `bls12381_g2_add_rep`, `bls12381_g2_mul_loop_rep`, `bls12381_g2_mul_rep` |
 | BLS-G2-CODEC / BLS-G2-SUBGROUP / BLS-G2-MSM / BLS-ADD-API / BLS-MSM-API / BLS-MSM-EVM — complete | Canonical ordered codec, sound and complete named-subgroup test, all-natural MSM, unrestricted 256-bit decoded scalars, total mathematical API equalities and exact primitive gas/state contracts. The reverse subgroup implication uses the genuine full twist cardinality, not an assumption. | `util/prop/arithmetic/bls12381G2GroupCorrectnessScript.sml`: `bls12381_g2_subgroup_torsion`, `bls12381_g2_in_subgroup_correct`; `util/prop/arithmetic/bls12381G2ApiCorrectnessScript.sml`: `bls_g2add_correct`, `bls_g2msm_correct`; `spec/prop/vfmBlsG2CorrectnessScript.sml`: `precompile_bls_g2msm_general_contract` |
 | BLS-MSM-DECODE / BLS-MSM-GAS / BLS-ADD-EVM — complete | Ordered 160/288-byte MSM chunks accept all 256-bit scalars; malformed lengths retain floor-based charge. Discounts saturate at 519/524 for counts at least 128. ADD has gas 375/600 and full-curve validation without subgroup checks. | Both `bls12381_decode_g1_scalars_correct` / `bls12381_decode_g2_scalars_correct`; `precompile_bls_g1msm_gas_correct`, `bls_g2_msm_gas_exact`, `g1_msm_discount_correct`, `bls_g2_msm_discount_correct`; `precompile_bls_g1add_general_contract`, `precompile_bls_g2add_general_contract` |
+
+### BN254 G2 and extension fields
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | BN-G2-REP / BN-G2-VALID / BN-G2-CONVERT — complete | Exact quadratic twist, canonical affine wire semantics and projective conversion; mixed affine inputs exclude wire infinity, which is handled separately by public operations. | `util/prop/arithmetic/bn254G2CorrectnessScript.sml`; `util/prop/arithmetic/bn254G2SubgroupScript.sml`: `bn254_g2_subgroup_identity` |
 | BN-G2-PARAMS — complete | Actual twist coefficient has the named real/imaginary order and equals `3/(9+i)` with a proved nonzero denominator in the independent quadratic field. | `util/prop/arithmetic/bn254G2CorrectnessScript.sml`: `bn254_g2_coefficient_rep`, `bn254_g2_coefficient_order`, `bn254_g2_coefficient_normalization`, `bn254_g2_coefficient_division` |
 | BN-G2-OPS / BN-G2-LOOP / BN-G2-MUL / BN-G2-SUBGROUP — complete | Actual mixed addition/doubling and loop, with a separate infinity execution invariant. Public multiplication preserves the exact piecewise scalar policy; it agrees with `[k]P` on all valid full-twist wire inputs for `k<=n`, including the subgroup-check scalar. | `util/prop/arithmetic/bn254G2GroupCorrectnessScript.sml`: `bn254_g2_dbl6_rep`, `bn254_g2_add6_rep`, `bn254_g2_mulF2_loop_rep`, `bn254_g2_mul_affine_wire`, `bn254_g2_mul_affine_exact`, `bn254_g2_subgroup_check` |
@@ -190,11 +178,21 @@ part of the exported statements.
 | ARITH-FP12, multiplication/power portion — complete | Both actual sparse-modulus multiplication and squaring algorithms refine the named quotient fields. Generalized power-loop invariants preserve the implementations' different argument orders. | `util/prop/arithmetic/cryptoDegree12MultiplicationScript.sml`: `fp12_rep_bn254_mul`, `fp12_rep_bls12381_mul`, `fp12_rep_bn254_sqr`, `fp12_rep_bls12381_sqr`, `fp12_rep_bn254_exp_loop`, `fp12_rep_bls12381_exp_loop` |
 | PAIR-GROUPS, target/embedding-degree portion; PAIR-FINAL / BN-PAIR-FINAL / BLS-PAIR-FINAL — complete | Independent finite cyclic order-r target groups, literal final-exponent identification, actual final-exponentiation refinement and exact one tests. Target membership explicitly requires nonzero input. This does not identify either Miller loop with a pairing. | `util/prop/pairing/cryptoPairingGroupsScript.sml`; `util/prop/pairing/cryptoFinalExponentiationScript.sml`: `bn254_final_exponentiation_correct`, `bls12381_final_exponentiation_correct`, both `_target` and both `_is_one` theorems |
 | ARITH-FP12 / BN-FP12 / BLS-FP12, inverse/division portion — complete | Actual nonzero inverses and divisions refine the named quotient fields. BN uses its unchanged rounded quotient and 30-fuel EEA: oriented rank starts at 24, decreases, excludes zero termination and bounds extraction below degree 12. BLS uses actual normalized long division and EEA. No truncation or zero-divisor case is hidden. | `util/prop/arithmetic/cryptoDegree12InverseScript.sml`: `bn254_poly12_inv_rep`, `bn254_poly12_div_rep`; `util/prop/arithmetic/cryptoDegree12BlsInverseScript.sml`: `bls12381_poly12_inv_rep`, `bls12381_poly12_div_rep`; `util/prop/arithmetic/cryptoDegree12DivisionScript.sml`: normalized upstream quotient/remainder refinement |
+
+### BLS encodings and field-to-curve maps
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | BLS-FQ-CODEC — complete | Exact success/rejection conditions in the named base-field carrier, both roundtrips and unique canonical wire encoding. | `util/prop/arithmetic/bls12381EncodingCorrectnessScript.sml`: `decode_fq_success`, `decode_fq_rejection`, `decode_encode_fq`, `encode_decode_fq`, `decode_fq_canonical` |
 | BLS-FQ2-CODEC — complete | Exact ordered `c0+c1*i` decoding into the named quadratic field, canonical pair roundtrips and field-carrier/byte-encoding equivalence. | `util/prop/arithmetic/bls12381EncodingCorrectnessScript.sml`: `decode_fq2_success`, `decode_encode_fq2`, `encode_decode_fq2`, `decode_fq2_field_success`, `decode_fq2_field_canonical` |
 | BLS-COMPRESSED-SQRT / BLS-G1-DECOMPRESS — complete | Exact 48-byte compressed flags, canonical x/sign, infinity encoding, square-root recovery and named-subgroup validation; total rejection and soundness/completeness. The square check is complete on canonical residues, including zero. Compressed lexicographic sign is not map `sgn0`. | `util/prop/arithmetic/bls12381CompressedCorrectnessScript.sml`: `bls_fsqrt_power`, `bls_fsqrt_check_iff`, `bls_compressed_sqrt_correct`, `bls_g1_decompress_correct`, `bls_g1_decompress_sound`, `bls_g1_decompress_reject_iff` |
 | MAP-PARAMS / MAP-SQRT-DIV, G1 portions; MAP-SWU-G1 / MAP-ISOGENY-G1 / MAP-EFFECTIVE-G1 / MAP-G1-API — complete | Independent RFC/Ethereum constants and prime-field sign, exceptional SWU branches, rational 11-isogeny including zero denominators, and justified effective clearing on the full relevant curve. The actual byte API equals the independent encoded map specification, with exact rejection. These are field-element maps, not arbitrary-message hash-to-curve. | `util/prop/maps/bls12381MapG1CorrectnessScript.sml`; `util/prop/maps/bls12381MapG1RefinementScript.sml`: `bls12381_map_fp_to_g1_correct`; `spec/prop/vfmBlsMapG1CorrectnessScript.sml` |
 | MAP-PARAMS / MAP-SQRT-DIV, G2 portions; MAP-SWU-G2 / MAP-ISOGENY-G2 / MAP-EFFECTIVE-G2 / MAP-G2-API — complete | Every canonical Fp2 input, including exceptional square/eta branches, refines the independent SWU point. The rational 3-isogeny has unconditional auxiliary-curve preservation and exact infinity/kernel behavior. Literal effective clearing uses actual unreduced all-natural multiplication and lands in the named subgroup. The public API equals the independent 128-byte ordered `c0` then `c1` specification and exact 256-byte encoding. | `util/prop/maps/bls12381MapG2CorrectnessScript.sml`; `util/prop/maps/bls12381MapG2RefinementScript.sml`: `bls12381_sswu_g2_rep`, `bls12381_map_g2_swu_total`, `bls12381_iso_map_g2_rep`, `bls12381_map_fp2_to_g2_correct`, `bls12381_map_fp2_to_g2_rejection`, `bls12381_map_fp2_to_g2_canonical` |
+
+### Byte interfaces and EVM composition
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | BYTES-CORE, shared portion | Big-endian bounds, value-preserving left padding, fixed-width uniqueness/roundtrips, right-padded prefix/slice semantics, ignored suffixes and the 256-bit word interface. Byte injectivity explicitly requires `word8 list`. | `util/prop/arithmetic/cryptoBytesScript.sml`: `padded_be_bytes_decode_encode`, `num_of_be_bytes_injective`, `take_pad_0_append_suffix`, `EL_take_pad_0`, `take_pad_0_slice`, `word256_of_be_bytes` |
 | EVM-GAS / EVM-FAILURE, ECADD/ECMUL portion | Exact 150/6000 charge and threshold, successful bytes and permitted state changes; insufficient gas fails unchanged, while invalid points fail after charging. Termination constructors are explicit in the total contracts. Full CALL composition remains separate. | `spec/prop/vfmCryptoGasScript.sml`: `precompile_ecadd_contract`, `precompile_ecmul_contract`, `precompile_ecadd_insufficient_gas`, `precompile_ecmul_insufficient_gas` |
 | HASH-KECCAK / HASH-SHA256 / KZG-HASH — complete interfaces | Imported Keccak bit/word equivalence, SHA-256 byte/bit interface, fixed-width hash projections, address suffix, and version byte followed by the original commitment's SHA-256 suffix. No collision-resistance claim. | `util/prop/arithmetic/cryptoHashInterfaceScript.sml`: `keccak_xy_address_interface`, `kzg_versioned_hash_interface`; `spec/prop/vfmKzgHashCorrectnessScript.sml` |
@@ -202,6 +200,11 @@ part of the exported statements.
 | KZG-SETUP / KZG-HONEST-PROOFS — complete | Exact public source/sign, named subgroup membership, nonidentity and prime order; one canonical selected-setup scalar is chosen before all polynomials and admissible evaluation points. Honest commitments and quotient witnesses satisfy the fixed equation and actual verifier, including zero/constant polynomials, zero quotient, `tau=z` and infinity. Supplied honest compressed encodings yield exact paid point-evaluation success. This is completeness, not binding or setup secrecy. | `util/prop/kzg/kzgSetupCorrectnessScript.sml`: `kzg_setup_subgroup_member`; `util/prop/kzg/kzgHonestOpeningScript.sml`: `kzg_bls_selected_setup_scalar`, `kzg_bls_math_bilinear`, `kzg_bls_math_honest_setup`, `kzg_bls_math_honest_verify`; `vfmKzgCorrectness.kzg_point_eval_math_honest_setup`; `util/prop/kzg/kzgPolynomialCorrectnessScript.sml` |
 | EVM-CONTRACT — complete reusable schema for the checked primitives | Independent mathematical charge/decision contract distinguishes normal finish without a new buffer, explicit bytes, exceptional rejection and unchanged insufficient-gas failure. BN/P256/K1/BLS arithmetic, verification and recovery operations, plus fixed-model BLS pairing, instantiate it; untouched state is framed explicitly. KZG's pre-charge length failure is kept separate. | `spec/prop/vfmCryptoContractScript.sml`: `crypto_precompile_contract_def`, `crypto_contract_state_frame`, `crypto_contract_insufficient_gas`, `crypto_contract_output`, `crypto_contract_finish_without_output`, `crypto_contract_rejected`; `vfmBlsPairingCorrectness.bls_pairing_crypto_contract` |
 | MAP-EVM / EVM-CALL-COMPOSITION / EVM-VERIFICATION-INTERFACE, BLS arithmetic/MSM and both field maps — complete | Four ADD/MSM operations and both field maps have independent mathematical step and program rules, including point/list-facing forms, dynamic discount gas, canonical output, forwarded-gas consumption and rollback on failure. Mapping costs are exactly 5500 and 23800, with current-fork dispatch at `0x10` and `0x11`. | `prog/prop/vfmBlsCallScript.sml`; `prog/prop/vfmBlsMapCallScript.sml`; `spec/prop/vfmBlsMapG2CorrectnessScript.sml` |
+
+### Pairings and KZG
+
+| Goal | Checked result | Proof file |
+| --- | --- | --- |
 | BN-PAIR-DECODE / BN-PAIR-ACCUMULATOR / BN-PAIR-API / BN-PAIR-EVM — complete | Independent EIP-197 imaginary-first chunks, full G1 and canonical G2 subgroup admissibility, all-length ordered decoding, exact rejection, empty product and infinity behavior. The final-image accumulator, Boolean result and exact gas/state contract now use the fixed independent geometric model with no external Miller/refinement premises. | `spec/prop/vfmBn254PairingCorrectnessScript.sml`: `bn254_pairing_raw_miller_refinement`, `bn254_pairing_callback`, `bn254_pairing_accumulator_correct`, `bn254_pairing_correct`, `precompile_ecpairing_math_contract`, `bn254_pairing_spec_reject_iff` |
 | BN-PAIR-LINES / BN-PAIR-LOOP / BN-PAIR-CORRECT — complete | Actual line/point branches, the complete binary field accumulator and both Frobenius corrections refine the independent scalar-linear optimal-Ate model. Public hypotheses are only canonical valid G1/G2 wire points and named G2 subgroup membership; all pole/regularity/domain premises are discharged, including infinity. | `util/prop/pairing/bn254PairingCorrectnessScript.sml`: `bn254_pairing_miller_iter_value`, `bn254_pairing_miller_corrections_optimal`, `bn254_pairing_miller_loop_refines`, `bn254_pairing_miller_math_pair`, `bn254_pairing_rep`, `bn254_pairing_is_one` |
 | BN pairing EVM-CALL-COMPOSITION / EVM-VERIFICATION-INTERFACE — complete | Closed byte and decoded-point client rules use the fixed independent specification with no accumulator/Miller/model-agreement premises. Encoded false is normal success with caller flag one; rejection rules retain exact rollback, return-data clearing and gas burn. | `prog/prop/vfmPairingCallScript.sml`: `witness_precompile_bn254_pairing`, `SPEC_Call_bn254_pairing`, `SPEC_Call_bn254_pairing_points`, `SPEC_Call_bn254_pairing_failure` |
@@ -220,89 +223,11 @@ part of the exported statements.
 
 ## Verification
 
-### Rebased proof baseline
+### Reproduction
 
-The reviewed proof baseline is `ad93c70a5`, based on `develop`
-`065ad4d6dd4de8a3a9c82ae1a323de91cd31bff8`. Its toolchain is
-HOL `5da890e716bb47caff1dd1adb23f074a83dd9ec2`, Poly/ML 5.9.2, ARM64.
-The results below distinguish that rebased source from earlier development.
-
-| Source snapshot | Check | Observed result |
-| --- | --- | --- |
-| Rebased proof baseline `ad93c70a5` | Complete native `verifereumTheory.uo` dependency graph | Passed; the initial serial run reached its command deadline, and the resumed two-worker build completed all remaining targets. |
-| Rebased proof baseline `ad93c70a5` | Fresh HOL process loading the aggregate, then evaluating all four curves' inverses and the BN254 full-twist `[22699]` regression | Passed. |
-| Rebased proof baseline `ad93c70a5` | Primary `holbuild` replay and full EEST execution suite | Not run for this baseline snapshot; subsequent cleanup verification is recorded below. |
-
-From the repository root, with `HOL` set to the installation matching the
-pin in `holproject.toml`, the native aggregate command is:
-
-```sh
-"$HOL/bin/Holmake" --nolmbc --no-project --rebuild=cachekey \
-  --heap-size=1536 -j2 -k verifereumTheory.uo
-```
-
-`--rebuild=cachekey` propagates ancestor changes to native dependent theories.
-The aggregate imports the new proof and boundary theories; a successful
-aggregate build therefore checks their reachable proof graph, not merely
-the executable curve definitions. Boundary evaluations supplement rather
-than replace the universal refinement theorems.
-
-Fresh-process interface comparisons inspect fully typed constant identities,
-types and conclusions, and check kernel hypotheses. Empty hypotheses or
-ordinary disk-loading tags alone do not certify the absence of transitive
-axiom/oracle dependencies or establish kernel soundness.
-
-### Post-review cleanup based on `ad93c70a5`
-
-The shared exceptional-CALL proof and modern map theorem declarations passed
-the complete native aggregate command above at the same HOL pin.
-Fresh-process snapshots of `vfmCryptoCall`, `vfmKzgCall` and
-`bls12381MapG2Refinement` preserved all 116 preceding exported conclusions
-exactly, including their types and constant identities. All preceding and new
-exports had empty kernel hypotheses. The only added exports were
-`vfmCryptoCall.step_precompile_exception_exact` and
-`vfmCryptoCall.SPEC_Call_precompile_exception`; the five map exports were
-retained, not made local.
-
-Before and after replay, a fresh aggregate-loaded HOL process executed
-ordinary transactions whose contract CALLs transferred value to ECMUL with
-insufficient gas or point evaluation with an invalid length. Both errors
-returned caller flag zero and empty returndata, restored the contract's
-balance, and left the precompile target uncredited. Increasing requested
-forwarded gas by 100 increased consumed transaction gas by exactly 100 in
-both cases. The caller continued and stored the observed flag and returndata
-size, distinguishing handled failure from aborting the outer transaction.
-
-The subsequent primary aggregate rebuild passed with holbuild 0.15.41 at the
-same HOL pin, with proof-step checks enabled and an explicit 3600-second
-per-step allowance:
-
-```sh
-"$HOLBUILD" --cache-dir "$CACHE" -j2 --max-heap 1536 \
-  build --skip-checkpoints --tactic-timeout 3600 verifereumTheory
-```
-
-Here `HOLBUILD` selects the compatible executable and `CACHE` its shared
-cache. The default PATH installation, holbuild 0.13.64, was too old for the
-project's minimum version. The build again stalled on optional theory-module
-cache writes; temporarily removing write permissions from that store and its
-lock files allowed the rebuild to complete. Every original permission mode
-was restored and verified afterward. No proof step or kernel check was
-disabled, and no implementation or toolchain pin was changed.
-
-The full EEST execution suite was not replayed.
-
-### Upstream integration at `b2bb00832`
-
-Merge commit `e0fef0e60dd6265692017121a60e310618243c73` combines the proof
-branch and its committed cleanup with upstream `develop`
-`b2bb008320a672d748df137f6f4fdadf405d32f3`. The merge had no textual
-conflicts and required no proof-source changes. The complete
-`verifereumTheory` aggregate passed primary replay with HOL
-`b92a6db59ff2b41870fb3481adec0323bdb8803f`, holbuild 0.15.68 and
-Poly/ML `v5.9.2-seq19` (`a62efbc67c1553197593932a1f87218c096b0734`)
-on ARM64. Proof-step checks were enabled with the same explicit
-3600-second allowance:
+Use the HOL and Poly/ML revisions selected by the repository configuration.
+For the primary proof replay, `POLY_PREFIX` selects that runtime installation,
+`HOLBUILD` a compatible executable built with it, and `CACHE` the cache root:
 
 ```sh
 PATH="$POLY_PREFIX/bin:$PATH" \
@@ -311,41 +236,53 @@ PKG_CONFIG_PATH="$POLY_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
   build --skip-checkpoints --tactic-timeout 3600 verifereumTheory
 ```
 
-`POLY_PREFIX` selects the installation of the pinned runtime; `HOLBUILD`
-must itself be built with that runtime. An initial run under the older
-local Poly/ML stalled during dependency loading and was cancelled. Building
-the pinned runtime first exposed stale system `pkg-config` metadata:
-HOL's executable linker selected the old library and could not resolve
-`PolySaveStateWithModules` and `PolyShowModuleDependencies`. Selecting the
-pinned installation's metadata as above fixed the toolchain build.
-The successful replay required no cache-permission workaround, changed
-dependency pin or disabled proof/kernel check.
+This command checks proof steps with an explicit 3600-second allowance.
+CI instead uses `--skip-proof-steps`; that does not disable kernel checking,
+but CI success alone is not evidence that the default per-step timeout works.
 
-A fresh process using that HOL installation then loaded the primary
-`.holbuild/obj/verifereumTheory` artifact explicitly, rather than the older
-native `.hol/objs` artifacts. It checked empty kernel hypotheses on the
-shared exceptional-CALL step and SPEC rules, KZG error specialization,
-both bilinearity exports and KZG equation refinement. Concrete evaluations
-passed for all four curves' inverses, BN254 opposite-point addition, and
-accepted infinity/rejected false KZG openings.
+For the secondary native build, set `HOL` to the matching installation:
 
-The native aggregate and full EEST execution suite were not replayed for
-this integration snapshot.
+```sh
+"$HOL/bin/Holmake" --nolmbc --no-project --rebuild=cachekey \
+  --heap-size=1536 -j2 -k verifereumTheory.uo
+```
 
-### Historical evidence — before the develop rebase
+`--rebuild=cachekey` propagates ancestor changes to native dependent theories.
+The aggregate includes the boundary suites; concrete evaluations supplement
+rather than replace the universal refinement theorems.
 
-Earlier development notes reported successful primary builds with holbuild
-0.14.77/0.15.41, complete native builds, typed-export comparisons, and fresh
-consumers for arithmetic, maps, pairings, KZG and CALL contracts. Their exact
-source revisions were not recorded here. They are historical reports, not
-primary-build verification of `ad93c70a5` or subsequent cleanup changes.
+`cryptoPrecompileBoundary` also executes ordinary transactions whose contract
+CALLs transfer value to ECADD, ECMUL or point evaluation. The tests distinguish
+successful truncated memory copying and complete returndata from exceptional
+rollback and unchanged output memory. Varying the requested gas checks unused
+gas refunds versus full forwarded-gas burn without pinning unrelated
+transaction overhead.
 
-Those reports used explicit tactic allowances: 30 seconds for some
-foundational replay and 3600 seconds for advanced replay. They also described
-a temporary workaround disabling writes to the optional theory-module cache;
-owner-write permissions were restored afterward. Neither workaround is part
-of the native verification command above or a change to the trusted kernel.
-No current primary-build claim should be inferred from those runs.
+### Recorded integration evidence
+
+The review cleanup based on `38e295730` passed the complete primary aggregate
+with HOL `b92a6db59ff2b41870fb3481adec0323bdb8803f`, holbuild 0.15.68 and
+Poly/ML `v5.9.2-seq19` (`a62efbc67c1553197593932a1f87218c096b0734`) on ARM64,
+with proof-step checks enabled using the command above.
+
+Fresh-process snapshots of all 118 changed proof/regression theories
+preserved all 3,393 preceding exported conclusions exactly, including their
+types and constant identities. All preceding and newly added exports had
+empty kernel hypotheses. The simplified aggregate retained the entire
+previous theory closure; no proof disappeared from the build.
+
+The three new transaction-level CALL regressions passed. A separate fresh
+process executed the ECADD, ECMUL and point-evaluation fixtures with requested
+gas 0 and 100: ECADD copied one byte while retaining 64 bytes of returndata
+and refunded unused gas; both exceptions returned flag zero, restored the
+value transfer, preserved output memory and consumed the extra 100 gas.
+
+No native aggregate or full EEST replay is claimed for this cleanup.
+Earlier integration and old-pin verification records remain in Git history.
+
+Empty kernel hypotheses and ordinary disk-loading tags alone do not certify
+the absence of transitive axiom/oracle dependencies or establish kernel
+soundness.
 
 ### Public setup reference
 

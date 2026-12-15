@@ -319,9 +319,10 @@ Proof
   >- simp[Once bn254_pairing_decode_def] >>
   simp[Once bn254_pairing_decode_def] >>
   Cases_on `bn254_pairing_chunk (TAKE 192 data)` >> simp[] >>
+  rename1 `bn254_pairing_chunk (TAKE 192 data) = SOME pq` >>
   Cases_on `bn254_pairing_decode (DROP 192 data)` >> simp[] >>
   rpt strip_tac >> gvs[] >>
-  Cases_on `x` >> fs[] >>
+  Cases_on `pq` >> fs[] >>
   imp_res_tac bn254_pairing_chunk_success >> fs[]
 QED
 

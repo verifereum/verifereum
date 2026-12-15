@@ -22,6 +22,11 @@ The semantics is executable in the logic. This is not intended to be a fast EVM 
 
 Beyond executable specification and test-suite validation, the repository contains machine-checked theorems about the semantics. The proof library includes frame-style theorems showing that EVM execution only mutates storage, transient storage, code, and nonce in the accounts and slots it is allowed to touch, plus gas monotonicity theorems showing that consumed gas in a frame only increases through execution, including across CALL/CREATE structure. These results support program verification and program-logic developments for EVM bytecode.
 
+The [elliptic-curve proof guide](docs/crypto-proofs.md) indexes functional
+correctness results for BN254, P-256, secp256k1 and BLS12-381, including
+pairings, KZG and caller-visible precompile behavior. It records the
+mathematical domains, theory layout, verification evidence and scope limits.
+
 Block processing executes the deployed beacon-roots and block-history contracts
 before transactions, then applies beacon-chain withdrawals and executes the
 withdrawal-request and consolidation-request contracts. Each system call uses

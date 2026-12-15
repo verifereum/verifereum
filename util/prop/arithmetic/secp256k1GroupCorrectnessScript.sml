@@ -575,6 +575,7 @@ Proof
   `sw_projective_equiv secp256k1_base_field (u,v,1) p` by
     metis_tac[k1_reps_equivalent] >>
   fs[sw_projective_equiv_def, k1_field_carrier, k1_field_identities] >>
+  rename1 `p = sw_projective_scale secp256k1_base_field k (u,v,1)` >>
   `u < secp256k1P /\ v < secp256k1P` by metis_tac[k1_affine_curve] >>
   `secp256k1$dbl (sw_projective_scale secp256k1_base_field k (u,v,1)) =
    sw_projective_scale secp256k1_base_field (secp256k1_base_field.prod.exp k 4)
@@ -588,8 +589,8 @@ QED
 
 (* In the secant chart the last identity is the completeness witness:
    Z/(x2-x1)^3 is the ordinate of P-Q.  A rational affine point with zero
-   ordinate would be nontrivial two-torsion, excluded above using the full
-   curve cardinality. *)
+   ordinate would be nontrivial two-torsion, excluded above using the
+   upstream full-curve two-torsion theorem. *)
 Theorem k1_rcb_add_secant[local]:
   !(r:'a Ring) x1 y1 x2 y2 di.
   x1 IN ring_carrier r /\ y1 IN ring_carrier r /\
@@ -824,7 +825,8 @@ Proof
 QED
 
 (* The opposite-input formula has exactly the ordinate of the actual double.
-   The proved doubling refinement and odd group order make it nonzero. *)
+   Doubling refinement and the full-curve two-torsion exclusion make this
+   ordinate nonzero. *)
 Theorem k1_add_opposite_rep[local]:
   ECAffine x y IN secp256k1_group.carrier ==>
   k1_rep

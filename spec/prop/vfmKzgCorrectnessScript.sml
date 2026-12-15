@@ -1,11 +1,11 @@
 (* EIP-4844 point-evaluation input, output and EVM wrapper correctness.
-   precompile_point_eval_operational_contract checks 192-byte length before
-   the 50000 gas charge and describes exact success/KZGProofError effects.
-   precompile_point_eval_conditional_math_contract replaces executable
-   verification by the public opening equation under
-   kzg_verifier_public_equation_refinement; the Miller-image bridge supplies
-   a sufficient refinement premise. point_eval_output_prescribed identifies
-   the 4096/modulus output. The equation is not knowledge or binding. *)
+   precompile_point_eval_math_contract checks 192-byte length before the
+   50000 gas charge and gives exact success/KZGProofError effects against
+   the independent public opening equation. The concrete Miller-image
+   theorem discharges the refinement premise of the conditional helpers.
+   point_eval_output_prescribed identifies the 4096/modulus output;
+   kzg_point_eval_math_honest_setup proves honest-opening completeness.
+   Neither acceptance nor completeness claims knowledge or binding. *)
 
 Theory vfmKzgCorrectness
 Ancestors

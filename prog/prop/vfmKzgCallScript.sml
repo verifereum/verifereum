@@ -159,9 +159,9 @@ Theorem SPEC_Call_kzg_outofgas =
     [`addr` |-> `10w:address`, `pg` |-> `0`]
     SPEC_Call_precompile_outofgas;
 
-(* The public rejection classes mention the original bytes and independent
-   equation only. Absence of a compressed subgroup point includes all
-   compression, coordinate, curve and subgroup failures. *)
+(* Rejection classes expose the original bytes and independent equation,
+   with equivalent executable decoder failures also available. Absence of
+   a compressed subgroup point includes flag, field, curve and subgroup failures. *)
 Theorem witness_precompile_kzg_invalid_cases_from_miller_image:
   kzg_bls_miller_image_refinement /\ LENGTH data = 192 /\
   50000 <= stipend /\

@@ -1,10 +1,10 @@
-(* EIP-2537 G2 gas arithmetic and operational addition/MSM contracts.
+(* EIP-2537 G2 gas arithmetic and mathematical addition/MSM contracts.
    bls_g2_msm_discount_correct identifies the discount specification;
    bls_g2_msm_gas_floor and bls_g2_msm_gas_saturated prove integer rounding
-   and the large-batch charge. precompile_bls_g2add_operational_contract
-   and precompile_bls_g2msm_operational_contract describe exact context
-   updates for gas failure, API rejection and returned bytes. These
-   contracts use executable G2 APIs; fresh-context dispatch forms follow. *)
+   and the large-batch charge. precompile_bls_g2add_general_contract and
+   precompile_bls_g2msm_general_contract give exact gas failure, rejection
+   and output effects against the independent byte-level specifications.
+   Operational lemmas supply the wrapper proof; fresh dispatch forms follow. *)
 
 Theory vfmBlsG2Correctness
 Ancestors
