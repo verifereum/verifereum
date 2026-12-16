@@ -1,1 +1,4 @@
-INCLUDES=$(HOLDIR)/examples/Crypto/Keccak $(HOLDIR)/examples/Crypto/SHA-2
+INCLUDES=$(HOLDIR)/examples/Crypto/Keccak \
+  $(HOLDIR)/examples/Crypto/SHA-2 \
+  $(HOLDIR)/examples/algebra/field_certificates \
+  $(HOLDIR)/examples/algebra/elliptic/instances
