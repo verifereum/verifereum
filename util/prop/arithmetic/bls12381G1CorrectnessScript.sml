@@ -45,7 +45,7 @@ Proof
   simp[bls12381_moduli, bls12381b_def, bls12381_g1_b_def]
 QED
 
-Theorem bls12381_g1_identities[local]:
+Theorem bls12381_g1_identities:
   bls12381_base_field.sum.id = 0 /\ bls12381_base_field.prod.id = 1
 Proof
   simp[bls12381_fields, GF_eval]
@@ -319,7 +319,7 @@ Proof
   simp[GF_property, add_mod_exp, bls12381_moduli_positive]
 QED
 
-Theorem bls12381_g1_field_mul_closed[local]:
+Theorem bls12381_g1_field_mul_closed:
   bls12381_base_field.prod.op x y < bls12381p
 Proof
   simp[GSYM bls12381_fmul_field, bls12381_field_lt]
@@ -489,7 +489,7 @@ Proof
        sw_on_curve_def, bls12381_base_carrier]
 QED
 
-Theorem bls12381_g1_mul_one[local]:
+Theorem bls12381_g1_mul_one:
   x < bls12381p ==> bls12381_base_field.prod.op x 1 = x
 Proof
   simp[bls12381_fields, GF_eval]

@@ -24,7 +24,7 @@ Overload "N"[local] = ``bls12381_fp2.sum.exp bls12381_fp2.prod.id``
 (* Representation and closure: twist-field identities, carrier obligations,
    pair encoding and the nonzero factors required by the finite charts. *)
 
-Theorem bls12381_g2_a_zero[local]:
+Theorem bls12381_g2_a_zero:
   bls12381_g2_a = bls12381_fp2.sum.id
 Proof
   simp[bls12381_g2_a_def, bls12381_g2_field_identities]
