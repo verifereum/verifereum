@@ -1185,7 +1185,7 @@ QED
 
 (* Bounds on the block fields and hash history supplied to a transaction. *)
 Definition block_env_ok_def:
-  block_env_ok chainId ph blk <=>
+  block_env_ok (chainId : num) ph blk <=>
     chainId < 2 ** 256 /\ blk.timeStamp < 2 ** 256 /\
     0 < blk.number /\ blk.number < 2 ** 255 /\ MIN 256 blk.number <= LENGTH ph /\
     blk.gasLimit < 2 ** 256 /\ blk.baseFeePerGas < 2 ** 256 /\
@@ -1210,7 +1210,7 @@ QED
 (* With the start-of-chain hash coverage and consecutive block numbers,
    the hash list at every position covers the block's BLOCKHASH range. *)
 Theorem blocks_block_env_ok:
-  j < LENGTH bs /\ chainId < 2 ** 256 /\
+  j < LENGTH bs /\ (chainId : num) < 2 ** 256 /\
   MIN 256 (parent.number + 1) <= LENGTH ph /\
   (!n. n <= j ==>
     (EL n bs).number = (if n = 0 then parent.number else (EL (n - 1) bs).number) + 1 /\
