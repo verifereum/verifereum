@@ -9,6 +9,12 @@ Ancestors
   cryptoField bn254 primeField arithmetic gcd number namedPrimeFields
   field fieldInstances ring
 
+Theorem bn254_modulus:
+  bn254p = bn254_p
+Proof
+  simp[bn254p_def, namedPrimesTheory.bn254_p_def]
+QED
+
 Theorem bn254_moduli_positive:
   0 < bn254p /\ 1 < bn254p /\ 3 < bn254p /\ 0 < bn254n
 Proof
@@ -25,7 +31,7 @@ QED
 Theorem bn254_inverse_base_field:
   bn254_base_field = GF bn254p
 Proof
-  simp[bn254_base_field_def, bn254p_def, namedPrimesTheory.bn254_p_def]
+  simp[bn254_base_field_def, bn254_modulus]
 QED
 
 Theorem bn254_fsub_field:

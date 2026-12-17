@@ -16,8 +16,7 @@ Ancestors
 Theorem bn254_params:
   bn254p = bn254_p /\ bn254n = bn254_n /\ bn254b = bn254_g1_b
 Proof
-  simp[bn254p_def, bn254n_def, bn254b_def, bn254_p_def,
-       bn254_n_def, bn254_g1_b_def]
+  simp[bn254_modulus, bn254n_def, bn254b_def, bn254_n_def, bn254_g1_b_def]
 QED
 
 Theorem bn254_fields:
