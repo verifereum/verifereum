@@ -7,6 +7,7 @@
 
 Theory bls12381G2Correctness
 Ancestors
+  bls12381SourceGroups
   bls12381 bls12381FieldCorrectness bls12381G1Correctness
   cryptoQuadraticCorrectness cryptoQuadraticArithmetic
   cryptoQuadraticField
@@ -50,12 +51,6 @@ Theorem bls12381_g2_field:
   Field bls12381_fp2
 Proof
   metis_tac[bls12381_fp2_finite_field, FiniteField_def]
-QED
-
-Theorem bls12381_g2_group_is_group:
-  Group bls12381_g2_group
-Proof
-  metis_tac[bls12381_g2_finite_group, FiniteAbelianGroup_def, AbelianGroup_def]
 QED
 
 Theorem bls12381_g2_identity:

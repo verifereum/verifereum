@@ -18,6 +18,13 @@ open HolKernel
   vfmCryptoContractTheory bls12381CompressedCorrectnessTheory
   vfmBlsMapG1CorrectnessTheory vfmBlsMapG2CorrectnessTheory
   cryptoDegree12InverseTheory cryptoFrobeniusCorrectnessTheory
+  cryptoPairingNaturalityTheory cryptoPairingMillerGeometryTheory
+  cryptoPairingWordInfinityTheory cryptoPairingLiftsTheory cryptoPairingReductionTheory
+  cryptoPairingNondegeneracyTheory cryptoFinalExponentiationTheory
+  bls12381PairingEndomorphismTheory vfmBn254PairingCorrectnessTheory
+  vfmBlsPairingCorrectnessTheory
+  cryptoPairingNondegeneracyInstancesTheory cryptoPairingNormalizationTheory
+  vfmKzgCorrectnessTheory
 
 val () = new_theory "verifereum";
 
