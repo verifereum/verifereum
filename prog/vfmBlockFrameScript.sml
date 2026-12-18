@@ -1,3 +1,10 @@
+(* Block-prefix preservation and withdrawal-aware balance bounds.
+   run_blocks_to_tx_invariant preserves well-formed accounts, system code and
+   Collect-shaped domains, bounding total balance by the initial balance plus
+   prior withdrawals. run_blocks_to_tx_balance_bound reserves withdrawals up
+   to a later valid block index below 2^256, under the stated initial bound
+   and successful prefix execution hypotheses. *)
+
 (* Account, domain and balance invariants across blocks. *)
 Theory vfmBlockFrame
 Ancestors
