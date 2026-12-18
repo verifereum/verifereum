@@ -33,7 +33,7 @@ Proof
   fs[]
 QED
 
-Theorem pairing_field_homo_native_inverse[local]:
+Theorem pairing_field_homo_native_inverse:
   Field (r:'a ring) /\ Field (s:'b ring) /\ FieldHomo f r s /\
   x IN r.carrier /\ x <> r.sum.id ==>
   f (r.prod.inv x) = s.prod.inv (f x)
