@@ -7,6 +7,7 @@
 
 Theory bls12381PairingSecondSource
 Ancestors
+  bls12381SourceGroups
   cryptoPairingFirstSource cryptoPairingFunctions cryptoPairingSupport
   cryptoPairingWordGeometry cryptoPairingGeometry cryptoPairingWords
   cryptoPairingReciprocity cryptoPairingCocycle cryptoPairingNaturality
@@ -22,9 +23,6 @@ Ancestors
   arithmetic divides integer rich_list
 Libs
   certificateComputeLib
-
-val second_source_g2_group = CONJUNCT1 (CONJUNCT1
-  (REWRITE_RULE[FiniteAbelianGroup_def, AbelianGroup_def] bls12381_g2_finite_group));
 
 (* These are the actual canonical factor descriptors at the two embedded
    base points, not a pairing chosen by its values on generators. *)
@@ -81,12 +79,6 @@ Proof
   metis_tac[bls12381_pairing_base_embedding_group_homo,subgroup_homo_homo,
             subgroup_homomorphism,bls12381_g1_subgroup_is_subgroup,
             bls12381_fp12_curve_group_def]
-QED
-
-Theorem bls12381_second_source_base_group:
-  Group bls12381_g1_subgroup
-Proof
-  metis_tac[bls12381_g1_subgroup_is_subgroup,subgroup_property]
 QED
 
 Theorem bls12381_second_source_base_closed =
@@ -362,7 +354,7 @@ Proof
   `bls12381_twist_embedding (bls12381_g2_group.inv U) =
      bls12381_fp12_curve_group.inv (bls12381_twist_embedding U)` by
     metis_tac[group_homo_inv,bls12381_twist_embedding_group_homo,
-              second_source_g2_group,bls12381_pairing_fp12_curve_group] >>
+              bls12381_g2_group_is_group,bls12381_pairing_fp12_curve_group] >>
   fs[bls12381_fp12_curve_group_def,sw_group_carrier] >>
   metis_tac[sw_group_inv,bls12381_fp12_curve,sw_points_member]
 QED
@@ -494,9 +486,9 @@ Proof
     metis_tac[bls12381_g2_subgroup_is_subgroup,subgroup_element] >>
   `bls12381_g2_group.exp Q bls12381_pairing_absx IN
      bls12381_g2_group.carrier` by
-    metis_tac[second_source_g2_group,group_exp_element] >>
+    metis_tac[bls12381_g2_group_is_group,group_exp_element] >>
   metis_tac[bls12381_pairing_psi_eigenvalue,group_inv_inv,
-            second_source_g2_group]
+            bls12381_g2_group_is_group]
 QED
 
 (* The denominator endpoint is moved to the opposite product.  Its reduced
@@ -601,7 +593,7 @@ QED
 
 Theorem bls12381_second_source_twist_closed =
   MATCH_MP extension_curve_image_closed
-    (LIST_CONJ [bls12381_fp12_curve,second_source_g2_group,
+    (LIST_CONJ [bls12381_fp12_curve,bls12381_g2_group_is_group,
       REWRITE_RULE[bls12381_fp12_curve_group_def]
         bls12381_twist_embedding_group_homo]);
 
@@ -717,7 +709,7 @@ Proof
    bls12381_g2_group.exp Q bls12381_pairing_absx IN
      bls12381_g2_group.carrier` by
     metis_tac[bls12381_g2_subgroup_is_subgroup,subgroup_element,
-              second_source_g2_group,group_exp_element] >>
+              bls12381_g2_group_is_group,group_exp_element] >>
   `bls12381_second_source_kappa P1 P2
      (bls12381_g2_group.exp Q bls12381_pairing_absx) IN
      bls12381_fp12.carrier` by
@@ -1073,7 +1065,7 @@ Theorem bls12381_second_source_correction_regular:
 Proof
   strip_tac >> gen_tac >>
   `bls12381_g2_group.exp Q n IN bls12381_g2_group.carrier` by
-    metis_tac[second_source_g2_group,group_exp_element] >>
+    metis_tac[bls12381_g2_group_is_group,group_exp_element] >>
   `bls12381_twist_embedding (bls12381_g2_group.exp Q n) =
    (sw_group bls12381_fp12 [] ([4]:num list)).exp
      (bls12381_twist_embedding Q) n` by

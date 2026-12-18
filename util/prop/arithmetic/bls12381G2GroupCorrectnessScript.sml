@@ -7,6 +7,7 @@
 
 Theory bls12381G2GroupCorrectness
 Ancestors
+  bls12381SourceGroups
   bls12381G2Correctness bls12381G1Correctness
   bls12381 bls12381FieldCorrectness
   cryptoQuadraticCorrectness cryptoQuadraticField cryptoSubgroup

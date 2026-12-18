@@ -9,6 +9,7 @@
 
 Theory bls12381MapG1Correctness
 Ancestors
+  bls12381SourceGroups
   bls12381 bls12381FieldCorrectness
   bls12381G1Correctness bls12381G1Instance namedPrimeFields
   cryptoField polynomial polyWeak field fieldInstances ring group monoid

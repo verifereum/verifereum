@@ -6,6 +6,7 @@
 
 Theory cryptoPairingFirstSource
 Ancestors
+  bls12381SourceGroups
   cryptoPairingFunctions cryptoPairingLiftModel cryptoPairingLifts
   cryptoPairingModel cryptoPairingGroups cryptoPairingNaturality
   cryptoExtensionEmbedding bls12381PairingEndomorphism
