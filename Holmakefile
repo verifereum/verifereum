@@ -1,1 +1,1 @@
-INCLUDES = spec/prop prog tests util/prop/pairing
+INCLUDES = spec/prop prog prog/prop tests util/prop/pairing
