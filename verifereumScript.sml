@@ -23,6 +23,7 @@ open HolKernel
   cryptoPairingNondegeneracyTheory cryptoFinalExponentiationTheory
   bls12381PairingEndomorphismTheory vfmBn254PairingCorrectnessTheory
   vfmBlsPairingCorrectnessTheory
+  cryptoPairingNondegeneracyInstancesTheory cryptoPairingNormalizationTheory
 
 val () = new_theory "verifereum";
 
