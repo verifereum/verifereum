@@ -6,7 +6,7 @@
 
 Theory cryptoFrobeniusCorrectness
 Ancestors
-  cryptoExtensionEmbedding cryptoDegree12Arithmetic cryptoDegree12Field
+  cryptoPairingGroups cryptoExtensionEmbedding cryptoDegree12Arithmetic cryptoDegree12Field
   cryptoQuadraticField cryptoField bn254FieldCorrectness bn254 bn254Degree12Certificate
   pairingDegree12Fields pairingFieldEmbeddings namedPrimes
   polynomial polyWeak polyRing polyDivision polyMonic polyModuloRing polyEval
@@ -69,15 +69,6 @@ Proof
     metis_tac[fp12_bn_add, fp12_rep_bn254_scale] >>
   REWRITE_TAC[FOLDL] >> first_x_assum match_mp_tac >>
   ASM_REWRITE_TAC[] >> metis_tac[MEM]
-QED
-
-Theorem frobenius_power_homo:
-  !r n. Ring r /\ prime (char r) ==>
-    RingHomo (\x. r.prod.exp x ((char r) ** n)) r r
-Proof
-  rw[RingHomo_def, groupTheory.GroupHomo_def, monoidTheory.MonoidHomo_def,
-     ring_carriers, ring_exp_element, ring_one_exp,
-     ring_mult_exp, ring_freshman_all]
 QED
 
 (* This decoder only constructs twelve-slot tuples; it has no field modulus.
