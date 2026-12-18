@@ -7,6 +7,7 @@
 
 Theory bls12381G1Correctness
 Ancestors
+  bls12381SourceGroups
   bls12381 bls12381FieldCorrectness bls12381G1Instance
   bls12381Cardinality ellipticTorsion gcd divides pred_set
   shortWeierstrass shortWeierstrassGroup shortWeierstrassProjective
@@ -49,12 +50,6 @@ Theorem bls12381_g1_identities:
   bls12381_base_field.sum.id = 0 /\ bls12381_base_field.prod.id = 1
 Proof
   simp[bls12381_fields, GF_eval]
-QED
-
-Theorem bls12381_g1_group_is_group:
-  Group bls12381_g1_group
-Proof
-  metis_tac[bls12381_g1_finite_group, FiniteAbelianGroup_def, AbelianGroup_def]
 QED
 
 Theorem bls12381_g1_identity:

@@ -421,6 +421,36 @@ Proof
   disch_then (fn th => rewrite_tac[th]) >> simp[reraise_def]
 QED
 
+Theorem handle_step_memory_return:
+  s.contexts = (callee,saved)::(caller,callerSaved)::rest ∧
+  callee.msgParams.outputTo = Memory mr ∧
+  callee.gasUsed ≤ callee.msgParams.gasLimit ∧
+  callee.msgParams.gasLimit - callee.gasUsed ≤ caller.gasUsed ∧
+  LENGTH caller.stack < stack_limit ∧ handle_step e s = (INL (),t) ⇒
+  ∃gasLeft out.
+    gasLeft = (if e = NONE ∨ e = SOME Reverted then
+      callee.msgParams.gasLimit - callee.gasUsed else 0) ∧
+    out = (if e = NONE ∨ e = SOME Reverted then callee.returnData else []) ∧
+    t = s with <|
+      contexts := (caller with <|
+        stack := b2w (e = NONE) :: caller.stack;
+        pc := SUC caller.pc; gasUsed := caller.gasUsed - gasLeft;
+        memory := buffer_write mr.offset (TAKE mr.size out) caller.memory;
+        returnData := out;
+        logs := caller.logs ++ (if e = NONE then callee.logs else []);
+        addRefund := caller.addRefund + (if e = NONE then callee.addRefund else 0);
+        subRefund := caller.subRefund + (if e = NONE then callee.subRefund else 0)
+      |>,callerSaved)::rest;
+      rollback := if e = NONE then s.rollback else saved
+    |>
+Proof
+  strip_tac >>
+  `s.contexts ≠ [] ∧ (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a)` by simp[] >>
+  drule_all handle_step_noncode_inl >>
+  drule_all handle_exception_memory_return >>
+  disch_then (fn th => rewrite_tac[th]) >> simp[LET_THM] >> metis_tac[]
+QED
+
 Theorem step_inner_final_pop_frame[local]:
   wf_state s ∧ step_inner s = (INR err,mid) ∧
   handle_step err mid = (INL (),t) ∧
@@ -1145,12 +1175,14 @@ Proof
 QED
 
 (* Shared entered-CALL return interface, including the conditional stipend frame. *)
-Theorem run_call_memory_returns[local]:
+Theorem run_call_memory_returns:
   wf_state es ∧ es.contexts = (callee,saved)::(caller,cb)::rest ∧
-  es.msdomain = Collect dd ∧ callee.msgParams.outputTo = Memory mr ⇒
-  ∃k t dd' cc gasLeft out success.
+  es.msdomain = Collect dd ∧ callee.msgParams.outputTo = Memory mr ∧
+  run_call es = SOME (INL (),t) ⇒
+  wf_state t ∧
+  ∃k dd' cc gasLeft out success.
     FUNPOW (λr. if ISR (FST r) then r else step (SND r))
-      k (INL (),es) = (INL (),t) ∧ wf_state t ∧
+      k (INL (),es) = (INL (),t) ∧
     t.msdomain = Collect dd' ∧ t.txParams = es.txParams ∧
     gasLeft ≤ callee.msgParams.gasLimit ∧
     t.contexts = (caller with <|
@@ -1169,29 +1201,30 @@ Theorem run_call_memory_returns[local]:
                   t.rollback.toDelete = es.rollback.toDelete))
 Proof
   strip_tac >>
-  `2 ≤ LENGTH es.contexts` by simp[] >>
-  drule_all run_call_collect_returns >> strip_tac >>
+  drule_all run_call_inl_length >> strip_tac >>
+  drule_all run_call_preserves_collect >> strip_tac >>
   `∃n before err mid.
     FUNPOW (step o SND) n (INL (),es) = (INL (),before) ∧
     run_call_reaches es before ∧ wf_state before ∧
     LENGTH before.contexts = LENGTH es.contexts ∧
-    TL before.contexts = TL es.contexts ∧ es'.txParams = es.txParams ∧
-    step before = (INL (),es') ∧ step_inner before = (INR err,mid) ∧
-    handle_step err mid = (INL (),es') ∧
+    TL before.contexts = TL es.contexts ∧ t.txParams = es.txParams ∧
+    step before = (INL (),t) ∧ step_inner before = (INR err,mid) ∧
+    handle_step err mid = (INL (),t) ∧
     (callee.msgParams.gasLimit ≤ call_stipend ⇒
-      es'.originalAccounts = es.originalAccounts ∧
-      (err = NONE ⇒ es'.rollback.accounts = es.rollback.accounts ∧
-                     es'.rollback.toDelete = es.rollback.toDelete))` by
+      t.originalAccounts = es.originalAccounts ∧
+      (err = NONE ⇒ t.rollback.accounts = es.rollback.accounts ∧
+                     t.rollback.toDelete = es.rollback.toDelete))` by
     (Cases_on `callee.msgParams.gasLimit ≤ call_stipend`
      >- (drule run_call_stipend_footprint >>
-         disch_then (qspecl_then [`es'`,`saved`,`(caller,cb)::rest`,`callee`] mp_tac) >>
+         disch_then (qspecl_then [`t`,`saved`,`(caller,cb)::rest`,`callee`] mp_tac) >>
          simp[] >> strip_tac >>
          qexistsl_tac [`n`,`before`,`err`,`mid`] >> simp[] >>
          Cases_on `err = NONE` >> gvs[])
      >> drule_all run_call_last_pop >> metis_tac[]) >>
   drule_all call_memory_final_pop >> strip_tac >>
   drule_all run_call_guarded_trace >> strip_tac >>
-  qexistsl_tac [`k`,`es'`,`dd'`,`cc`,`gasLeft`,`out`,`err = NONE`] >>
+  conj_tac >- simp[] >>
+  qexistsl_tac [`k`,`dd'`,`cc`,`gasLeft`,`out`,`err = NONE`] >>
   simp[] >> metis_tac[]
 QED
 
@@ -1278,6 +1311,9 @@ Resume call_returns_summary[entered]:
         transfer_value sender addr value saved.accounts else saved.accounts)` by
     (simp[Abbr `entry`, Abbr `cleared`] >>
      Cases_on `op ≠ CallCode ∧ 0 < value` >> simp[]) >>
+  `∃t. run_call entry = SOME (INL (),t)` by
+    (`2 ≤ LENGTH entry.contexts` by simp[] >>
+     drule_all run_call_collect_returns >> metis_tac[]) >>
   drule_all run_call_memory_returns >> strip_tac >>
   qexistsl_tac [`SUC k`,`t`,`dd'`,`cc`,`gasLeft`,`out`,`success`] >>
   qpat_x_assum `Abbrev (entry = _)` kall_tac >>
