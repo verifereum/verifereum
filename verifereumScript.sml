@@ -17,6 +17,7 @@ open HolKernel
   vfmP256CorrectnessTheory vfmCryptoGasTheory bn254G2GroupCorrectnessTheory
   vfmCryptoContractTheory bls12381CompressedCorrectnessTheory
   vfmBlsMapG1CorrectnessTheory vfmBlsMapG2CorrectnessTheory
+  cryptoDegree12InverseTheory cryptoFrobeniusCorrectnessTheory
 
 val () = new_theory "verifereum";
 
