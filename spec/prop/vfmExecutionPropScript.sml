@@ -2392,6 +2392,35 @@ Proof
         get_current_context_def,return_def,assert_def]
 QED
 
+Theorem proceed_call_unavailable:
+  !es:execution_state callee tx.
+  es.contexts = (c,cb)::cs /\ ~fIN addr precompile_addresses /\
+  callee = (if op = CallCode \/ op = DelegateCall then sender else addr) /\
+  tx = <|from := if op = DelegateCall then c.msgParams.caller else sender;
+               to := SOME callee;
+               value := if op = DelegateCall then c.msgParams.value else value;
+               gasLimit := cg; data := buffer_take ao az c.memory;
+               nonce := 0; gasPrice := 0; accessList := [];
+               blobVersionedHashes := []; maxFeePerGas := NONE;
+               maxFeePerBlobGas := NONE; authorizationList := []|> ==>
+  proceed_call op sender addr value ao az code cg output es = (INL (), es with <|
+      contexts := (initial_context callee code
+        (op = StaticCall \/ c.msgParams.static) output tx,es.rollback)::(c,cb)::cs;
+      rollback := es.rollback with accounts updated_by
+        (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I)
+    |>)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `tx = _` SUBST_ALL_TAC >>
+  qpat_x_assum `callee = _` SUBST_ALL_TAC >>
+  Cases_on `op <> CallCode /\ 0 < value` >>
+  simp[proceed_call_def, get_rollback_def, read_memory_def,
+       get_current_context_def, update_accounts_def,
+       get_caller_def, get_value_def, get_static_def, push_context_def,
+       bind_def, ignore_bind_def, return_def] >>
+  simp[execution_state_component_equality, rollback_state_component_equality]
+QED
+
 Theorem proceed_call_precompile_success:
   s.contexts = (parent,prb)::rest /\ s.rollback = rb /\
   parent.msgParams.callee = sender /\

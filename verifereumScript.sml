@@ -25,6 +25,12 @@ open HolKernel
   vfmBlsPairingCorrectnessTheory
   cryptoPairingNondegeneracyInstancesTheory cryptoPairingNormalizationTheory
   vfmKzgCorrectnessTheory
+  vfmBlsCallTheory vfmBlsMapCallTheory vfmEcrecoverCallTheory
+  vfmKzgCallTheory vfmP256CallTheory vfmPairingCallTheory
+  cryptoBoundaryTheory cryptoPrecompileBoundaryTheory
+  cryptoBlsApiBoundaryTheory cryptoBlsCompressedBoundaryTheory cryptoBlsMapBoundaryTheory
+  cryptoDegree12BoundaryTheory cryptoK1BoundaryTheory cryptoKzgBoundaryTheory
+  cryptoP256BoundaryTheory cryptoPairingBoundaryTheory
 
 val () = new_theory "verifereum";
 
