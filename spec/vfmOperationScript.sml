@@ -189,7 +189,7 @@ Definition opcode_def:
   ∧ opcode SelfDestruct   = [n2w 0xff]
 End
 
-Definition parse_opcode_def:
+Definition parse_opcode_def[nocompute]:
   parse_opcode (opc:byte list) =
     some opn. wf_opname opn ∧
       ∃n. opcode opn ≼ opc ++ REPLICATE n 0w
@@ -294,7 +294,7 @@ Proof
   >- ( rename1`EL z l1` >> first_x_assum(qspec_then`z`mp_tac) >> rw[] )
 QED
 
-Theorem parse_opcode_cond_thm:
+Theorem parse_opcode_cond_thm[compute]:
   parse_opcode (opcs: byte list) =
   case opcs of
   | [] => SOME Stop

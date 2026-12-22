@@ -1,10 +1,13 @@
 Theory vfmExecution
 Ancestors
-  arithmetic byte expMod
+  arithmetic byte expMod While
   blake2f bn254 bls12381 sha2 ripemd160[ignore_grammar] secp256k1 secp256r1
   vfmTypes vfmRoot vfmContext
 Libs
   monadsyntax cv_transLib
+
+val () = computeLib.add_persistent_funs
+  ["byte.set_byte_bit_field_insert", "While.OWHILE_THM"];
 
 Definition ecrecover_def:
   ecrecover hash v r s : address option =
