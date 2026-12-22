@@ -5,10 +5,10 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
-  # Only a PR's runs share a group; runs on main never cancel each other.
+  # Only a PR's runs share a group; push runs never cancel each other.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -49,7 +49,7 @@ jobs:
         id: cache-hol4
         with:
           path: ~/HOL
-          key: hol-${{ runner.os }}-${{ runner.arch }}-${{ steps.polyml.outputs.polyml-rev }}-${{ steps.hol4-version.outputs.hash }}
+          key: hol-with-examples-${{ runner.os }}-${{ runner.arch }}-${{ steps.polyml.outputs.polyml-rev }}-${{ steps.hol4-version.outputs.hash }}
 
       - name: Setup and Build HOL4
         if: steps.cache-hol4.outputs.cache-hit != 'true'
@@ -62,14 +62,6 @@ jobs:
           poly --script tools/smart-configure.sml
           bin/build --no-helpdocs
 
-      - name: Save HOL4 cache
-        if: steps.cache-hol4.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        continue-on-error: true
-        with:
-          path: ~/HOL
-          key: hol-${{ runner.os }}-${{ runner.arch }}-${{ steps.polyml.outputs.polyml-rev }}-${{ steps.hol4-version.outputs.hash }}
-
       - name: Add HOL to PATH and export HOLDIR
         run: |
           echo "$HOME/HOL/bin" >> "$GITHUB_PATH"
@@ -80,3 +72,12 @@ jobs:
 
       - name: Build Verifereum
         run: Holmake
+
+      # Holmake also builds the HOL example theories used by Verifereum.
+      - name: Save HOL4 cache
+        if: steps.cache-hol4.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: ~/HOL
+          key: ${{ steps.cache-hol4.outputs.cache-primary-key }}
