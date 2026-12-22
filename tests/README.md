@@ -132,7 +132,12 @@ The runner supports `-h`, `-r`, `-n`, `-f`, `-t`, `--table`, and `--no-serial-fi
 the corresponding meanings above, and `--gas-rate` (see below). Use `-j N` / `--jobs N` for worker concurrency
 (default 1). There is no build backend or per-fixture script generation, so
 `-b`, `-o`, and `-g` do not apply. Each fixture runs in a fresh worker process;
-the full-suite serial-first policy remains enabled by default. Workers run
+the full-suite serial-first policy remains enabled by default. `--shard K/N`
+selects shard K of N (1-based) from the complete suite. Serial-first fixtures
+and the remaining fixtures are distributed independently by their position,
+so each fixture belongs to exactly one shard and serial-first fixtures still
+run alone on their runner. Sharding cannot be combined with explicit indices.
+Workers run
 with `--gcthreads 1`: with Poly/ML 5.9.2's default parallel GC, the worker for
 the 25 MB `tx_gas_limit_cap_full_calldata.json` intermittently dies with `Run
 out of store` while parsing it.
@@ -174,16 +179,19 @@ runner to exit unsuccessfully.
 
 ### GitHub CI
 
-The `holbuild` GitHub Actions workflow builds `runtests_unchecked.exe` and runs
-the complete suite from a clean result set with one fixture worker per available
-CPU, with the default time limits. Extracted fixtures are cached by
+The `holbuild` GitHub Actions workflow builds `runtests_unchecked.exe` once and
+hands it to four parallel jobs. Together these jobs run the complete suite
+from clean result sets with one fixture worker per available CPU and the
+default time limits. Extracted fixtures are cached by
 platform and fixture-definition version to avoid downloading and unpacking the
 release on every run.
 
-Each run writes status counts and measured wall, user, system, and peak-memory
-figures to the GitHub job summary. The `eest-results-<commit>-<attempt>` artifact
-contains every `.nsv` result, `table.html`, and the timing file for 30 days.
-Expect approximately two to three hours on a standard GitHub-hosted runner.
+The final `build` job fails if any preceding job failed or the combined result
+filenames differ from the generated results theories, and checks the expected
+failures list. It writes status counts, a combined table and per-shard wall,
+user, system and peak-memory figures. The `eest-results-<commit>-<attempt>`
+artifact contains every `.nsv` result, `table.html` and the shard timing files
+for 30 days.
 
 ## Results
 

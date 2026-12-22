@@ -8,6 +8,7 @@ val usage_header = String.concat [
 ]
 
 datatype options = Help | Results | NoResults | Fresh | NoSerialFirst
+                 | Shard of string
                  | Limit of string | GasRate of string | Jobs of string
                  | Table of string
 
@@ -25,6 +26,8 @@ val cline_options = [
    help="rerun selected cases instead of resuming"},
   {short="", long=["no-serial-first"], desc=NoArg (K NoSerialFirst),
    help="schedule all fixtures together"},
+  {short="", long=["shard"], desc=ReqArg (Shard, "K/N"),
+   help="run shard K of N (1-based), without explicit fixture indices"},
   {short="t", long=["time"], desc=ReqArg (Limit, "secs"),
    help="minimum time limit per case, including input encoding (default: VFM_TIME_LIMIT or 60)"},
   {short="", long=["gas-rate"], desc=ReqArg (GasRate, "gas"),
@@ -64,6 +67,23 @@ fun positive_integer label s =
       SOME n => if n > 0 then n else raise Fail (label ^ " must be positive")
     | NONE => raise Fail ("invalid " ^ label ^ ": " ^ s)
   else raise Fail ("invalid " ^ label ^ ": " ^ s)
+
+fun shard_selection options indices =
+  case List.mapPartial (fn Shard s => SOME s | _ => NONE) options of
+    [] => (1, 1)
+  | [s] =>
+      if not (List.null indices) then
+        raise Fail "--shard cannot be combined with fixture indices"
+      else (case String.fields (equal #"/") s of
+        [k, n] => let
+          val shard = positive_integer "shard number" k
+          val count = positive_integer "shard count" n
+        in
+          if shard <= count then (shard, count)
+          else raise Fail "shard number exceeds shard count"
+        end
+      | _ => raise Fail "expected --shard K/N")
+  | _ => raise Fail "specify --shard only once"
 
 fun selected_fixtures paths indices = let
   val all = Vector.fromList paths
@@ -175,6 +195,11 @@ in
 end
 
 fun run options indices = let
+  val (shard, count) = shard_selection options indices
+  fun select fixtures = List.mapPartial
+    (fn (i, fixture) => if i mod count = shard - 1
+                       then SOME fixture else NONE)
+    (mapi (fn i => fn fixture => (i, fixture)) fixtures)
   val fresh = List.exists (equal Fresh) options
   val jobs = case List.mapPartial (fn Jobs s => SOME s | _ => NONE) options of
       [] => 1 | s::_ => positive_integer "worker count" s
@@ -200,8 +225,8 @@ fun run options indices = let
       fun heavy (index, _) = List.exists (equal index) serial_indices
     in (List.filter heavy fixtures, List.filter (not o heavy) fixtures) end
 in
-  if run_workers 1 fresh limit gas_rate serial
-  then run_workers jobs fresh limit gas_rate rest
+  if run_workers 1 fresh limit gas_rate (select serial)
+  then run_workers jobs fresh limit gas_rate (select rest)
   else false
 end
 
