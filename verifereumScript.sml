@@ -6,7 +6,7 @@ open HolKernel
   vfmReturndataBoundTheory vfmToDeleteTheory vfmDeletionQueueTheory
   vfmTestRunTheory vfmTestDefLib vfmTestResultLib vfmChainIdTheory
   recursiveLengthPrefixCanonicalTheory vfmTypedDecodeTheory
-  vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
+  vfmCallEvalTheory vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
   vfmCreateCollisionTheory vfmDepositLogTheory vfmSystemTransactionTheory
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
   vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
