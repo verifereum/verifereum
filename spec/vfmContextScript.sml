@@ -1,6 +1,6 @@
 Theory vfmContext
 Ancestors
-  list rich_list
+  list rich_list finite_set
   secp256k1
   vfmTypes vfmBuffer vfmConstants vfmOperation vfmState vfmTransaction
   keccak
@@ -279,6 +279,15 @@ Definition precompile_addresses_def:
   precompile_addresses : address fset =
   fset_ABS (0x100w :: GENLIST (n2w o SUC) 17)
 End
+
+(* Membership of a finite-set representative only depends on its elements. *)
+Theorem MEM_fset_REP_ABS[compute]:
+  MEM x (fset_REP (fset_ABS xs)) ⇔ MEM x xs
+Proof
+  simp[MEM_fset_REP, fIN_fset_ABS]
+QED
+
+val () = computeLib.add_persistent_funs ["list.MEM_APPEND"];
 
 Definition delegation_prefix_def:
   delegation_prefix : byte list = [0xEFw; 0x01w; 0x00w]
