@@ -25,7 +25,7 @@ env:
   HBX_ARTEFACT_NAME: verifereum-hbx-${{ github.sha }}
 
 jobs:
-  build:
+  compile:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -149,6 +149,7 @@ jobs:
             ${{ env.HBX_BASENAME }}.hbx.sha256
           if-no-files-found: error
           retention-days: 90
+          overwrite: true
 
       - name: Build test runners
         env:
@@ -204,19 +205,120 @@ jobs:
           ./runtests.exe --help
           ./runtests_unchecked.exe --help
 
+      - name: Upload unchecked runner
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: eest-runner
+          path: tests/runtests_unchecked.exe
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  eest:
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-polyml
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: eest-runner
+          path: tests
+
+      - name: Restore runner permissions
+        run: chmod +x tests/runtests_unchecked.exe
+
       - name: Restore EEST fixtures
         uses: actions/cache@v6
         with:
           path: tests/fixtures
           key: eest-fixtures-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/vfmTestAuxLib.sml') }}
 
-      - name: Run complete EEST suite
+      - name: Run EEST shard
         working-directory: tests
         run: |
           /usr/bin/time \
-            -o "$RUNNER_TEMP/eest-time.txt" \
+            -o eest-time.txt \
             -f 'wall_seconds=%e\nuser_seconds=%U\nsystem_seconds=%S\nmax_rss_kb=%M' \
-            ./runtests_unchecked.exe -f -j"$(nproc)"
+            ./runtests_unchecked.exe -f -n -j"$(nproc)" --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: eest-shard-${{ matrix.shard }}
+          path: |
+            tests/results/result*.nsv
+            tests/eest-time.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  build:
+    # The required check must fail even if a dependency fails or is skipped.
+    if: always()
+    needs: [compile, eest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-polyml
+        if: needs.compile.result == 'success'
+
+      - uses: actions/download-artifact@v8
+        if: needs.compile.result == 'success'
+        with:
+          name: eest-runner
+          path: tests
+
+      - name: Download shard results
+        if: always()
+        uses: actions/download-artifact@v8
+        with:
+          pattern: eest-shard-*
+          path: ${{ runner.temp }}/eest-shards
+
+      - name: Join and check completeness of EEST results
+        if: always()
+        run: |
+          set -o pipefail
+          shards="$RUNNER_TEMP/eest-shards"
+          mkdir -p "$shards"
+          # The checked runner's generated scripts enumerate every result file.
+          # Compare multisets before flattening, so duplicates cannot hide gaps.
+          grep -hoE 'result[0-9]+_[0-9]+\.nsv' tests/results/vfmTest*Script.sml | LC_ALL=C sort > "$RUNNER_TEMP/eest-expected.txt"
+          find "$shards" -name 'result*.nsv' -type f -printf '%f\n' | LC_ALL=C sort > "$RUNNER_TEMP/eest-actual.txt"
+          find "$shards" -name 'result*.nsv' -type f -exec cp -t tests/results {} +
+          for shard in "$shards"/eest-shard-*; do
+            [ -d "$shard" ] || continue
+            cp "$shard/eest-time.txt" "$RUNNER_TEMP/eest-time-${shard##*-}.txt"
+          done
+          diff -u "$RUNNER_TEMP/eest-expected.txt" "$RUNNER_TEMP/eest-actual.txt"
+
+      - name: Write combined EEST table
+        if: always() && needs.compile.result == 'success'
+        working-directory: tests
+        run: |
+          chmod +x runtests_unchecked.exe
+          ./runtests_unchecked.exe -r
+
+      - name: Check all EEST jobs succeeded
+        if: always()
+        env:
+          COMPILE_RESULT: ${{ needs.compile.result }}
+          EEST_RESULT: ${{ needs.eest.result }}
+        run: test "$COMPILE_RESULT" = success && test "$EEST_RESULT" = success
 
       - name: Write EEST job summary
         if: ${{ always() }}
@@ -241,8 +343,7 @@ jobs:
               results.append((fields[1], seconds))
 
           counts = collections.Counter(status for status, _ in results)
-          timing_path = Path(os.environ["RUNNER_TEMP"]) / "eest-time.txt"
-          timing = timing_path.read_text().strip() if timing_path.exists() else "unavailable"
+          timing_paths = sorted(Path(os.environ["RUNNER_TEMP"]).glob("eest-time-*.txt"))
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
               summary.write("## EEST conformance run\n\n")
               summary.write(f"- Result files: **{len(results)}**\n")
@@ -251,13 +352,18 @@ jobs:
               summary.write("| Result | Cases |\n| --- | ---: |\n")
               for status, count in sorted(counts.items()):
                   summary.write(f"| {status} | {count} |\n")
-              summary.write("\n```text\n" + timing + "\n```\n")
+              for timing_path in timing_paths:
+                  shard = timing_path.stem.rsplit("-", 1)[1]
+                  summary.write(f"\nShard {shard}\n\n```text\n" + timing_path.read_text().strip() + "\n```\n")
+              if not timing_paths:
+                  summary.write("\nShard timing unavailable.\n")
               if malformed:
                   summary.write("\nMalformed files:\n\n")
                   summary.writelines(f"- `{path}`\n" for path in malformed)
           PY
 
       - name: Check EEST failures against the expected list
+        if: always()
         run: |
           python3 - <<'PY'
           import os
@@ -297,6 +403,6 @@ jobs:
           path: |
             tests/results/result*.nsv
             tests/results/table.html
-            ${{ runner.temp }}/eest-time.txt
+            ${{ runner.temp }}/eest-time-*.txt
           if-no-files-found: warn
           retention-days: 30
