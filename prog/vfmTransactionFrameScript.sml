@@ -14,7 +14,11 @@ Ancestors
   vfmState vfmContext vfmBuffer vfmConstants vfmExecution
   vfmExecutionProp vfmRunCall vfmTotalBalance vfmCalldataBound
   vfmReturndataBound vfmAccountFrame vfmSameFrame vfmStoragePredicates
-  vfmAccountDeletion vfmCodeFrame
+  vfmAccountDeletion vfmCodeFrame vfmRunFrame
+  vfmHeadGas vfmOperation vfmStaticCalls vfmStepLength vfmWfState
+  vfmRunWithinFrame vfmDecreasesGas
+Libs
+  BasicProvers cv_transLib
 
 Triviality initial_state_entry:
   initial_state dom static chainId ph blk accs tx = SOME s ==>
@@ -578,4 +582,488 @@ Proof
       gvs[run_transaction_def, AllCaseEqs()] >>
       drule_all run_transaction_frame_code >> simp[]) >>
   drule_all run_transaction_precompile_contract >> simp[]
+QED
+
+Theorem call_forwarding_contracts:
+  call_gas value requested available memory other = (charged,supplied) ∧
+  memory + charged ≤ available ∧
+  warm_access_cost + (if value = 0 then 0 else call_value_cost) ≤ other ⇒
+  64 * supplied ≤ 63 * available
+Proof
+  strip_tac >>
+  qpat_x_assum `call_gas _ _ _ _ _ = _` mp_tac >>
+  rw[call_gas_def, LET_THM] >>
+  `memory + other ≤ available` by decide_tac >>
+  qabbrev_tac `left = available - memory - other` >>
+  `left + memory + other = available` by (fs[Abbr `left`] >> decide_tac) >>
+  fs[warm_access_cost_def, call_value_cost_def, call_stipend_def, MIN_DEF] >>
+  Cases_on `(value:num) = 0` >> gvs[] >>
+  IF_CASES_TAC >> gvs[] >>
+  assume_tac (Q.SPEC `left` (MATCH_MP (Q.SPEC `64` DIVISION) (DECIDE “0 < 64n”))) >>
+  decide_tac
+QED
+
+Theorem create_forwarding_contracts:
+  remaining + create_cost ≤ available ∧ supplied = remaining - remaining DIV 64 ⇒
+  64 * supplied ≤ 63 * available
+Proof
+  strip_tac >>
+  fs[create_cost_def] >>
+  assume_tac (Q.SPEC `remaining` (MATCH_MP (Q.SPEC `64` DIVISION) (DECIDE “0 < 64n”))) >>
+  decide_tac
+QED
+
+Theorem depth_guard_below_warm_call_cost:
+  64 ** 1024 * gas ≤ 63 ** 1024 * 2 ** 24 ⇒ gas < warm_access_cost
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `100 ≤ gas` by
+    (qpat_x_assum `¬(gas < warm_access_cost)` mp_tac >>
+     pure_rewrite_tac[warm_access_cost_def, NOT_LESS] >> disch_then ACCEPT_TAC) >>
+  `64 ** 1024 * 100 ≤ 64 ** 1024 * gas` by
+    (pure_rewrite_tac[LE_MULT_LCANCEL] >> disj2_tac >> first_assum ACCEPT_TAC) >>
+  `63n ** 1024 * 2 ** 24 < 64 ** 1024 * 100` by CONV_TAC cv_eval >>
+  metis_tac[LESS_LESS_EQ_TRANS, LESS_EQ_LESS_TRANS, prim_recTheory.LESS_REFL]
+QED
+
+Theorem consume_gas_fits[local]:
+  s.contexts ≠ [] ∧ consume_gas charge s = (INL (),t) ⇒
+  charge ≤ (FST (HD s.contexts)).msgParams.gasLimit -
+           (FST (HD s.contexts)).gasUsed
+Proof
+  rw[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
+     return_def, fail_def, assert_def, set_current_context_def, AllCaseEqs()] >>
+  decide_tac
+QED
+
+Theorem gas_left_value[local]:
+  get_gas_left s = (INL gas,t) ⇒
+  t = s ∧ gas = (FST (HD s.contexts)).msgParams.gasLimit -
+                 (FST (HD s.contexts)).gasUsed
+Proof
+  rw[get_gas_left_def, bind_def, get_current_context_def, return_def,
+     fail_def, AllCaseEqs()]
+QED
+
+Theorem proceed_call_gas_limit[local]:
+  s.contexts ≠ [] ∧ proceed_call op sender a v off len code gas dst s = (INL (),t) ⇒
+  (FST (HD t.contexts)).msgParams.gasLimit = gas
+Proof
+  strip_tac >> drule_all proceed_call_inl_nonprecompile >> strip_tac >>
+  Cases_on `op ≠ CallCode ∧ 0 < v` >>
+  gvs[proceed_call_def, bind_def, ignore_bind_def, get_rollback_def,
+      read_memory_def, get_current_context_def, get_caller_def, get_value_def,
+      get_static_def, push_context_def, update_accounts_def, return_def, fail_def,
+      initial_context_def, initial_msg_params_def, AllCaseEqs()]
+QED
+
+Theorem proceed_create_gas_limit[local]:
+  s.contexts ≠ [] ∧ proceed_create sender a v code gas s = (INL (),t) ⇒
+  (FST (HD t.contexts)).msgParams.gasLimit = gas
+Proof
+  rw[proceed_create_def, bind_def, ignore_bind_def, get_rollback_def,
+     get_original_def, set_original_def, update_accounts_def, push_context_def,
+     return_def, fail_def, initial_context_def, initial_msg_params_def, AllCaseEqs()] >>
+  gvs[]
+QED
+
+Theorem growing_bind_gas_prefix[local]:
+  preserves_same_frame f ∧ preserves_head_gas_mono f ∧
+  bind f k s = (r,t) ∧ s.contexts ≠ [] ∧ LENGTH s.contexts < LENGTH t.contexts ⇒
+  ∃x m. f s = (INL x,m) ∧ k x m = (r,t) ∧ m.contexts ≠ [] ∧
+    LENGTH m.contexts = LENGTH s.contexts ∧
+    (FST (HD m.contexts)).msgParams.gasLimit =
+      (FST (HD s.contexts)).msgParams.gasLimit ∧
+    (FST (HD s.contexts)).gasUsed ≤ (FST (HD m.contexts)).gasUsed
+Proof
+  strip_tac >>
+  drule_all (REWRITE_RULE[GREATER_DEF] bind_psf_phgm_grows_extract) >>
+  strip_tac >> rename1 `f s = (INL result,mid)` >>
+  qexistsl_tac [`result`, `mid`] >>
+  fs[same_frame_rel_def] >>
+  Cases_on `mid.contexts` >> gvs[]
+QED
+
+Theorem forwarding_delegate_code[local,simp]:
+  preserves_same_frame
+    (case get_delegate code of
+     | NONE => return (code,0)
+     | SOME delegate => do cost <- access_address delegate;
+         return ((lookup_account delegate accounts).code,cost) od) ∧
+  preserves_head_gas_mono
+    (case get_delegate code of
+     | NONE => return (code,0)
+     | SOME delegate => do cost <- access_address delegate;
+         return ((lookup_account delegate accounts).code,cost) od)
+Proof
+  Cases_on `get_delegate code` >> simp[] >>
+  irule preserves_head_gas_mono_bind >> simp[]
+QED
+
+val peel_gas_prefix =
+  drule_at (Pat `bind _ _ _ = _`) growing_bind_gas_prefix >>
+  simp[] >>
+  qpat_x_assum `bind _ _ _ = _` kall_tac >>
+  strip_tac >> gvs[];
+
+Theorem step_call_forwarding_bound[local]:
+  s.contexts ≠ [] ∧ step_call op s = (INL (),t) ∧ LENGTH s.contexts < LENGTH t.contexts ⇒
+  64 * (FST (HD t.contexts)).msgParams.gasLimit ≤
+  63 * (FST (HD s.contexts)).msgParams.gasLimit
+Proof
+  simp[step_call_def] >> strip_tac >>
+  peel_gas_prefix >> pairarg_tac >> gvs[] >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >> pairarg_tac >> gvs[] >>
+  peel_gas_prefix >>
+  drule gas_left_value >> strip_tac >> gvs[] >>
+  pairarg_tac >> gvs[ignore_bind_def] >>
+  peel_gas_prefix >>
+  rename1 `consume_gas _ chargeState = (INL (),_)` >>
+  drule_all consume_gas_fits >> strip_tac >>
+  `64 * stipend ≤ 63 * (FST (HD chargeState.contexts)).msgParams.gasLimit` by
+    (irule LESS_EQ_TRANS >>
+     qexists_tac `63 * ((FST (HD chargeState.contexts)).msgParams.gasLimit -
+                         (FST (HD chargeState.contexts)).gasUsed)` >>
+     reverse conj_tac >- simp[] >>
+     qpat_x_assum `call_gas _ _ _ _ _ = _` (mp_tac o MATCH_MP
+       (REWRITE_RULE[GSYM AND_IMP_INTRO] call_forwarding_contracts)) >>
+     simp[] >>
+     drule access_address_min_cost >>
+     qmatch_goalsub_abbrev_tac `if 0 < callValue then call_value_cost else 0` >>
+     qmatch_goalsub_abbrev_tac `if newAccount then new_account_cost else 0` >>
+     Cases_on `callValue = 0` >> Cases_on `newAccount` >> simp[] >> decide_tac) >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  gvs[COND_RATOR] >>
+  qmatch_asmsub_abbrev_tac `(if insufficient then _ else _) = _` >>
+  Cases_on `insufficient` >> gvs[]
+  >- (`preserves_same_frame (abort_call_value stipend)` by simp[] >>
+      drule_then drule psf_imp_length_contexts_preserved >> simp[]) >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  gvs[COND_RATOR] >>
+  qmatch_asmsub_abbrev_tac `(if excessiveDepth then _ else _) = _` >>
+  Cases_on `excessiveDepth` >> gvs[]
+  >- (qpat_x_assum `abort_unuse _ _ = _` mp_tac >>
+      simp[GSYM PULL_EXISTS, abort_unuse_def, ignore_bind_def] >>
+      strip_tac >> imp_res_tac psf_imp_length_contexts_preserved >> gvs[]) >>
+  drule_all proceed_call_gas_limit >> simp[]
+QED
+
+Theorem static_create_charge[local]:
+  create_cost ≤ static_gas (if two then Create2 else Create)
+Proof
+  Cases_on `two` >> simp[static_gas_def, create_cost_def]
+QED
+
+Theorem step_create_forwarding_bound[local]:
+  s.contexts ≠ [] ∧ step_create two s = (INL (),t) ∧ LENGTH s.contexts < LENGTH t.contexts ⇒
+  64 * (FST (HD t.contexts)).msgParams.gasLimit ≤
+  63 * (FST (HD s.contexts)).msgParams.gasLimit
+Proof
+  simp[step_create_def, ignore_bind_def] >> strip_tac >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  qmatch_asmsub_abbrev_tac `consume_gas charge _ = _` >>
+  rename1 `consume_gas charge beforeCharge = (INL (),afterCharge)` >>
+  `create_cost ≤ charge` by
+    (fs[Abbr `charge`] >>
+     assume_tac (Q.SPEC `two` (Q.GEN `two` static_create_charge)) >>
+     decide_tac) >>
+  `create_cost ≤ (FST (HD afterCharge.contexts)).gasUsed` by
+    (drule_all consume_gas_head_gas_ge >> decide_tac) >>
+  `create_cost ≤ (FST (HD s.contexts)).msgParams.gasLimit` by
+    (drule_all consume_gas_fits >> decide_tac) >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  rename1 `get_gas_left beforeForward = (INL remaining,_)` >>
+  `create_cost ≤ (FST (HD beforeForward.contexts)).gasUsed` by
+    metis_tac[LESS_EQ_TRANS] >>
+  drule gas_left_value >> strip_tac >> gvs[] >>
+  `64 * ((FST (HD beforeForward.contexts)).msgParams.gasLimit -
+          (FST (HD beforeForward.contexts)).gasUsed -
+          ((FST (HD beforeForward.contexts)).msgParams.gasLimit -
+           (FST (HD beforeForward.contexts)).gasUsed) DIV 64) ≤
+     63 * (FST (HD s.contexts)).msgParams.gasLimit` by
+    (irule create_forwarding_contracts >>
+     qexists_tac `(FST (HD s.contexts)).msgParams.gasLimit -
+                  (FST (HD beforeForward.contexts)).gasUsed` >>
+     simp[] >> decide_tac) >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  gvs[COND_RATOR] >>
+  qmatch_asmsub_abbrev_tac `(if rejected then _ else _) = _` >>
+  Cases_on `rejected` >>
+  qpat_x_assum `(if rejected then _ else _) = _` mp_tac >> simp[] >> strip_tac
+  >- (qmatch_asmsub_abbrev_tac `abort_unuse cappedGas _ = _` >>
+      `preserves_same_frame (abort_unuse cappedGas)` by simp[] >>
+      drule_then drule psf_imp_length_contexts_preserved >> simp[]) >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  gvs[COND_RATOR] >>
+  qmatch_asmsub_abbrev_tac `(if collides then _ else _) = _` >>
+  Cases_on `collides` >> gvs[]
+  >- (drule_at (Pat `abort_create_exists _ _ = _`)
+        (REWRITE_RULE[length_preserves_def] length_preserves_abort_create_exists) >> simp[]) >>
+  drule_all proceed_create_gas_limit >> simp[]
+QED
+
+(* The active frame is first. A suspended frame keeps its original limit
+   after settlement updates its gas used. *)
+Definition frame_gas_chain_def:
+  frame_gas_chain ([]:num list) = F ∧
+  frame_gas_chain [gas] = (gas ≤ 2 ** 24) ∧
+  frame_gas_chain (child::parent::tail) =
+    (64 * child ≤ 63 * parent ∧ frame_gas_chain (parent::tail))
+End
+
+Definition frame_gas_limits_def:
+  frame_gas_limits s =
+    MAP (λ(c:context). c.msgParams.gasLimit) (MAP FST s.contexts)
+End
+
+Theorem step_preserves_frame_gas_chain[local]:
+  wf_state s ∧ frame_gas_chain (frame_gas_limits s) ∧ step s = (r,t) ⇒
+  frame_gas_chain (frame_gas_limits t)
+Proof
+  strip_tac >>
+  `s.contexts ≠ [] ∧ outputTo_consistent_stack s ∧
+    EVERY (wf_context o FST) s.contexts` by fs[wf_state_def] >>
+  Cases_on `LENGTH s.contexts < LENGTH t.contexts`
+  >- (
+    `64 * (FST (HD t.contexts)).msgParams.gasLimit ≤
+       63 * (FST (HD s.contexts)).msgParams.gasLimit` by
+      (drule_all step_grow_dispatch >> strip_tac >>
+       metis_tac[step_call_forwarding_bound, step_create_forwarding_bound]) >>
+    drule_all (REWRITE_RULE[GREATER_DEF] step_push_structure) >>
+    strip_tac >>
+    Cases_on `s.contexts` >> Cases_on `t.contexts` >> gvs[] >>
+    rename1 `t.contexts = child::saved` >>
+    Cases_on `saved` >> gvs[GREATER_EQ, frame_gas_limits_def, frame_gas_chain_def]) >>
+  Cases_on `LENGTH t.contexts < LENGTH s.contexts`
+  >- (drule_all step_pop_structure >> strip_tac >>
+      Cases_on `s.contexts` >>
+      gvs[frame_gas_limits_def, frame_gas_chain_def]) >>
+  `LENGTH t.contexts = LENGTH s.contexts` by decide_tac >>
+  `outputTo_consistent s` by metis_tac[outputTo_consistent_stack_imp_consistent] >>
+  drule_all step_same_frame >> strip_tac >>
+  Cases_on `s.contexts` >> Cases_on `t.contexts` >>
+  gvs[same_frame_rel_def, frame_gas_limits_def]
+QED
+
+Theorem frame_gas_weighted_push[local]:
+  64 * (child:num) ≤ 63 * parent ∧
+  64 ** depth * parent ≤ 63 ** depth * cap ⇒
+  64 ** SUC depth * child ≤ 63 ** SUC depth * cap
+Proof
+  strip_tac >>
+  `64 ** SUC depth * child = 64 ** depth * (64 * child) ∧
+    63 ** SUC depth * cap = 63 * (63 ** depth * cap) ∧
+    64 ** depth * (63 * parent) = 63 * (64 ** depth * parent)` by
+    (ONCE_REWRITE_TAC [EXP] >> rpt conj_tac >>
+     metis_tac[MULT_ASSOC, MULT_COMM]) >>
+  ONCE_ASM_REWRITE_TAC [] >>
+  irule LESS_EQ_TRANS >>
+  qexists_tac `64 ** depth * (63 * parent)` >>
+  conj_tac >- (PURE_REWRITE_TAC [LE_MULT_LCANCEL] >> simp[]) >>
+  ONCE_ASM_REWRITE_TAC [] >>
+  PURE_REWRITE_TAC [LE_MULT_LCANCEL] >> simp[]
+QED
+
+Theorem frame_gas_chain_weighted[local]:
+  frame_gas_chain limits ⇒
+  64 ** (LENGTH limits - 1) * HD limits ≤ 63 ** (LENGTH limits - 1) * 2 ** 24
+Proof
+  Induct_on `limits` >- simp[frame_gas_chain_def] >>
+  Cases_on `limits` >- simp[frame_gas_chain_def] >>
+  full_simp_tac bool_ss [frame_gas_chain_def, LENGTH, HD, SUC_SUB1] >>
+  rpt strip_tac >>
+  rename1 `64 * child ≤ 63 * parent` >>
+  irule frame_gas_weighted_push >>
+  qexists_tac `parent` >> simp[]
+QED
+
+Theorem transaction_reached_frame_gas_chain:
+  wf_accounts accounts ∧
+  run_create dom static chainId ph blk accounts tx = SOME (INR (acc,root,NONE)) ∧
+  run_call_reaches root entry ⇒
+  64 ** (LENGTH entry.contexts - 1) *
+    (FST (HD entry.contexts)).msgParams.gasLimit ≤
+  63 ** (LENGTH entry.contexts - 1) * 2 ** 24
+Proof
+  strip_tac >>
+  drule_all run_create_wf_state >> strip_tac >>
+  drule run_create_entry_fields >> strip_tac >>
+  `frame_gas_chain (frame_gas_limits root)` by
+    (gvs[frame_gas_limits_def, frame_gas_chain_def, unused_gas_def] >>
+     decide_tac) >>
+  `wf_state entry ∧ frame_gas_chain (frame_gas_limits entry)` by
+    (irule (BETA_RULE (Q.INST
+       [`Q` |-> `λs. wf_state s ∧ frame_gas_chain (frame_gas_limits s)`]
+       run_call_reaches_inv)) >>
+     qexists_tac `root` >>
+     simp[] >>
+     rpt strip_tac
+     >- (drule step_preserves_wf_state >> simp[]) >>
+     irule step_preserves_frame_gas_chain >>
+     qexistsl_tac [`INL u`, `s`] >> simp[frame_gas_limits_def]) >>
+  drule frame_gas_chain_weighted >>
+  Cases_on `entry.contexts` >> gvs[wf_state_def, frame_gas_limits_def]
+QED
+
+(* A frame above the allowed depth has less gas than the cheapest CALL
+   charge and hence less than the CREATE charge as well. *)
+Theorem transaction_reached_depth_guard:
+  wf_accounts accounts ∧
+  run_create dom static chainId ph blk accounts tx = SOME (INR (acc,root,NONE)) ∧
+  run_call_reaches root entry ⇒
+  LENGTH entry.contexts ≤ 1024 ∨
+  (FST (HD entry.contexts)).msgParams.gasLimit < warm_access_cost
+Proof
+  strip_tac >>
+  drule_all transaction_reached_frame_gas_chain >> strip_tac >>
+  drule_all run_create_wf_state >> strip_tac >>
+  drule_all run_call_reaches_wf_state >> strip_tac >>
+  Cases_on `LENGTH entry.contexts ≤ 1024` >> simp[] >>
+  `LENGTH entry.contexts = 1025` by gvs[wf_state_def, context_limit_def] >>
+  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th, DECIDE “1025 - 1 = 1024n”])) >>
+  drule depth_guard_below_warm_call_cost >> simp[]
+QED
+
+Theorem wf_state_isolate_context[local]:
+  wf_state s ⇒
+  wf_state (s with contexts := [HD s.contexts])
+Proof
+  Cases_on `s.contexts` >>
+  simp[wf_state_def, all_accounts_def, stack_room_ok_def, gas_stack_ok_def,
+       outputTo_consistent_stack_def, FRONT_DEF]
+QED
+
+Theorem run_frame_transaction_erase_callers:
+  wf_accounts accounts ∧
+  run_create dom static chainId ph blk accounts tx = SOME (INR (acc,root,NONE)) ∧
+  run_call_reaches root entry ∧
+  isolated = entry with contexts := [HD entry.contexts] ∧
+  run_frame isolated = SOME (INR err,short) ∧ ¬vfm_abort err ⇒
+  run_frame entry =
+    SOME (INR err,short with contexts := short.contexts ++ TL entry.contexts)
+Proof
+  strip_tac >>
+  drule_all run_create_wf_state >> strip_tac >>
+  drule_all run_call_reaches_wf_state >> strip_tac >>
+  drule run_create_entry_fields >> strip_tac >>
+  `wf_state isolated` by simp[wf_state_isolate_context] >>
+  `entry = isolated with contexts := isolated.contexts ++ TL entry.contexts` by
+    (Cases_on `entry.contexts` >> gvs[wf_state_def, execution_state_component_equality]) >>
+  qpat_x_assum `isolated = _` kall_tac >>
+  mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `run_call_reaches root`, `s` |-> `isolated`,
+     `r` |-> `INR err`, `t` |-> `short`, `tail` |-> `TL entry.contexts`]
+    run_frame_append_callers)) >>
+  qpat_x_assum `entry = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  simp[] >>
+  disch_then irule >>
+  conj_tac
+  >- (rpt strip_tac >>
+      drule_all run_call_reaches_wf_state >> strip_tac >>
+      irule run_call_reaches_step >> qexistsl_tac [`a`, `()`] >>
+      Cases_on `a.contexts` >> fs[wf_state_def]) >>
+  metis_tac[transaction_reached_depth_guard]
+QED
+
+Theorem handle_exception_normalize[local]:
+  s.contexts = (c,rb)::rest ⇒
+  handle_exception e s =
+    if e = NONE ∨ e = SOME Reverted then handle_ex_helper e s
+    else if c.gasUsed ≤ c.msgParams.gasLimit then
+      handle_ex_helper e
+        (s with contexts :=
+          (c with <|gasUsed := c.msgParams.gasLimit; returnData := []|>,rb)::rest)
+    else (INR (SOME OutOfGas),s)
+Proof
+  strip_tac >>
+  `c.gasUsed + (c.msgParams.gasLimit - c.gasUsed) =
+    MAX c.gasUsed c.msgParams.gasLimit` by (simp[MAX_DEF] >> decide_tac) >>
+  Cases_on `e = NONE` >> Cases_on `e = SOME Reverted` >>
+  Cases_on `c.gasUsed ≤ c.msgParams.gasLimit` >>
+  gvs[handle_exception_decomp, LET_THM, get_gas_left_def, consume_gas_def,
+      set_return_data_def, get_current_context_def, set_current_context_def,
+      bind_def, ignore_bind_def, assert_def, return_def, fail_def,
+      MAX_DEF, context_component_equality]
+QED
+
+Theorem handle_exception_normalize_extended[local]:
+  handle_exception e (s with contexts := (c,rb)::rest) =
+    if e = NONE ∨ e = SOME Reverted then
+      handle_ex_helper e (s with contexts := (c,rb)::rest)
+    else if c.gasUsed ≤ c.msgParams.gasLimit then
+      handle_ex_helper e
+        (s with contexts :=
+          (c with <|gasUsed := c.msgParams.gasLimit; returnData := []|>,rb)::rest)
+    else (INR (SOME OutOfGas),s with contexts := (c,rb)::rest)
+Proof
+  mp_tac (Q.INST [`s` |-> `s with contexts := (c,rb)::rest`]
+    handle_exception_normalize) >> simp[]
+QED
+
+(* The normalized end state already contains the gas and return data that
+   exception settlement would set. *)
+Theorem handle_exception_attach_callers[local]:
+  LENGTH s.contexts = 1 ∧ handle_exception e s = (INR err,t) ⇒
+  handle_exception e (s with contexts := s.contexts ++ tail) =
+  handle_exception err (t with contexts := t.contexts ++ tail)
+Proof
+  Cases_on `s.contexts` >> simp[] >>
+  rename1 `s.contexts = head::rest` >> Cases_on `rest` >> simp[] >>
+  PairCases_on `head` >>
+  rename1 `s.contexts = [(ctxt,rb)]` >>
+  drule (Q.SPEC `e` (Q.GEN `e` handle_exception_normalize)) >>
+  disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  simp[handle_ex_helper_def, bind_def, get_num_contexts_def, return_def, reraise_def] >>
+  Cases_on `e = NONE` >> Cases_on `e = SOME Reverted` >>
+  Cases_on `ctxt.gasUsed ≤ ctxt.msgParams.gasLimit` >>
+  strip_tac >> gvs[] >>
+  simp[handle_exception_normalize_extended, context_component_equality]
+QED
+
+(* A singleton SPEC that supplies a non-abort run feeds the same
+   caller settlement, including when the frame entered in static mode. *)
+Theorem run_call_transaction_from_single_context:
+  wf_accounts accounts ∧
+  run_create dom static chainId ph blk accounts tx = SOME (INR (acc,root,NONE)) ∧
+  run_call_reaches root entry ∧
+  isolated = entry with contexts := [HD entry.contexts] ∧
+  run isolated = SOME (INR err,short) ∧ ¬vfm_abort err ⇒
+  run_call entry =
+    SOME (handle_exception err
+      (short with contexts := short.contexts ++ TL entry.contexts))
+Proof
+  strip_tac >>
+  drule_all run_create_wf_state >> strip_tac >>
+  drule_all run_call_reaches_wf_state >> strip_tac >>
+  `wf_state isolated ∧ LENGTH isolated.contexts = 1` by simp[wf_state_isolate_context] >>
+  qspecl_then [`isolated`] strip_assume_tac (GEN_ALL run_frame_terminates) >>
+  rename1 `run_frame isolated = SOME (INR exit,unsettled)` >>
+  `¬vfm_abort exit` by
+    (strip_tac >> drule_all run_frame_abort_run >> simp[] >> strip_tac >> gvs[]) >>
+  `LENGTH unsettled.contexts = 1` by (drule_all run_frame_length >> simp[]) >>
+  drule_all run_frame_call >>
+  simp[run_call_eq_run_single_context] >> strip_tac >>
+  drule_all run_frame_transaction_erase_callers >> strip_tac >>
+  `run_call entry = SOME (handle_exception exit
+      (unsettled with contexts := unsettled.contexts ++ TL entry.contexts))` by
+    (irule run_frame_call >> simp[]) >>
+  qpat_x_assum `(INR err,short) = _` (assume_tac o SYM) >>
+  drule_all handle_exception_attach_callers >> simp[]
 QED
