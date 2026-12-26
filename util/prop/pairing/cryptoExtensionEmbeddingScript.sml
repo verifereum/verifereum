@@ -1114,7 +1114,9 @@ Proof
   qexists_tac `sw_projective_to_point r
     (r.prod.op (r.prod.exp (r.prod.inv u) 2) x,
      r.prod.op (r.prod.exp (r.prod.inv u) 3) y,z)` >>
-  conj_tac >- metis_tac[extension_projective_scale_decode] >>
+  conj_tac
+  >- (qpat_x_assum `sw_projective_scale _ _ _ = _` (SUBST1_TAC o SYM) >>
+      match_mp_tac extension_projective_scale_decode >> ASM_REWRITE_TAC[]) >>
   match_mp_tac extension_projective_point_scale_decode >> ASM_REWRITE_TAC[]
 QED
 
