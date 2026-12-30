@@ -5283,30 +5283,29 @@ Proof
          handle_step_def, increment_nonce_def, initial_msg_params_def,
          bind_def, ignore_bind_def, return_def, get_current_context_def,
          set_current_context_def]
-  \\ conj_tac >- (gvs[SUBSET_DEF, PULL_EXISTS,Abbr`all_pcs`,TO_FLOOKUP]
-                  \\ metis_tac[NOT_SOME_NONE])
-  \\ conj_tac >- simp[initial_msg_params_def]
-  \\ conj_tac >- (gvs[SUBSET_DEF, PULL_EXISTS,Abbr`all_pcs`,TO_FLOOKUP]
-                  \\ metis_tac[NOT_SOME_NONE])
-  \\ conj_tac >- (
-       simp[Abbr`orig`, Abbr`caller_rb`, Abbr`caller`]
-       \\ simp[context_component_equality]
-       \\ simp[Abbr`cappedGas`,Abbr`gasLeft`])
-  \\ gs[EMPTY_evm2set]
-  \\ conj_tac >-
-      (qpat_x_assum ‘_ = {}’ mp_tac
-       \\ fs [EXTENSION, Abbr`all_pcs`]
-       \\ srw_tac[DNF_ss][TO_FLOOKUP]
-       \\ eq_tac \\ rw []
-       \\ first_x_assum(qspec_then`x`mp_tac)
-       \\ simp[]
-       \\ strip_tac \\ gvs[FORALL_PROD, TO_FLOOKUP]
-       \\ metis_tac[option_CASES])
-  \\ irule UPDATE_evm2set_without_original
-  \\ simp[]
-  \\ gvs[Abbr`all_pcs`,TO_FLOOKUP,Once EXTENSION,SUBSET_DEF,PULL_EXISTS]
-  \\ simp[initial_msg_params_def]
-  \\ metis_tac[]
+  >> gs[EMPTY_evm2set]
+  >> rpt conj_tac
+  >>~- ([`IMAGE _ _ SUBSET _ (* g *)`],
+        gvs[SUBSET_DEF, PULL_EXISTS, Abbr`all_pcs`, TO_FLOOKUP] \\
+        metis_tac[NOT_SOME_NONE])
+  >>~- ([`_ = {HasMsdomain} (* g *)`],
+        qpat_x_assum `_ = {}` mp_tac \\
+        fs[EXTENSION, Abbr`all_pcs`] \\
+        srw_tac[DNF_ss][TO_FLOOKUP] \\
+        eq_tac \\ rw[] \\
+        first_x_assum(qspec_then`x`mp_tac) \\
+        simp[] \\
+        strip_tac \\ gvs[FORALL_PROD, TO_FLOOKUP] \\
+        metis_tac[option_CASES])
+  >>~- ([`evm2set_without _ _ = evm2set_without _ _ (* g *)`],
+        irule UPDATE_evm2set_without_original \\
+        simp[] \\
+        gvs[Abbr`all_pcs`, TO_FLOOKUP, Once EXTENSION, SUBSET_DEF, PULL_EXISTS] \\
+        simp[initial_msg_params_def] \\
+        metis_tac[])
+  \\ simp[Abbr`orig`, Abbr`caller_rb`, Abbr`caller`]
+  \\ simp[context_component_equality]
+  \\ simp[Abbr`cappedGas`, Abbr`gasLeft`]
 QED
 
 Theorem SPEC_Create = SPEC_Create_original;
