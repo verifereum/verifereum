@@ -535,25 +535,32 @@ Definition pre_transaction_updates_def:
   SOME $ update_account t.from updatedSender a
 End
 
-(* EIP-8037: the authorization costs a transaction owes, in the order
-   `run_create` settles them on its top frame, named so that a spec can ask
-   for them to be nought.  Nought admits a transaction whose authorizations
-   are free -- an authority the sender already pays to write, or one that
-   only clears a delegation -- and not just one that carries none.  The
-   account state is the one the transaction's own updates leave, which is
-   what `run_create` folds over; its first case is unreachable there, since
-   `run_create` has already returned when those updates fail. *)
-Definition authorization_charges_def:
-  authorization_charges chainId blk accounts tx =
-  case pre_transaction_updates accounts
-         (base_fee_per_blob_gas blk.excessBlobGas) tx
-  of NONE => [] | SOME startAccounts =>
+(* EIP-7702: the delegated code address is accessed after processing
+   authorizations and before dispatch. The authorization charges keep
+   their own list so existing specifications can refer to them alone. *)
+Definition authorization_and_delegation_charges_def:
+  authorization_and_delegation_charges chainId blk accounts tx =
+  case pre_transaction_updates
+         accounts (base_fee_per_blob_gas blk.excessBlobGas) tx
+  of NONE => ([], []) | SOME startAccounts =>
     let callee = callee_from_tx_to tx.from tx.nonce tx.to in
-    let (_, _, _, _, charges) =
+    let (postAuthAccounts, accesses, _, _, authCharges) =
       process_authorizations chainId (authorization_paid_writes tx callee)
         startAccounts tx.authorizationList startAccounts
         (initial_access_sets blk.coinBase callee tx) fEMPTY fEMPTY [] in
-    charges
+    let delegate =
+      OPTION_BIND tx.to
+        (λaddr. get_delegate (lookup_account addr postAuthAccounts).code) in
+    let delegationCharges =
+      case delegate of NONE => [] | SOME addr =>
+        [(F, if fIN addr accesses.addresses then warm_access_cost
+             else cold_access_cost)]
+    in (authCharges, delegationCharges)
+End
+
+Definition authorization_charges_def:
+  authorization_charges chainId blk accounts tx =
+    FST (authorization_and_delegation_charges chainId blk accounts tx)
 End
 
 Theorem pre_transaction_updates_data_length:

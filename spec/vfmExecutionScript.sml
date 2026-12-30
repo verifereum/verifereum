@@ -2377,20 +2377,14 @@ Definition run_create_def:
        fee) applied, and nothing else.  The charges below are decided by the
        account at transaction start, `accounts`, which is the parameter. *)
     let rbAccounts = s.rollback.accounts in
-    (* EIP-8037: EIP-7702's state-dependent authorization costs come off the
-       top frame before it is dispatched -- after the intrinsic and before
-       the dispatch charges below, as EELS's `create_evm` has them.  They are
-       the fold `initial_state` ran for the accounts, over the transaction's
-       own start state, named by `authorization_charges` so a spec can ask for
-       them to be nought.  A charge the frame cannot cover is a preparation
-       failure: the frame's state gas returns to entry, the authorizations
-       roll back with the state, and the transaction settles without
-       dispatching. *)
+    (* Charge top-level delegation after the authorizations, using the
+       access set before warming the delegated code address. *)
     let preAuthAccounts =
           THE $ pre_transaction_updates accounts
                   (base_fee_per_blob_gas blk.excessBlobGas) tx in
-    let authCharges = authorization_charges chainId blk accounts tx in
-    (case apply_authorization_charges authCharges ctxt of
+    let (authCharges, delegationCharges) =
+      authorization_and_delegation_charges chainId blk accounts tx in
+    (case apply_authorization_charges (authCharges ++ delegationCharges) ctxt of
      | NONE => INL $ post_transaction_accounting blk tx (SOME OutOfGas)
                       preAuthAccounts
                       (s with contexts := [
