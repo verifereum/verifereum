@@ -828,21 +828,36 @@ Proof
   \\ rw[callee_from_tx_to_def]
 QED
 
-(* Lemma: run_create for message calls to non-precompiles.  EIP-8037 makes
-   the top frame pay for creating the account a value transfer would land
-   on, before the callee is entered; a charge the frame's gas cannot cover
-   fails the transaction instead.  The lemmas below hand the callee's SPEC
-   the state `run_create` returns, so they need that charge to be nought --
-   which it is whenever the destination already exists, or no value moves. *)
+(* The frame returned to a bytecode call includes any authorization and
+   delegated-code access charges. This equation covers calls with no extra
+   state gas charge for creating the recipient. *)
+Theorem run_create_call_with_charges:
+  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
+  tx.to = SOME callee ∧
+  ¬fIN callee precompile_addresses ∧
+  authorization_and_delegation_charges chainId blk accounts tx =
+    (authCharges, delegationCharges) ∧
+  apply_authorization_charges (authCharges ++ delegationCharges)
+    (FST (HD s.contexts)) = SOME ctxt ∧
+  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts))
+  ⇒
+  run_create dom static chainId prevHashes blk accounts tx =
+  SOME (INR (s.rollback.accounts,
+             s with <| contexts := [(ctxt, SND (HD s.contexts))];
+                       rollback updated_by (λr. r with accounts updated_by
+                         transfer_value tx.from callee tx.value) |>,
+             NONE))
+Proof
+  rw[run_create_def]
+  \\ imp_res_tac initial_state_callee
+  \\ gvs[charge_state_gas_context_def]
+QED
+
 Theorem run_create_call:
   initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
-  (* EIP-7702: the prelude's authorization charge has to be nought for the
-     callee to be entered with the initial state's contexts.  Nought covers a
-     transaction whose authorizations are free as well as one that carries
-     none. *)
-  authorization_charges chainId blk accounts tx = [] ∧
+  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
   ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts))
   ⇒
   run_create dom static chainId prevHashes blk accounts tx =
@@ -852,16 +867,13 @@ Theorem run_create_call:
                   transfer_value tx.from callee tx.value),
              NONE))
 Proof
-  (* The premise is the charge list itself, so it rewrites the prelude's
-     `apply_authorization_charges` call to the empty one, which the
-     definition then settles on the frame unchanged. *)
-  rw[run_create_def, apply_authorization_charges_def]
-  \\ imp_res_tac initial_state_callee
+  strip_tac
+  \\ `apply_authorization_charges ([] ++ []) (FST (HD s.contexts)) =
+       SOME (FST (HD s.contexts))` by simp[apply_authorization_charges_def]
+  \\ drule_all_then mp_tac run_create_call_with_charges
   \\ imp_res_tac initial_state_contexts_length
-  \\ `s.contexts = [(FST (HD s.contexts), SND (HD s.contexts))]` by
-       (Cases_on `s.contexts` \\ gvs[LENGTH_NIL]
-        \\ Cases_on `h` \\ Cases_on `t` \\ gvs[])
-  \\ gvs[charge_state_gas_context_def, execution_state_component_equality]
+  \\ Cases_on `s.contexts` \\ gvs[LENGTH_NIL]
+  \\ Cases_on `h` \\ gvs[execution_state_component_equality]
 QED
 
 (* The transaction prelude leaves a contract's code and storage alone *)
@@ -1242,11 +1254,7 @@ QED
 Theorem run_to_run_transaction:
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
-  (* EIP-7702: the prelude's authorization charge has to be nought for the
-     callee to be entered with the initial state's contexts.  Nought covers a
-     transaction whose authorizations are free as well as one that carries
-     none. *)
-  authorization_charges chainId blk accounts tx = [] ∧
+  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
   (* EIP-8037: as in `SPEC_to_run_transaction`, the prelude's own charge for
      creating the callee has to be nought for the callee to be entered. *)
   ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts)) ∧
@@ -1343,11 +1351,7 @@ Theorem SPEC_to_run_transaction:
   (* Transaction is a message call to a non-precompile *)
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
-  (* EIP-7702: the prelude's authorization charge has to be nought for the
-     callee to be entered with the initial state's contexts.  Nought covers a
-     transaction whose authorizations are free as well as one that carries
-     none. *)
-  authorization_charges chainId blk accounts tx = [] ∧
+  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
   (* EIP-8037: the prelude's own charge for creating the callee is nought,
      which holds whenever the callee already exists or no value moves, so
      that the state `run_create` hands the callee is the one `P` and `Q`
@@ -1475,11 +1479,7 @@ QED
 Theorem run_to_run_transaction_failure:
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
-  (* EIP-7702: the prelude's authorization charge has to be nought for the
-     callee to be entered with the initial state's contexts.  Nought covers a
-     transaction whose authorizations are free as well as one that carries
-     none. *)
-  authorization_charges chainId blk accounts tx = [] ∧
+  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
   (* EIP-8037: as in `SPEC_to_run_transaction_failure`, the prelude's own
      charge for creating the callee has to be nought for the callee to be
      entered. *)
@@ -1544,11 +1544,7 @@ Theorem SPEC_to_run_transaction_failure:
   SPEC EVM_MODEL P {} Q ∧
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
-  (* EIP-7702: the prelude's authorization charge has to be nought for the
-     callee to be entered with the initial state's contexts.  Nought covers a
-     transaction whose authorizations are free as well as one that carries
-     none. *)
-  authorization_charges chainId blk accounts tx = [] ∧
+  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
   (* EIP-8037: as in `SPEC_to_run_transaction`, the prelude's own charge for
      creating the callee has to be nought for the callee to be entered at
      all. *)
