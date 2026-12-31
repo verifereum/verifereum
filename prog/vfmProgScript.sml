@@ -1243,20 +1243,44 @@ Proof
         compute_gas_left_def, LET_THM, COND_CLAUSES]
 QED
 
-(* run_transaction from a run of the call that ends in a state of the
-   success shape *)
+Theorem run_create_dispatch_has_frame[local]:
+  run_create d static chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, precompile))
+  ⇒ LENGTH entry.contexts = 1
+Proof
+  Cases_on `initial_state d static chainId prevHashes blk accounts tx`
+  >> simp[run_create_def]
+  >> Cases_on `authorization_and_delegation_charges chainId blk accounts tx`
+  >> simp[]
+  >> Cases_on `apply_authorization_charges (q ++ r) (FST (HD x.contexts))`
+  >> simp[]
+  >> Cases_on `tx.to` >> simp[]
+  >> rpt (CASE_TAC >> gvs[])
+  >> strip_tac >> gvs[]
+QED
+
+Theorem run_transaction_dispatch_settlement[local]:
+  run_create d static chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, NONE)) ∧
+  run entry = SOME (INR outcome, final) ∧ TL final.contexts = []
+  ⇒
+  LENGTH final.contexts = 1 ∧
+  run_transaction d static chainId prevHashes blk accounts tx =
+    SOME (post_transaction_accounting blk tx outcome settlementAccounts final)
+Proof
+  strip_tac
+  >> imp_res_tac run_create_dispatch_has_frame
+  >> `entry.contexts ≠ []` by (strip_tac >> gvs[])
+  >> `final.contexts ≠ []` by
+       (drule_all run_preserves_nonempty_contexts >> simp[])
+  >> Cases_on `final.contexts` >> gvs[run_transaction_def]
+QED
+
+(* Settle a successful bytecode execution from its actual dispatch frame. *)
 Theorem run_to_run_transaction:
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
-  (* EIP-8037: as in `SPEC_to_run_transaction`, the prelude's own charge for
-     creating the callee has to be nought for the callee to be entered. *)
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts)) ∧
-  wf_accounts accounts ∧
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  run (s with rollback updated_by
-       (λr. r with accounts updated_by transfer_value tx.from callee tx.value))
-    = SOME rs2 ∧
+  run_create dom F chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, NONE)) ∧
+  run entry = SOME rs2 ∧
   (evm_Exception (INR NONE) * evm_ReturnData returnData *
    evm_Logs logs * evm_Rollback rb * evm_Contexts [] *
    evm_GasUsed gasUsed * evm_StateGasLeft stateGasLeft *
@@ -1290,77 +1314,36 @@ Theorem run_to_run_transaction:
           else 0)))
 Proof
   strip_tac
-  \\ simp[run_transaction_def]
-  \\ `run_create dom F chainId prevHashes blk accounts tx =
-      SOME (INR (s.rollback.accounts,
-                 s with rollback updated_by
-                   (λr. r with accounts updated_by
-                          transfer_value tx.from callee tx.value),
-                 NONE))`
-       by (imp_res_tac run_create_call >> gvs[])
-  \\ gvs[]
-  \\ `FST rs2 = INR NONE` by
-     (qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-      \\ simp[evm2set_def]
-      \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-      \\ simp[])
-  \\ Cases_on `rs2` \\ gvs[]
-  \\ `r.contexts <> []` by
-     (`s.contexts <> []` by (drule initial_state_nonempty_contexts >> simp[])
-      \\ imp_res_tac run_preserves_nonempty_contexts \\ gvs[])
-  \\ qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-  \\ simp[evm2set_def, STAR_evm2set]
-  \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-  \\ simp[]
-  \\ strip_tac
-  \\ qexistsl_tac
-       [`FST (post_transaction_accounting blk tx NONE s.rollback.accounts r)`,
-        `SND (post_transaction_accounting blk tx NONE s.rollback.accounts r)`]
-  \\ `~NULL r.contexts /\ NULL (TL r.contexts)` by simp[NULL_EQ]
-  \\ drule_all post_transaction_accounting_success
-  \\ disch_then (qspecl_then [`tx`, `blk`, `s.rollback.accounts`] strip_assume_tac)
-  \\ simp[]
-  \\ gen_tac
-  \\ drule_all post_transaction_accounting_success_lookup
-  \\ disch_then (qspecl_then [`tx`, `blk`, `addr`, `s.rollback.accounts`] mp_tac)
-  \\ disch_then SUBST1_TAC
-  (* This branch's `compute_*` calls take the transaction's recipient and value,
-     and the steps above have already rewritten the goal's own copy of them --
-     `tx.to` to `SOME callee`, and `tx.value` to 0 in the case where the
-     prelude's creation charge is nought.  The accounting lemma's copy of the
-     same formula only appears here, so substitute those equalities through
-     before `AP_TERM_TAC`, which needs the same function on both sides. *)
-  \\ gvs[]
-  \\ AP_TERM_TAC
-  \\ qmatch_goalsub_abbrev_tac `_ with balance := balance + refund + fee`
-  \\ simp[NoAsms, account_state_component_equality, AC ADD_ASSOC ADD_COMM]
+  >> Cases_on `rs2`
+  >> rename1 `run entry = SOME (outcome, final)`
+  >> qpat_x_assum `(_ * _) (evm2set _)` mp_tac
+  >> simp[evm2set_def]
+  >> rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
+  >> simp[]
+  >> strip_tac
+  >> `run entry = SOME (INR NONE, final)` by gvs[]
+  >> drule_all run_transaction_dispatch_settlement
+  >> strip_tac
+  >> `¬NULL final.contexts ∧ NULL (TL final.contexts)` by
+       (Cases_on `final.contexts` >> gvs[])
+  >> qexistsl_tac
+       [`FST (post_transaction_accounting blk tx NONE settlementAccounts final)`,
+        `SND (post_transaction_accounting blk tx NONE settlementAccounts final)`]
+  >> drule_all post_transaction_accounting_success
+  >> disch_then (qspecl_then [`tx`, `blk`, `settlementAccounts`] strip_assume_tac)
+  >> simp[]
+  >> gen_tac
+  >> drule_all post_transaction_accounting_success_lookup
+  >> disch_then (qspecl_then [`tx`, `blk`, `addr`, `settlementAccounts`] mp_tac)
+  >> disch_then SUBST1_TAC
+  >> gvs[]
 QED
 
-(* Main bridging theorem: connects SPEC to run_transaction for message calls *)
-
-(* Main bridging theorem: connects SPEC to run_transaction for message calls *)
 Theorem SPEC_to_run_transaction:
-  (* SPEC preconditions *)
   SPEC EVM_MODEL P {} Q ∧
-  (* Transaction is a message call to a non-precompile *)
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
-  (* EIP-8037: the prelude's own charge for creating the callee is nought,
-     which holds whenever the callee already exists or no value moves, so
-     that the state `run_create` hands the callee is the one `P` and `Q`
-     above describe.  A transaction that charges it spends gas before the
-     callee runs, and can fail the transaction outright. *)
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts)) ∧
-  (* Well-formed accounts *)
-  wf_accounts accounts ∧
-  (* initial_state succeeds *)
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  (* The state after transfer_value modification satisfies precondition P *)
-  s' = s with rollback updated_by
-       (λr. r with accounts updated_by transfer_value tx.from callee tx.value) ∧
-  P (evm2set (INL (), s')) ∧
-  (* Postcondition has the required form for successful execution *)
+  run_create dom F chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, NONE)) ∧
+  P (evm2set (INL (), entry)) ∧
   Q = evm_Exception (INR NONE) * evm_ReturnData returnData *
       evm_Logs logs * evm_Rollback rb * evm_Contexts [] *
       evm_GasUsed gasUsed * evm_StateGasLeft stateGasLeft *
@@ -1394,55 +1377,20 @@ Theorem SPEC_to_run_transaction:
           else 0)))
 Proof
   strip_tac
-  \\ simp[run_transaction_def]
-  \\ `run_create dom F chainId prevHashes blk accounts tx =
-      SOME (INR (s.rollback.accounts, s', NONE))`
-       by (imp_res_tac run_create_call >> gvs[])
-  \\ simp[]
-  \\ sg `?rs2. run s' = SOME rs2 /\ Q (evm2set rs2)`
-  >- (irule run_from_SPEC
-      \\ conj_tac
-      >- (qexists_tac `evm_ReturnData returnData * evm_Logs logs *
+  >> `∃rs2. run entry = SOME rs2 ∧ Q (evm2set rs2)` by
+       (irule run_from_SPEC
+        >> conj_tac
+        >- (qexists_tac `evm_ReturnData returnData * evm_Logs logs *
             evm_Rollback rb * evm_Contexts [] * evm_GasUsed gasUsed *
-            evm_StateGasLeft stateGasLeft *
-            evm_MsgParams msgParams * evm_AddRefund addRefund *
-            evm_SubRefund subRefund * evm_TxParams txParams * R`
-          \\ qexists_tac `NONE` \\ gvs[] \\ simp[STAR_ASSOC])
-      >- (qexists_tac `P` \\ simp[]))
-  \\ gvs[]
-  \\ `FST rs2 = INR NONE` by
-     (qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-      \\ simp[evm2set_def]
-      \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-      \\ simp[])
-  \\ Cases_on `rs2` \\ gvs[]
-  \\ `r.contexts <> []` by
-     (`s.contexts <> []` by (drule initial_state_nonempty_contexts >> simp[])
-      \\ imp_res_tac run_preserves_nonempty_contexts \\ gvs[])
-  \\ qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-  \\ simp[evm2set_def, STAR_evm2set]
-  \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-  \\ simp[]
-  \\ strip_tac
-  \\ qexistsl_tac
-       [`FST (post_transaction_accounting blk tx NONE s.rollback.accounts r)`,
-        `SND (post_transaction_accounting blk tx NONE s.rollback.accounts r)`]
-  \\ `~NULL r.contexts /\ NULL (TL r.contexts)` by simp[NULL_EQ]
-  \\ drule_all post_transaction_accounting_success
-  \\ disch_then (qspecl_then [`tx`, `blk`, `s.rollback.accounts`] strip_assume_tac)
-  \\ simp[]
-  \\ gen_tac
-  \\ drule_all post_transaction_accounting_success_lookup
-  \\ disch_then (qspecl_then [`tx`, `blk`, `addr`, `s.rollback.accounts`] mp_tac)
-  \\ disch_then SUBST1_TAC
-  \\ AP_TERM_TAC
-  (* The two sides disagree on the recipient: the spec keeps `tx.to`, the
-     accounting lemma's instance was already rewritten to `SOME callee`.
-     Rewrite before abbreviating, or the abbreviation hides the occurrence
-     from the rewriter and the AC step cannot close. *)
-  \\ qpat_x_assum `tx.to = SOME callee` (fn th => simp [th])
-  \\ qmatch_goalsub_abbrev_tac `_ with balance := balance + refund + fee`
-  \\ simp[NoAsms, account_state_component_equality, AC ADD_ASSOC ADD_COMM]
+            evm_StateGasLeft stateGasLeft * evm_MsgParams msgParams *
+            evm_AddRefund addRefund * evm_SubRefund subRefund *
+            evm_TxParams txParams * R`
+            >> qexists_tac `NONE`
+            >> gvs[STAR_ASSOC])
+        >> qexists_tac `P` >> simp[])
+  >> gvs[]
+  >> drule_all run_to_run_transaction
+  >> simp[]
 QED
 
 Theorem post_transaction_accounting_failure:
@@ -1468,20 +1416,11 @@ Proof
           compute_tx_gas_used_def, compute_gas_left_def]
 QED
 
-(* run_transaction from a run of the call that ends in a state of the
-   failure shape *)
+(* On failure, retain the post-authorization accounts returned by dispatch. *)
 Theorem run_to_run_transaction_failure:
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
-  (* EIP-8037: as in `SPEC_to_run_transaction_failure`, the prelude's own
-     charge for creating the callee has to be nought for the callee to be
-     entered. *)
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts)) ∧
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  run (s with rollback updated_by
-       (λr. r with accounts updated_by transfer_value tx.from callee tx.value))
-    = SOME rs2 ∧
+  run_create dom F chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, NONE)) ∧
+  run entry = SOME rs2 ∧
   (evm_Exception (INR (SOME e)) * evm_ReturnData returnData *
    evm_Contexts [] * evm_GasUsed gasUsed * evm_StateGasLeft stateGasLeft *
    evm_MsgParams msgParams *
@@ -1499,54 +1438,31 @@ Theorem run_to_run_transaction_failure:
         txParams.authRefund ∧
     accounts' =
       pay_transaction_gas blk tx msgParams.gasLimit gasUsed stateGasLeft 0 0
-        txParams.authRefund s.rollback.accounts
+        txParams.authRefund settlementAccounts
 Proof
   strip_tac
-  \\ simp[run_transaction_def]
-  \\ `run_create dom F chainId prevHashes blk accounts tx =
-      SOME (INR (s.rollback.accounts,
-                 s with rollback updated_by
-                   (λr. r with accounts updated_by
-                          transfer_value tx.from callee tx.value),
-                 NONE))`
-       by (imp_res_tac run_create_call >> gvs[])
-  \\ gvs[]
-  \\ `FST rs2 = INR (SOME e)` by
-     (qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-      \\ simp[evm2set_def]
-      \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-      \\ simp[])
-  \\ Cases_on `rs2` \\ gvs[]
-  \\ `r.contexts <> []` by
-     (`s.contexts <> []` by (drule initial_state_nonempty_contexts >> simp[])
-      \\ imp_res_tac run_preserves_nonempty_contexts \\ gvs[])
-  \\ qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-  \\ simp[evm2set_def, STAR_evm2set]
-  \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-  \\ simp[]
-  \\ strip_tac
-  \\ `~NULL r.contexts /\ NULL (TL r.contexts)` by simp[NULL_EQ]
-  \\ qexists_tac
-       `FST (post_transaction_accounting blk tx (SOME e) s.rollback.accounts r)`
-  \\ simp[PAIR_FST_SND_EQ, post_transaction_accounting_failure]
+  >> Cases_on `rs2`
+  >> rename1 `run entry = SOME (outcome, final)`
+  >> qpat_x_assum `(_ * _) (evm2set _)` mp_tac
+  >> simp[evm2set_def]
+  >> rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
+  >> simp[]
+  >> strip_tac
+  >> `run entry = SOME (INR (SOME e), final)` by gvs[]
+  >> drule_all run_transaction_dispatch_settlement
+  >> strip_tac
+  >> `¬NULL final.contexts ∧ NULL (TL final.contexts)` by
+       (Cases_on `final.contexts` >> gvs[])
+  >> qexists_tac
+       `FST (post_transaction_accounting blk tx (SOME e) settlementAccounts final)`
+  >> simp[PAIR_FST_SND_EQ, post_transaction_accounting_failure]
 QED
 
-(* Bridging theorem for a message call that reverts or halts exceptionally:
-   the call's effects, value transfer included, are undone, and only the fee
-   accounting touches the accounts left by initial_state. *)
 Theorem SPEC_to_run_transaction_failure:
   SPEC EVM_MODEL P {} Q ∧
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
-  (* EIP-8037: as in `SPEC_to_run_transaction`, the prelude's own charge for
-     creating the callee has to be nought for the callee to be entered at
-     all. *)
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts)) ∧
-  initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  s' = s with rollback updated_by
-       (λr. r with accounts updated_by transfer_value tx.from callee tx.value) ∧
-  P (evm2set (INL (), s')) ∧
+  run_create dom F chainId prevHashes blk accounts tx =
+    SOME (INR (settlementAccounts, entry, NONE)) ∧
+  P (evm2set (INL (), entry)) ∧
   Q = evm_Exception (INR (SOME e)) * evm_ReturnData returnData *
       evm_Contexts [] * evm_GasUsed gasUsed * evm_StateGasLeft stateGasLeft *
       evm_MsgParams msgParams *
@@ -1564,42 +1480,21 @@ Theorem SPEC_to_run_transaction_failure:
         txParams.authRefund ∧
     accounts' =
       pay_transaction_gas blk tx msgParams.gasLimit gasUsed stateGasLeft 0 0
-        txParams.authRefund s.rollback.accounts
+        txParams.authRefund settlementAccounts
 Proof
   strip_tac
-  \\ simp[run_transaction_def]
-  \\ `run_create dom F chainId prevHashes blk accounts tx =
-      SOME (INR (s.rollback.accounts, s', NONE))`
-       by (imp_res_tac run_create_call >> gvs[])
-  \\ simp[]
-  \\ sg `?rs2. run s' = SOME rs2 /\ Q (evm2set rs2)`
-  >- (irule run_from_SPEC
-      \\ conj_tac
-      >- (qexists_tac `evm_ReturnData returnData * evm_Contexts [] *
+  >> `∃rs2. run entry = SOME rs2 ∧ Q (evm2set rs2)` by
+       (irule run_from_SPEC
+        >> conj_tac
+        >- (qexists_tac `evm_ReturnData returnData * evm_Contexts [] *
             evm_GasUsed gasUsed * evm_StateGasLeft stateGasLeft *
-            evm_MsgParams msgParams *
-            evm_TxParams txParams * R`
-          \\ qexists_tac `SOME e` \\ gvs[] \\ simp[STAR_ASSOC])
-      >- (qexists_tac `P` \\ simp[]))
-  \\ gvs[]
-  \\ `FST rs2 = INR (SOME e)` by
-     (qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-      \\ simp[evm2set_def]
-      \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-      \\ simp[])
-  \\ Cases_on `rs2` \\ gvs[]
-  \\ `r.contexts <> []` by
-     (`s.contexts <> []` by (drule initial_state_nonempty_contexts >> simp[])
-      \\ imp_res_tac run_preserves_nonempty_contexts \\ gvs[])
-  \\ qpat_x_assum `(_ * _ * _ * _ * _ * _ * _ * _) _` mp_tac
-  \\ simp[evm2set_def, STAR_evm2set]
-  \\ rewrite_tac[GSYM STAR_ASSOC, STAR_evm2set]
-  \\ simp[]
-  \\ strip_tac
-  \\ `~NULL r.contexts /\ NULL (TL r.contexts)` by simp[NULL_EQ]
-  \\ qexists_tac
-       `FST (post_transaction_accounting blk tx (SOME e) s.rollback.accounts r)`
-  \\ simp[PAIR_FST_SND_EQ, post_transaction_accounting_failure]
+            evm_MsgParams msgParams * evm_TxParams txParams * R`
+            >> qexists_tac `SOME e`
+            >> gvs[STAR_ASSOC])
+        >> qexists_tac `P` >> simp[])
+  >> gvs[]
+  >> drule_all run_to_run_transaction_failure
+  >> simp[]
 QED
 
 (*-------------------------------------------------------------------------------*
