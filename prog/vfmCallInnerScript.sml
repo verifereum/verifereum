@@ -1288,6 +1288,15 @@ Proof
        get_current_context_def, set_current_context_def, bind_def, return_def])
 QED
 
+Theorem push_stack_preserves_nonempty_contexts[local]:
+  push_stack w s = (r,t) /\ s.contexts <> [] ==> t.contexts <> []
+Proof
+  Cases_on `s.contexts` >>
+  simp[push_stack_def, get_current_context_def, set_current_context_def,
+       bind_def, ignore_bind_def, return_def, assert_def, fail_def] >>
+  rw[] >> gvs[]
+QED
+
 Theorem call_meter_safe_push_observation:
   0 < n ==>
   call_meter_safe (\s. call_meter_budget n ceiling s /\ s.contexts <> [])

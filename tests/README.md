@@ -26,10 +26,41 @@ of Osaka blockchain tests in the fixtures' `.meta/index.json`. Indices are
 reassigned whenever the fixtures change, so refer to a test by its json path
 in anything meant to outlast a release.
 
+## Focused decoder regressions
+
+RLP canonicality and typed-field validation, included in the default build:
+
+```bash
+holbuild build recursiveLengthPrefixCanonicalTheory vfmTypedDecodeTheory
+```
+
+## Focused authorization regressions
+
+The standalone EIP-7702 regressions do not need external fixtures:
+
+```bash
+holbuild build --skip-proof-steps \
+  vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
+```
+
+These theories also belong to the root build. `vfmAuthorizationDecode` checks
+each numeric upper bound, short/long addresses, and decoding at the in-bounds
+extremes. `vfmAuthorizationTransaction` checks an independently verified outer
+signature on a type-4 transaction containing canonical authorization parity
+256; both type-4 and typed-byte decoding must reject it. Its funded nonce-0
+sender, non-null destination, 50,000 gas limit, and valid fees were also used
+to reproduce successful execution before the bounds fix.
+
+Positive controls execute signed transactions with authorization parity 2 and
+255, check valid authorization recovery and delegation, and check that a
+correctly signed authorization with a matching nonce of 2⁶⁴ − 1 decodes but
+leaves account state, accesses, and refund unchanged. These are numeric-bound
+regressions, not leading-zero integer canonicality checks.
+
 ## Fixtures
 
 The EEST release is `fixtures_version` in `vfmTestAuxLib.sml` (currently
-21.0.1, which has 2449 Osaka blockchain test files with 17550 cases). When
+21.0.3, which has 2349 Osaka blockchain test files with 17463 cases). When
 `fixtures/version.txt` does not match it, `runtests.exe` downloads
 `fixtures.tar.gz` from the `tests@v<version>` release of
 ethereum/execution-specs (about 1 GB) and extracts it into `fixtures/`
@@ -54,7 +85,7 @@ rerunning after an interruption continues where it stopped. Options:
 | --- | --- |
 | `-g`, `--generate` | only fetch the fixtures and regenerate `defs/` and `results/` |
 | `-f`, `--fresh` | rerun the selected tests instead of resuming |
-| `-t secs`, `--time secs` | time limit per test case (default 60, or `VFM_TIME_LIMIT`) |
+| `-t secs`, `--time secs` | time limit per test case (default 600, or `VFM_TIME_LIMIT`) |
 | `-o opt`, `--option opt` | pass `opt` to the build backend, e.g. `-o -j8` (see also [Heap cap](#heap-cap)) |
 | `-b holbuild\|holmake`, `--backend` | build backend (default holbuild) |
 | `--no-serial-first` | build all tests together (see below) |
@@ -101,7 +132,12 @@ The runner supports `-h`, `-r`, `-n`, `-f`, `-t`, `--table`, and `--no-serial-fi
 the corresponding meanings above, and `--gas-rate` (see below). Use `-j N` / `--jobs N` for worker concurrency
 (default 1). There is no build backend or per-fixture script generation, so
 `-b`, `-o`, and `-g` do not apply. Each fixture runs in a fresh worker process;
-the full-suite serial-first policy remains enabled by default. Workers run
+the full-suite serial-first policy remains enabled by default. `--shard K/N`
+selects shard K of N (1-based) from the complete suite. Serial-first fixtures
+and the remaining fixtures are distributed independently by their position,
+so each fixture belongs to exactly one shard and serial-first fixtures still
+run alone on their runner. Sharding cannot be combined with explicit indices.
+Workers run
 with `--gcthreads 1`: with Poly/ML 5.9.2's default parallel GC, the worker for
 the 25 MB `tx_gas_limit_cap_full_calldata.json` intermittently dies with `Run
 out of store` while parsing it.
@@ -145,16 +181,19 @@ runner to exit unsuccessfully.
 
 ### GitHub CI
 
-The `holbuild` GitHub Actions workflow builds `runtests_unchecked.exe` and runs
-the complete suite from a clean result set with one fixture worker per available
-CPU, with the default time limits. Extracted fixtures are cached by
+The `holbuild` GitHub Actions workflow builds `runtests_unchecked.exe` once and
+hands it to four parallel jobs. Together these jobs run the complete suite
+from clean result sets with one fixture worker per available CPU and the
+default time limits. Extracted fixtures are cached by
 platform and fixture-definition version to avoid downloading and unpacking the
 release on every run.
 
-Each run writes status counts and measured wall, user, system, and peak-memory
-figures to the GitHub job summary. The `eest-results-<commit>-<attempt>` artifact
-contains every `.nsv` result, `table.html`, and the timing file for 30 days.
-Expect approximately two to three hours on a standard GitHub-hosted runner.
+The final `build` job fails if any preceding job failed or the combined result
+filenames differ from the generated results theories, and checks the expected
+failures list. It writes status counts, a combined table and per-shard wall,
+user, system and peak-memory figures. The `eest-results-<commit>-<attempt>`
+artifact contains every `.nsv` result, `table.html` and the shard timing files
+for 30 days.
 
 ## Results
 
@@ -197,20 +236,20 @@ a path that is not in the fixtures' index is an error, so a release that
 drops or renames one of these files stops the run rather than silently
 running it in parallel.
 
-The current list, with its indices at 21.0.1:
+The current list, with its indices at 21.0.3:
 
 | Index | Json path (under `blockchain_tests/for_osaka/`) |
 | --- | --- |
-| 0258 | `osaka/eip7825_transaction_gas_limit_cap/tx_gas_limit/tx_gas_limit_cap_access_list_with_diff_addr.json` |
-| 0259 | `osaka/eip7825_transaction_gas_limit_cap/tx_gas_limit/tx_gas_limit_cap_access_list_with_diff_keys.json` |
-| 0279 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_limit_with_logs.json` |
-| 0280 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_limit_with_withdrawals.json` |
-| 0281 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_size_limit_boundary.json` |
-| 0282 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_rlp_size_at_limit_with_all_typed_transactions.json` |
-| 0984 | `ported_static/stPreCompiledContracts/precomps_eip2929_cancun/precomps_eip2929_cancun.json` |
-| 2263 | `prague/eip2537_bls_12_381_precompiles/bls12_g2msm/valid.json` |
-| 2327 | `prague/eip7623_increase_calldata_cost/transaction_validity/transaction_validity_type_4.json` |
-| 2335 | `prague/eip7702_set_code_tx/gas/intrinsic_gas_cost.json` |
+| 0324 | `osaka/eip7825_transaction_gas_limit_cap/tx_gas_limit/tx_gas_limit_cap_access_list_with_diff_addr.json` |
+| 0325 | `osaka/eip7825_transaction_gas_limit_cap/tx_gas_limit/tx_gas_limit_cap_access_list_with_diff_keys.json` |
+| 0345 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_limit_with_logs.json` |
+| 0346 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_limit_with_withdrawals.json` |
+| 0347 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_at_rlp_size_limit_boundary.json` |
+| 0348 | `osaka/eip7934_block_rlp_limit/max_block_rlp_size/block_rlp_size_at_limit_with_all_typed_transactions.json` |
+| 0878 | `ported_static/stPreCompiledContracts/precomps_eip2929_cancun/precomps_eip2929_cancun.json` |
+| 2158 | `prague/eip2537_bls_12_381_precompiles/bls12_g2msm/valid.json` |
+| 2224 | `prague/eip7623_increase_calldata_cost/transaction_validity/transaction_validity_type_4.json` |
+| 2233 | `prague/eip7702_set_code_tx/gas/intrinsic_gas_cost.json` |
 
 The list and the timings below come from full runs at 20.0.2 ([#95
 (comment)](https://github.com/verifereum/verifereum/issues/95#issuecomment-5558158839),
@@ -237,7 +276,7 @@ Linux holbuild rejects it
 ([HOL-Theorem-Prover/holbuild#237](https://github.com/HOL-Theorem-Prover/holbuild/issues/237)).
 
 The Poly/ML 5.9.2 release is not enough for a full run: under the 24000 MB
-cap, tests 0225 (`frontier/scenarios/scenarios/scenarios.json`) and 0243
+cap, tests 0226 (`frontier/scenarios/scenarios/scenarios.json`) and 0245
 (`istanbul/eip2200_net_gas_metering/sstore_combinations/sstore_combinations_initial.json`)
 never finish; the process sits at the cap without completing a case.
 Use a Poly/ML built from master, or 5.9.2 with four commits cherry-picked in

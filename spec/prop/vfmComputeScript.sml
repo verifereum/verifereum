@@ -1,6 +1,6 @@
 Theory vfmCompute
 Ancestors
-  arithmetic byte combin pair option list rich_list
+  arithmetic byte combin pair option list rich_list expMod
   finite_set sptree words While
   cv cv_type cv_std
   blake2f
@@ -12,27 +12,14 @@ Libs
 
 Overload Num[local] = “cv$Num”
 
-(* TODO: move *)
-
-Theorem fCARD_num_cv_rep[cv_rep]:
-  Num (fCARD (s: num fset)) =
-  cv_size' (from_num_fset s)
-Proof
-  rw[from_num_fset_def, GSYM cv_size'_thm, size_list_to_num_set]
-  \\ irule EQ_SYM
-  \\ irule(SIMP_RULE std_ss [quotientTheory.FUN_REL] fCARD_relates)
-  \\ simp[FSET_def]
-QED
-
 Theorem word_lsl_modexp:
   word_lsl (w:'a word) n =
   if n < dimindex(:'a) then
-    n2w (modexp 2 n (dimword(:'a)) (w2n w))
+    n2w (exp_mod_step 2 n (dimword(:'a)) (w2n w))
   else 0w
 Proof
   Cases_on`w`
-  \\ simp[word_lsl_n2w]
-  \\ DEP_REWRITE_TAC[modexp_exp]
+  \\ simp[word_lsl_n2w, exp_mod_step_eqn]
   \\ rw[]
   \\ fs[dimword_def]
   \\ gvs[]
@@ -319,7 +306,7 @@ QED
 Theorem fCARD_word_cv_rep[cv_rep]:
   Num (fCARD s) = cv_size' (from_word_fset s)
 Proof
-  rw[from_word_fset_def, GSYM fCARD_num_cv_rep, GSYM CARD_toSet, toSet_fIMAGE]
+  rw[from_word_fset_def, GSYM cv_stdTheory.fCARD_num_cv_rep, GSYM CARD_toSet, toSet_fIMAGE]
   \\ irule EQ_SYM
   \\ irule pred_setTheory.CARD_INJ_IMAGE
   \\ simp[]
@@ -328,7 +315,7 @@ QED
 Theorem fCARD_storage_key_cv_rep[cv_rep]:
   Num (fCARD s) = cv_size' (from_storage_key_fset s)
 Proof
-  rw[from_storage_key_fset_def, GSYM fCARD_num_cv_rep,
+  rw[from_storage_key_fset_def, GSYM cv_stdTheory.fCARD_num_cv_rep,
      GSYM CARD_toSet, toSet_fIMAGE]
   \\ irule EQ_SYM
   \\ irule pred_setTheory.CARD_INJ_IMAGE
@@ -376,8 +363,6 @@ Theorem sign_extend_pre[cv_pre]:
 Proof
   rw[sign_extend_pre_def, NULL_EQ]
 QED
-
-val () = cv_auto_trans modexp_def;
 
 val () = cv_auto_trans $
   REWRITE_RULE [GSYM word_of_bytes_be_def] address_for_create_def;
@@ -1211,16 +1196,24 @@ Proof
   \\ strip_tac \\ gs[]
 QED
 
-val update_beacon_block_pre_def =
-  cv_auto_trans_pre "update_beacon_block_pre" update_beacon_block_def;
+val update_history_block_pre_def =
+  cv_auto_trans_pre "update_history_block_pre" update_history_block_def;
 
-Theorem update_beacon_block_pre[cv_pre]:
-  update_beacon_block_pre prevHashes b accounts
+Theorem update_history_block_pre[cv_pre]:
+  update_history_block_pre prevHashes b accounts
 Proof
-  rw[update_beacon_block_pre_def]
+  rw[update_history_block_pre_def]
 QED
 
-val () = cv_auto_trans empty_return_destination_def;
+val () = dequeue_withdrawal_requests_def
+  |> SRULE [dequeue_requests_def]
+  |> cv_auto_trans;
+
+val () = dequeue_consolidation_requests_def
+  |> SRULE [dequeue_requests_def]
+  |> cv_auto_trans;
+
+val () = cv_auto_trans update_beacon_block_def;
 
 val apply_authorization_charges_pre_def =
   cv_auto_trans_pre "apply_authorization_charges_pre" apply_authorization_charges_def;
@@ -1246,6 +1239,12 @@ Proof
 QED
 
 val () = run_transaction_def |> cv_auto_trans;
+
+val () = run_system_transaction_def
+  |> SIMP_RULE std_ss [domain_check_def, bind_def, ignore_bind_def, LET_THM,
+                       LET_RATOR, COND_RATOR, LET_PROD_RATOR,
+                       option_CASE_rator, prod_CASE_rator, LET_UNCURRY, UNCURRY]
+  |> cv_auto_trans;
 
 Definition run_transactions_def:
   run_transactions d st c h b a rs [] = SOME (REVERSE rs, a, d) ∧
@@ -1280,56 +1279,65 @@ val () = cv_auto_trans header_invalid_def;
 val () = cv_auto_trans $
   REWRITE_RULE [GSYM word_of_bytes_be_def] block_invalid_def;
 
-Theorem run_block_eq:
+Theorem run_transactions_fold:
+  FOLDL
+    (λx tx.
+       OPTION_BIND x (λ(ls, a, dom).
+         if MIN tx_max_gas_limit tx.gasLimit >
+              b.gasLimit - SUM (MAP (λr. r.executionGasUsed) ls) ∨
+            tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) ls) ∨
+            (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
+              < b.baseFeePerGas
+         then NONE else
+         OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
+         run_transaction dom F chainId h b a tx))
+    (SOME (rs, a, d)) ts =
+  run_transactions d F chainId h b a (REVERSE rs) ts
+Proof
+  simp_tac (srw_ss()) [vfmConstantsTheory.tx_max_gas_limit_def]
+  \\ qmatch_goalsub_abbrev_tac`FOLDL f`
+  \\ `∀xs. FOLDL f NONE xs = NONE` by
+       (Induct \\ simp[Abbr`f`, vfmConstantsTheory.tx_max_gas_limit_def])
+  \\ map_every qid_spec_tac [`d`, `a`, `rs`]
+  \\ Induct_on`ts`
+  \\ rw[run_transactions_def, Abbr`f`, vfmConstantsTheory.tx_max_gas_limit_def,
+        MAP_REVERSE, SUM_REVERSE]
+  \\ rpt (CASE_TAC \\ gvs[REVERSE_SNOC, vfmConstantsTheory.tx_max_gas_limit_def])
+QED
+
+(* Executable block equation: transaction recursion uses a reversed accumulator. *)
+Theorem run_block_system_eq:
   run_block d chainId h p a b =
   if b.rlpSize > max_rlp_block_size then NONE else
   if header_invalid p b then NONE else
-  case
-    run_transactions d F chainId h b
-      (update_beacon_block h b a) [] b.transactions
-  of NONE => NONE
-   | SOME (rs, a, d) =>
-     let all_logs = FLAT (MAP (λr. r.logs) rs) in
-     case extract_deposit_requests all_logs of
-       NONE => NONE
-     | SOME deposits =>
-         case process_withdrawals b.withdrawals (a, d) of
-           NONE => NONE
-         | SOME (a, d) =>
-             case run_general_purpose_requests d chainId h b a
-                    general_purpose_requests
-             of NONE => NONE
-              | SOME (a, requests) =>
-                  let requests = if NULL deposits then requests
-                                 else (0x00w :: FLAT deposits) :: requests in
-                  (if block_invalid rs requests b then NONE else
-                   SOME (rs, a, d))
+  case run_system_transaction F d chainId h b a beacon_roots_address
+         (word_to_bytes b.parentBeaconBlockRoot T) of
+    NONE => NONE
+  | SOME (_, a, d) =>
+  case run_system_transaction F d chainId h b a history_storage_address
+         (word_to_bytes p.hash T) of
+    NONE => NONE
+  | SOME (_, a, d) =>
+  case run_transactions d F chainId h b a [] b.transactions of
+    NONE => NONE
+  | SOME (rs, a, d) =>
+  case process_withdrawals b.withdrawals (a, d) of
+    NONE => NONE
+  | SOME (a, d) =>
+  case extract_deposit_requests (FLAT (MAP (λr. r.logs) rs)) of
+    NONE => NONE
+  | SOME deposits =>
+  case run_general_purpose_requests d chainId h b a general_purpose_requests of
+    NONE => NONE
+  | SOME (a, requests, d) =>
+    let requests = if NULL deposits then requests
+                   else (0x00w :: FLAT deposits) :: requests in
+    if block_invalid rs requests b then NONE
+    else SOME (rs, a, d)
 Proof
-  rw[run_block_def]
-  \\ qspec_tac(`b.transactions`,`ts`)
-  \\ qspec_tac(`update_beacon_block h b a`,`blk`)
-  \\ qid_spec_tac`d`
-  \\ simp_tac std_ss
-       [Once (Q.prove(`[]:transaction_result list = REVERSE []`, simp[])), SimpRHS]
-  \\ qspec_tac(`[]:transaction_result list`,`rs`)
-  \\ Induct_on`ts`
-  \\ rw[run_transactions_def, MAP_REVERSE, SUM_REVERSE]
-  >- ( gs[OPTION_BIND_eq_case, UNCURRY, CaseEq"prod"]
-       \\ rpt (CASE_TAC \\ gvs[]) )
-  \\ qmatch_goalsub_abbrev_tac`FOLDL f`
-  \\ `∀ts. FOLDL f NONE ts = NONE` by (simp[Abbr`f`] \\ Induct \\ simp[])
-  \\ TRY (simp[] \\ NO_TAC)
-  \\ qmatch_goalsub_abbrev_tac`OPTION_MAP _ rt`
-  \\ Cases_on`rt`
-  >- (
-    gvs[]
-    \\ disj1_tac
-    \\ rw[Abbr`f`]
-    \\ rpt (pop_assum kall_tac)
-    \\ Induct_on`ts` \\ rw[] )
-  \\ qmatch_goalsub_rename_tac`SOME q`
-  \\ PairCases_on`q` \\ gvs[OPTION_BIND_eq_case]
-  \\ rpt (CASE_TAC \\ gvs[SNOC_APPEND, REVERSE_APPEND])
+  rewrite_tac[run_block_def, run_transactions_fold]
+  \\ simp[OPTION_BIND_eq_case]
+  \\ rpt (CASE_TAC \\ gvs[])
 QED
 
 val () = cv_auto_trans parse_deposit_request_def;
@@ -1341,10 +1349,6 @@ val () = process_withdrawals_def
          |> cv_auto_trans;
 
 val () = cv_auto_trans general_purpose_requests_def;
-
-val () = cv_auto_trans compute_requests_hash_def;
-
-val () = cv_auto_trans run_system_transaction_def;
 
 val run_general_purpose_requests_pre_def =
   cv_auto_trans_pre "run_general_purpose_requests_pre"
@@ -1360,7 +1364,7 @@ Proof
   \\ simp[Once run_general_purpose_requests_pre_def]
 QED
 
-val () = cv_auto_trans run_block_eq;
+val () = cv_auto_trans run_block_system_eq;
 
 val () = cv_auto_trans run_block_to_hash_def;
 

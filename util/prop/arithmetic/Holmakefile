@@ -1,0 +1,3 @@
+# Field, encoding, curve-group and scalar-arithmetic implementation proofs.
+# Executable definitions and foundational types remain in util.
+INCLUDES=../..

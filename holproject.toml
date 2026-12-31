@@ -1,9 +1,9 @@
 [holbuild]
-minimum_version = "0.12.0"
+minimum_version = "0.14.59"
 
 [project]
 name = "verifereum"
-version = "1.1.0"
+version = "1.3.0"
 
 [build]
 roots = ["verifereumScript.sml"]
@@ -26,7 +26,7 @@ deps = ["vfmUncheckedEmitTheory"]
 
 [dependencies.hol]
 git = "https://github.com/HOL-Theorem-Prover/HOL.git"
-rev = "8a68141151df8dea9aa61d5e3483922604445485"
+rev = "b92a6db59ff2b41870fb3481adec0323bdb8803f"
 
 [dependencies.holexamples]
 from = "hol"

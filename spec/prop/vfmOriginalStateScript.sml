@@ -222,8 +222,9 @@ Definition stack_original_run_create_def:
     let preAuthAccounts =
           THE $ pre_transaction_updates accounts
                   (base_fee_per_blob_gas blk.excessBlobGas) tx in
-    let authCharges = authorization_charges chainId blk accounts tx in
-    (case apply_authorization_charges authCharges ctxt of
+    let (authCharges, delegationCharges) =
+      authorization_and_delegation_charges chainId blk accounts tx in
+    (case apply_authorization_charges (authCharges ++ delegationCharges) ctxt of
      | NONE => INL $ post_transaction_accounting blk tx (SOME OutOfGas)
                       preAuthAccounts
                       (s with contexts := [
@@ -444,41 +445,20 @@ Proof
 QED
 
 (* Compositional rules include failure as well as successful results. *)
-Theorem orig_exec_return[local]:
-  orig_exec_rel (return x) (return x)
+Theorem orig_exec_pure[local]:
+    orig_exec_rel (return x) (return x)
+  ∧ orig_exec_rel (fail e) (fail e)
+  ∧ orig_exec_rel finish finish
+  ∧ orig_exec_rel revert revert
+  ∧ orig_exec_rel (assert b e) (assert b e)
+  ∧ (∀e. orig_exec_rel (reraise e) (reraise e))
 Proof
-  simp[orig_exec_rel_def, return_def]
+  rpt conj_tac
+  \\ simp[orig_exec_rel_def, return_def, fail_def, finish_def, revert_def, assert_def, reraise_def]
 QED
 
-Theorem orig_exec_fail[local]:
-  orig_exec_rel (fail e) (fail e)
-Proof
-  simp[orig_exec_rel_def, fail_def]
-QED
-
-Theorem orig_exec_finish[local]:
-  orig_exec_rel finish finish
-Proof
-  simp[orig_exec_rel_def, finish_def]
-QED
-
-Theorem orig_exec_revert[local]:
-  orig_exec_rel revert revert
-Proof
-  simp[orig_exec_rel_def, revert_def]
-QED
-
-Theorem orig_exec_assert[local]:
-  orig_exec_rel (assert b e) (assert b e)
-Proof
-  simp[orig_exec_rel_def, assert_def]
-QED
-
-Theorem orig_exec_reraise[local]:
-  orig_exec_rel (reraise e) (reraise e)
-Proof
-  simp[orig_exec_rel_def, reraise_def]
-QED
+Theorem orig_exec_reraise[local] =
+  SPEC_ALL (List.nth (CONJUNCTS orig_exec_pure, 5));
 
 Theorem orig_exec_bind[local]:
   orig_exec_rel f g /\ (!x. orig_exec_rel (k x) (l x)) ==>
@@ -524,45 +504,32 @@ Proof
   fs[original_state_rel_def]
 QED
 
-Theorem orig_exec_get_accounts[local]:
-  orig_exec_rel get_accounts get_accounts
+Theorem orig_exec_rollback_reads[local]:
+    orig_exec_rel get_accounts get_accounts
+  ∧ orig_exec_rel get_tStorage get_tStorage
 Proof
-  rewrite_tac[lambdify get_accounts_def] >>
+  rpt conj_tac
+  \\ rewrite_tac (map lambdify [get_accounts_def, get_tStorage_def]) >>
   irule orig_exec_rollback_read
 QED
 
-Theorem orig_exec_get_rollback[local]:
-  orig_exec_rel get_rollback get_rollback
+Theorem orig_exec_rollback_and_tx_params[local]:
+    orig_exec_rel get_rollback get_rollback
+  ∧ orig_exec_rel get_tx_params get_tx_params
 Proof
-  rw[orig_exec_rel_def, get_rollback_def, return_def] >>
+  rpt conj_tac
+  \\ rw[orig_exec_rel_def, get_rollback_def, get_tx_params_def, return_def] >>
   drule original_state_rel_fields >> simp[]
 QED
 
-Theorem orig_exec_get_tStorage[local]:
-  orig_exec_rel get_tStorage get_tStorage
+Theorem orig_exec_rollback_updates[local]:
+    orig_exec_rel (update_accounts f) (update_accounts f)
+  ∧ orig_exec_rel (set_tStorage x) (set_tStorage x)
+  ∧ orig_exec_rel (add_to_delete a) (add_to_delete a)
 Proof
-  rewrite_tac[lambdify get_tStorage_def] >>
-  irule orig_exec_rollback_read
-QED
-
-Theorem orig_exec_update_accounts[local]:
-  orig_exec_rel (update_accounts f) (update_accounts f)
-Proof
-  rewrite_tac[lambdify update_accounts_def] >> BETA_TAC >>
-  irule orig_exec_rollback_update
-QED
-
-Theorem orig_exec_set_tStorage[local]:
-  orig_exec_rel (set_tStorage x) (set_tStorage x)
-Proof
-  rewrite_tac[lambdify set_tStorage_def] >> BETA_TAC >>
-  irule orig_exec_rollback_update
-QED
-
-Theorem orig_exec_add_to_delete[local]:
-  orig_exec_rel (add_to_delete a) (add_to_delete a)
-Proof
-  rewrite_tac[lambdify add_to_delete_def] >> BETA_TAC >>
+  rpt conj_tac
+  \\ rewrite_tac (map lambdify [update_accounts_def, set_tStorage_def, add_to_delete_def]) >>
+                                BETA_TAC >>
   irule orig_exec_rollback_update
 QED
 
@@ -580,18 +547,11 @@ Proof
   simp[original_state_rel_length]
 QED
 
-Theorem orig_exec_get_tx_params[local]:
-  orig_exec_rel get_tx_params get_tx_params
-Proof
-  rw[orig_exec_rel_def, get_tx_params_def, return_def] >>
-  drule original_state_rel_fields >> simp[]
-QED
-
 Theorem orig_exec_get_gas_left[local]:
   orig_exec_rel get_gas_left get_gas_left
 Proof
   simp[get_gas_left_def, orig_exec_bind, original_state_current,
-       orig_exec_return]
+       orig_exec_pure]
 QED
 
 Theorem orig_exec_context_reads[local]:
@@ -610,7 +570,7 @@ Proof
   simp[get_callee_def, get_caller_def, get_value_def, get_output_to_def,
        get_return_data_def, get_static_def, get_current_code_def,
        get_call_data_def, memory_expansion_info_def, read_memory_def,
-       orig_exec_bind, original_state_current, orig_exec_return]
+       orig_exec_bind, original_state_current, orig_exec_pure]
 QED
 
 Theorem orig_exec_context_updates[local]:
@@ -630,7 +590,7 @@ Proof
        update_gas_refund_def, consume_gas_def, unuse_gas_def,
        pop_stack_def, push_stack_def, expand_memory_def, write_memory_def,
        orig_exec_bind, orig_exec_ignore_bind, original_state_current,
-       original_state_set_current, orig_exec_return, orig_exec_assert]
+       original_state_set_current, orig_exec_pure]
 QED
 
 Theorem orig_exec_simple_wrappers[local]:
@@ -643,9 +603,8 @@ Theorem orig_exec_simple_wrappers[local]:
 Proof
   simp[get_code_def, get_return_data_check_def, write_storage_def,
        write_transient_storage_def, assert_not_static_def,
-       orig_exec_bind, orig_exec_ignore_bind, orig_exec_context_reads,
-       orig_exec_get_accounts, orig_exec_get_tStorage, orig_exec_set_tStorage,
-       orig_exec_update_accounts, orig_exec_assert, orig_exec_return]
+       orig_exec_bind, orig_exec_ignore_bind, orig_exec_context_reads, orig_exec_rollback_reads,
+       orig_exec_rollback_updates, orig_exec_pure]
 QED
 
 Theorem orig_exec_set_domain[local]:
@@ -660,40 +619,56 @@ Theorem orig_exec_domain_check[local]:
   orig_exec_rel f g ==>
   orig_exec_rel (domain_check err check add f) (domain_check err check add g)
 Proof
-  rpt gen_tac >> strip_tac >>
+  map_every qx_gen_tac [`f`, `g`, `err`, `check`, `upd`] >> strip_tac >>
   rewrite_tac[orig_exec_rel_def] >> rpt gen_tac >> strip_tac >>
   `old.msdomain = new.msdomain` by metis_tac[original_state_rel_fields] >>
   Cases_on `new.msdomain`
   >- (Cases_on `check d` >>
       gvs[domain_check_def, fail_def] >>
       fs[orig_exec_rel_def]) >>
-  gvs[domain_check_def, ignore_bind_def, bind_def, set_domain_def, return_def] >>
-  fs[orig_exec_rel_def] >> first_x_assum irule >>
-  fs[original_state_rel_def]
+  `orig_exec_rel (ignore_bind (set_domain (Collect (upd d))) f)
+                 (ignore_bind (set_domain (Collect (upd d))) g)`
+    by (irule orig_exec_ignore_bind >> simp[orig_exec_set_domain]) >>
+  gvs[domain_check_def, orig_exec_rel_def] >>
+  first_x_assum irule >> simp[]
 QED
 
-Theorem orig_exec_access_address[local]:
-  orig_exec_rel (access_address a) (access_address a)
+Theorem orig_exec_access[local]:
+    orig_exec_rel (access_address a) (access_address a)
+  ∧ orig_exec_rel (access_slot x) (access_slot x)
 Proof
-  rewrite_tac[access_address_def] >> irule orig_exec_domain_check >>
+  rpt conj_tac
+  \\ rewrite_tac[access_address_def, access_slot_def] >> irule orig_exec_domain_check >>
   rw[orig_exec_rel_def, return_def] >>
   drule original_state_rel_fields >> strip_tac >>
   fs[original_state_rel_def]
 QED
 
-Theorem orig_exec_access_slot[local]:
-  orig_exec_rel (access_slot x) (access_slot x)
-Proof
-  rewrite_tac[access_slot_def] >> irule orig_exec_domain_check >>
-  rw[orig_exec_rel_def, return_def] >>
-  drule original_state_rel_fields >> strip_tac >>
-  fs[original_state_rel_def]
-QED
+Theorem orig_exec_return[local] =
+  CONJUNCT1 orig_exec_pure;
+Theorem orig_exec_fail[local] =
+  List.nth (CONJUNCTS orig_exec_pure, 1);
+Theorem orig_exec_finish[local] =
+  List.nth (CONJUNCTS orig_exec_pure, 2);
+Theorem orig_exec_assert[local] =
+  List.nth (CONJUNCTS orig_exec_pure, 4);
+Theorem orig_exec_get_accounts[local] =
+  CONJUNCT1 orig_exec_rollback_reads;
+Theorem orig_exec_update_accounts[local] =
+  CONJUNCT1 orig_exec_rollback_updates;
+Theorem orig_exec_add_to_delete[local] =
+  List.nth (CONJUNCTS orig_exec_rollback_updates, 2);
+Theorem orig_exec_get_rollback[local] =
+  CONJUNCT1 orig_exec_rollback_and_tx_params;
+Theorem orig_exec_access_address[local] =
+  CONJUNCT1 orig_exec_access;
+Theorem orig_exec_access_slot[local] =
+  List.nth (CONJUNCTS orig_exec_access, 1);
 
 Theorem orig_exec_ensure_storage[local]:
   orig_exec_rel (ensure_storage_in_domain a) (ensure_storage_in_domain a)
 Proof
-  simp[ensure_storage_in_domain_def, orig_exec_domain_check, orig_exec_return]
+  simp[ensure_storage_in_domain_def, orig_exec_domain_check, orig_exec_pure]
 QED
 
 Theorem orig_exec_copy_to_memory[local]:
@@ -707,12 +682,12 @@ Proof
   Cases_on `max_expansion_range (offset,sz) (sourceOffset,sz)` >>
   Cases_on `getSource` >>
   fs[copy_to_memory_def, orig_exec_bind, orig_exec_ignore_bind,
-     orig_exec_context_reads, orig_exec_context_updates, orig_exec_return] >>
+     orig_exec_context_reads, orig_exec_context_updates, orig_exec_pure] >>
   irule orig_exec_bind >> simp[orig_exec_context_reads] >>
   gen_tac >> irule orig_exec_ignore_bind >> simp[orig_exec_context_updates] >>
   irule orig_exec_bind >> simp[orig_exec_context_updates] >>
   irule orig_exec_bind >> simp[orig_exec_ignore_bind,
-       orig_exec_context_updates, orig_exec_return]
+       orig_exec_context_updates, orig_exec_pure]
 QED
 
 Theorem orig_exec_cond[local]:
@@ -861,7 +836,8 @@ Proof
             original_state_get_original, orig_exec_access_address,
             orig_exec_simple_wrappers, orig_exec_return,
             orig_exec_state_gas_updates, orig_exec_new_account,
-            orig_exec_add_to_delete, orig_exec_finish] >> rpt gen_tac)
+            orig_exec_add_to_delete, orig_exec_finish, orig_exec_rollback_reads,
+            orig_exec_access, orig_exec_rollback_updates, orig_exec_pure] >> rpt gen_tac)
 QED
 
 Theorem orig_exec_proceed_create[local]:
@@ -874,7 +850,8 @@ Proof
             orig_exec_get_accounts,
             orig_exec_get_rollback, original_state_get_original,
             original_state_set_original, original_state_push,
-            orig_exec_state_gas_updates] >> rpt gen_tac)
+            orig_exec_state_gas_updates, orig_exec_rollback_updates,
+            orig_exec_rollback_and_tx_params, orig_exec_pure] >> rpt gen_tac)
 QED
 
 Theorem orig_exec_create_aborts[local]:
@@ -886,7 +863,7 @@ Theorem orig_exec_create_aborts[local]:
 Proof
   simp[inc_pc_def, abort_unuse_def, abort_create_def,
        abort_create_exists_def, abort_call_value_def,
-       orig_exec_bind, orig_exec_ignore_bind, orig_exec_update_accounts,
+       orig_exec_bind, orig_exec_ignore_bind, orig_exec_update_accounts, orig_exec_rollback_updates, orig_exec_state_gas_updates,
        original_state_current, original_state_set_current,
        orig_exec_context_updates]
 QED
@@ -915,7 +892,7 @@ Proof
        orig_exec_get_accounts, orig_exec_get_gas_left, orig_exec_get_num_contexts,
        orig_exec_assert, orig_exec_simple_wrappers, orig_exec_access_address,
        orig_exec_ensure_storage, orig_exec_create_aborts, orig_exec_proceed_create,
-       orig_exec_state_gas_updates, orig_exec_new_account]
+       orig_exec_state_gas_updates, orig_exec_new_account, orig_exec_rollback_reads, orig_exec_pure, orig_exec_access]
 QED
 
 (* Unchanged instructions use only the compatible primitive interface. *)
@@ -930,8 +907,8 @@ Theorem orig_exec_shared_arithmetic[local]:
 Proof
   simp[step_binop_def, step_monop_def, step_modop_def, step_context_def,
        step_msgParams_def, step_txParams_def, step_exp_def,
-       orig_exec_bind, orig_exec_ignore_bind, orig_exec_return,
-       original_state_current, orig_exec_context_updates, orig_exec_get_tx_params]
+       orig_exec_bind, orig_exec_ignore_bind, orig_exec_pure,
+       original_state_current, orig_exec_context_updates, orig_exec_rollback_and_tx_params]
 QED
 
 Theorem orig_exec_shared_data[local]:
@@ -968,13 +945,11 @@ Proof
     exchange_stack_def,
     step_log_def, step_return_def, ignore_bind_def] >>
   rpt (irule orig_exec_bind >>
-       simp[orig_exec_bind, orig_exec_cond, orig_exec_return,
-            orig_exec_assert, orig_exec_finish, orig_exec_revert,
+       simp[orig_exec_bind, orig_exec_cond, orig_exec_pure,
             original_state_current, original_state_set_current,
             orig_exec_context_reads, orig_exec_context_updates,
-            orig_exec_simple_wrappers, orig_exec_get_accounts,
-            orig_exec_get_tStorage, orig_exec_get_tx_params,
-            orig_exec_access_address, orig_exec_access_slot] >> rpt gen_tac)
+            orig_exec_simple_wrappers,
+            orig_exec_rollback_reads, orig_exec_rollback_and_tx_params, orig_exec_access] >> rpt gen_tac)
 QED
 
 Theorem orig_exec_shared_copy[local]:
@@ -990,7 +965,7 @@ Theorem orig_exec_shared_code_copy[local]:
   orig_exec_rel step_ext_code_copy step_ext_code_copy
 Proof
   simp[step_return_data_copy_def, step_ext_code_copy_def,
-       orig_exec_bind, orig_exec_context_updates, orig_exec_access_address,
+       orig_exec_bind, orig_exec_context_updates, orig_exec_access,
        orig_exec_copy_to_memory, orig_exec_simple_wrappers]
 QED
 
@@ -1038,13 +1013,11 @@ Proof
     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def, ignore_bind_def] >>
   rpt (irule orig_exec_bind >>
-       simp[orig_exec_bind, orig_exec_cond, orig_exec_option, orig_exec_pair,
-            orig_exec_return, orig_exec_assert, orig_exec_fail, orig_exec_finish,
+       simp[orig_exec_bind, orig_exec_cond, orig_exec_option, orig_exec_pair, orig_exec_pure,
             orig_exec_context_reads, orig_exec_context_updates] >> rpt gen_tac) >>
-  irule orig_exec_cond >> simp[orig_exec_fail] >>
+  irule orig_exec_cond >> simp[orig_exec_pure] >>
   rpt (irule orig_exec_bind >>
-       simp[orig_exec_bind, orig_exec_option, orig_exec_return,
-            orig_exec_assert, orig_exec_fail, orig_exec_finish,
+       simp[orig_exec_bind, orig_exec_option, orig_exec_pure,
             orig_exec_context_updates] >> rpt gen_tac)
 QED
 
@@ -1052,7 +1025,7 @@ Theorem orig_exec_dispatch_precompiles[local]:
   orig_exec_rel (dispatch_precompiles a) (dispatch_precompiles a)
 Proof
   rewrite_tac[dispatch_precompiles_def] >>
-  rpt (irule orig_exec_cond >> simp[orig_exec_precompiles, orig_exec_fail])
+  rpt (irule orig_exec_cond >> simp[orig_exec_precompiles, orig_exec_pure])
 QED
 
 Theorem orig_exec_proceed_call[local]:
@@ -1066,7 +1039,7 @@ Proof
             orig_exec_get_rollback, orig_exec_get_accounts,
             orig_exec_update_accounts, original_state_push,
             orig_exec_context_reads, orig_exec_dispatch_precompiles,
-            orig_exec_state_gas_updates] >> rpt gen_tac)
+            orig_exec_state_gas_updates, orig_exec_rollback_updates, orig_exec_rollback_and_tx_params, orig_exec_pure] >> rpt gen_tac)
 QED
 
 Theorem orig_exec_call[local]:
@@ -1093,7 +1066,7 @@ Proof
   qx_gen_tac `code_cost` >> BETA_TAC >>
   pairarg_tac >> gvs[] >>
   rpt (irule orig_exec_bind >>
-       simp[orig_exec_bind, orig_exec_cond, orig_exec_return,
+       simp[orig_exec_bind, orig_exec_cond, orig_exec_pure,
             orig_exec_context_reads, orig_exec_context_updates,
             orig_exec_get_num_contexts, orig_exec_simple_wrappers,
             orig_exec_get_gas_left, orig_exec_create_aborts,
@@ -1121,8 +1094,8 @@ QED
 Theorem orig_exec_inc_pc_or_jump[local]:
   orig_exec_rel (inc_pc_or_jump op) (inc_pc_or_jump op)
 Proof
-  simp[inc_pc_or_jump_def, orig_exec_cond, orig_exec_return, orig_exec_bind,
-       orig_exec_option, orig_exec_ignore_bind, orig_exec_assert,
+  simp[inc_pc_or_jump_def, orig_exec_cond, orig_exec_bind,
+       orig_exec_option, orig_exec_ignore_bind, orig_exec_pure,
        original_state_current, original_state_set_current]
 QED
 
@@ -1142,8 +1115,7 @@ Proof
        orig_exec_shared_arithmetic, orig_exec_shared_data,
        orig_exec_shared_copy, orig_exec_shared_code_copy,
        orig_exec_context_reads, orig_exec_context_updates,
-       orig_exec_bind, orig_exec_ignore_bind,
-       orig_exec_fail, orig_exec_finish, orig_exec_call, orig_exec_tstore]
+       orig_exec_bind, orig_exec_ignore_bind, orig_exec_pure, orig_exec_call, orig_exec_tstore]
 QED
 
 (* Settlement only removes a frame above the root. *)
@@ -1240,7 +1212,7 @@ Proof
   Cases_on `dest` >>
   simp[ignore_bind_def, orig_exec_bind, orig_exec_context_updates,
        orig_exec_cond, orig_exec_inc_pc_or_jump, inc_pc_def,
-       original_state_current, original_state_set_current, orig_exec_return]
+       original_state_current, original_state_set_current, orig_exec_pure]
 QED
 
 Theorem orig_exec_handle_exception[local]:
@@ -1308,24 +1280,6 @@ Theorem original_state_step:
   original_state_rel (SND (stack_original_step old)) (SND (step new))
 Proof
   metis_tac[orig_exec_step, orig_exec_rel_def]
-QED
-
-(* Partial loops synchronize termination as well as their terminal values:
-   related loops terminate together, at related values, when the guards
-   agree on related states and the bodies preserve the relation. *)
-Theorem OWHILE_simulation:
-  (!x y. R x y ==> (P x = Q y)) /\
-  (!x y. R x y /\ P x ==> R (f x) (g y)) ==>
-  !x z. OWHILE P f x = SOME z ==>
-  !y. R x y ==> ?w. OWHILE Q g y = SOME w /\ R z w
-Proof
-  strip_tac >> ho_match_mp_tac OWHILE_IND >> conj_tac
-  >- (rpt strip_tac >> qexists_tac `y` >>
-      simp[Once OWHILE_THM] >> metis_tac[]) >>
-  rpt strip_tac >>
-  `Q y /\ R (f x) (g y)` by metis_tac[] >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  qexists_tac `w` >> simp[Once OWHILE_THM]
 QED
 
 Theorem original_owhile_rel[local]:
@@ -1431,6 +1385,7 @@ Proof
   rewrite_tac[stack_original_run_create_def, run_create_def] >>
   Cases_on `initial_state dom static chainId prevHashes blk accounts tx` >> simp[] >>
   drule original_state_initial >> strip_tac >>
+  Cases_on `authorization_and_delegation_charges chainId blk accounts tx` >>
   simp[] >>
   qmatch_goalsub_abbrev_tac `apply_authorization_charges charges ctxt` >>
   Cases_on `apply_authorization_charges charges ctxt` >> simp[] >>

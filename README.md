@@ -22,6 +22,39 @@ The semantics is executable in the logic. This is not intended to be a fast EVM 
 
 Beyond executable specification and test-suite validation, the repository contains machine-checked theorems about the semantics. The proof library includes frame-style theorems showing that EVM execution only mutates storage, transient storage, code, and nonce in the accounts and slots it is allowed to touch, plus gas monotonicity theorems showing that consumed gas in a frame only increases through execution, including across CALL/CREATE structure. These results support program verification and program-logic developments for EVM bytecode.
 
+The [elliptic-curve proof guide](docs/crypto-proofs.md) indexes functional
+correctness results for BN254, P-256, secp256k1 and BLS12-381, including
+pairings, KZG and caller-visible precompile behavior. It records the
+mathematical domains, theory layout, verification evidence and scope limits.
+
+Block processing executes the deployed beacon-roots and block-history contracts
+before transactions, then applies beacon-chain withdrawals and executes the
+withdrawal-request and consolidation-request contracts. Each system call uses
+the system address, 30 million execution gas, the block's base fee as gas price,
+and fresh access and transient-storage sets (with any code-delegation target
+initially warm). It charges no transaction fee and does not increment the
+caller's nonce. Ordinary failures in the first two calls roll back their
+account changes; empty code or failure in either
+request contract invalidates the block. Request bytes come from the calls'
+return data. The high-level ring-buffer and queue models remain available for
+reasoning about canonical code.
+
+The generic `run_system_transaction` dispatches direct precompile targets
+natively, while checked calls still require nonempty stored target code.
+
+The canonical-code correspondence statements in
+`spec/prop/vfmSystemContractsScript.sml` compare both return bytes and the
+entire resulting account state with these models. They require the target
+account to contain the corresponding canonical runtime. The beacon-roots
+statement bounds the timestamp below 2²⁵⁶; the history statement requires a
+positive block number below 2²⁵⁶. Each request-queue statement requires the
+head not to exceed the tail and the normalized excess plus the current
+request count to be below 2²⁵⁶. Normalization maps the deployment inhibitor
+(2²⁵⁶ − 1) to zero before adding the count. These bounds prevent EVM word
+arithmetic from wrapping where the high-level models use natural numbers;
+request storage keys may still wrap. The statements use collecting access
+domains, so they do not require a precomputed access list.
+
 Other active directions include:
 
 - Program logic and proof infrastructure in `prog/`
@@ -38,11 +71,18 @@ verifereum/
 │   ├── vfmStateScript.sml        # EVM state model
 │   └── prop/                     # Properties and proofs about EVM
 ├── prog/           # Program logic for verification
+│   ├── vfmProgScript.sml         # Foundational separation logic and instruction rules
+│   └── prop/                    # Cryptographic CALL clients
 ├── util/           # Utilities (RLP, Merkle Patricia Trie, crypto primitives)
 │   ├── recursiveLengthPrefixScript.sml
 │   ├── merklePatriciaTrieScript.sml
 │   ├── secp256k1Script.sml
-│   └── contractABIScript.sml
+│   ├── contractABIScript.sml
+│   └── prop/                    # Crypto correctness proofs, grouped by dependency layer
+│       ├── arithmetic/
+│       ├── maps/
+│       ├── pairing/
+│       └── kzg/
 ├── tests/          # EVM test suite
 ├── website/        # Project website source
 └── docs/           # Documentation

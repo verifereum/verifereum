@@ -8,5 +8,9 @@ version = "0.1.2"
 [build]
 members = [
   "examples/Crypto",
-  "examples/machine-code/hoare-triple"
+  "examples/machine-code/hoare-triple",
+  "examples/algebra"
 ]
+# Standalone HOL selftests share a basename with Crypto's selftests; they are
+# not library modules in this dependency package.
+exclude_globs = ["examples/algebra/**/selftest.sml"]

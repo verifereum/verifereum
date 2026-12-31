@@ -1,6 +1,6 @@
 Theory secp256r1
 Ancestors
-  vfmTypes
+  vfmTypes primeField
 Libs
   cv_transLib
   wordsLib
@@ -59,29 +59,36 @@ End
 
 val () = cv_trans_deep_embedding EVAL r1_zero_def;
 
-Definition r1_fmul_def:
-  r1_fmul x y = (x * y) MOD secp256r1P
+Definition r1_fmul_field_def:
+  r1_fmul x y = field_mul secp256r1P x y
 End
 
+Theorem r1_fmul_def =
+  REWRITE_RULE[field_mul_def] r1_fmul_field_def;
 val () = cv_trans r1_fmul_def;
 
-Definition r1_fadd_def:
-  r1_fadd x y = (x + y) MOD secp256r1P
+Definition r1_fadd_field_def:
+  r1_fadd x y = field_add secp256r1P x y
 End
 
+Theorem r1_fadd_def =
+  REWRITE_RULE[field_add_def] r1_fadd_field_def;
 val () = cv_trans r1_fadd_def;
 
-Definition r1_fsub_def:
-  r1_fsub x y = if x < y then x + secp256r1P - y
-             else (x - y) MOD secp256r1P
+Definition r1_fsub_field_def:
+  r1_fsub x y = field_sub secp256r1P x y
 End
 
+Theorem r1_fsub_def =
+  REWRITE_RULE[field_sub_def] r1_fsub_field_def;
 val () = cv_trans r1_fsub_def;
 
-Definition r1_fneg_def:
-  r1_fneg x = if x = 0 then 0 else secp256r1P - x
+Definition r1_fneg_field_def:
+  r1_fneg x = field_neg secp256r1P x
 End
 
+Theorem r1_fneg_def =
+  REWRITE_RULE[field_neg_def] r1_fneg_field_def;
 val () = cv_trans r1_fneg_def;
 
 Definition r1_add_def:
@@ -169,17 +176,20 @@ End
 
 val () = cv_trans r1_dbl_def;
 
-Definition r1_nmul_def:
-  r1_nmul x y = (x * y) MOD secp256r1N
+Definition r1_nmul_field_def:
+  r1_nmul x y = field_mul secp256r1N x y
 End
 
+Theorem r1_nmul_def =
+  REWRITE_RULE[field_mul_def] r1_nmul_field_def;
 val () = cv_trans r1_nmul_def;
 
-Definition r1_nsub_def:
-  r1_nsub x y = if x < y then x + secp256r1N - y
-             else (x - y) MOD secp256r1N
+Definition r1_nsub_field_def:
+  r1_nsub x y = field_sub secp256r1N x y
 End
 
+Theorem r1_nsub_def =
+  REWRITE_RULE[field_sub_def] r1_nsub_field_def;
 val () = cv_trans r1_nsub_def;
 
 Definition r1_neg_def:
@@ -212,62 +222,14 @@ End
 
 val () = cv_trans r1_mul_def;
 
-Definition r1_finv_loop_def:
-  r1_finv_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = r1_fsub x (r1_fmul u q);
-    n = r1_fsub y (r1_fmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      r1_finv_loop a b x y u v
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val r1_finv_loop_pre_def = cv_trans_pre "r1_finv_loop_pre" r1_finv_loop_def;
-
-Theorem r1_finv_loop_pre[cv_pre]:
-  ∀a b x y u v. r1_finv_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac r1_finv_loop_ind
-  \\ rw[]
-  \\ rw[Once r1_finv_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition r1_finv_def:
-  r1_finv n = r1_finv_loop n secp256r1P 0 1 1 0
+  r1_finv n = field_inv secp256r1P n
 End
 
 val () = cv_trans r1_finv_def;
 
-Definition r1_finvN_loop_def:
-  r1_finvN_loop a b x y u v =
-  if a = 0 then x else let
-    q = b DIV a;
-    r = b MOD a;
-    m = r1_nsub x (r1_nmul u q);
-    n = r1_nsub y (r1_nmul v q);
-    b = a; a = r; x = u; y = v; u = m; v = n in
-      r1_finvN_loop a b x y u v
-Termination
-  WF_REL_TAC ‘measure FST’
-End
-
-val r1_finvN_loop_pre_def = cv_trans_pre "r1_finvN_loop_pre" r1_finvN_loop_def;
-
-Theorem r1_finvN_loop_pre[cv_pre]:
-  ∀a b x y u v. r1_finvN_loop_pre a b x y u v
-Proof
-  ho_match_mp_tac r1_finvN_loop_ind
-  \\ rw[]
-  \\ rw[Once r1_finvN_loop_pre_def]
-  \\ gvs[]
-QED
-
 Definition r1_finvN_def:
-  r1_finvN n = r1_finvN_loop n secp256r1N 0 1 1 0
+  r1_finvN n = field_inv secp256r1N n
 End
 
 val () = cv_trans r1_finvN_def;

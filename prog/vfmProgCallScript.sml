@@ -1,3 +1,12 @@
+(* Caller-facing rules for arbitrary-code CALL execution.
+   SPEC_Call_any packages execution and caller framing as a separation-logic
+   rule; SPEC_Call_stipend specializes the small-gas case.
+   run_call_stipend_footprint confines successful terminating runs with a
+   well-formed state, a parent frame, non-Code output and gas at most the
+   stipend: normal exit preserves account/deletion effects as stated and
+   exceptional exit restores the saved rollback state. Reachability metadata
+   lemmas preserve the selected outer frames, not arbitrary callee state. *)
+
 (* CALL to arbitrary code, as one SPEC step for the caller: control comes
    back to the caller's frame with the callee's effects confined to the
    rollback state, msdomain, originalAccounts, logs, refunds and return
@@ -6,7 +15,7 @@ Theory vfmProgCall
 Ancestors
   vfmCallReturn vfmCallBudget vfmProg vfmExecution vfmExecutionProp vfmContext vfmConstants vfmState
   vfmDecreasesGas vfmRunCall vfmWfState vfmContextLength vfmAccountFrame vfmStaticCalls
-  vfmRunWithinFrame vfmSameFrame vfmDomainCollection vfmStepLength
+  vfmRunWithinFrame vfmSameFrame vfmCallCollect vfmStepLength
   vfmTypes vfmBuffer vfmHandleStep vfmStoragePredicates
   prog set_sep pred_set pair list arithmetic option finite_map combin
 
@@ -196,21 +205,6 @@ Definition call_stipend_prefix_def:
     EVERY (\(c,rb). rb.accounts = A /\ rb.toDelete = D)
       (TAKE (LENGTH s.contexts - n) s.contexts)
 End
-
-Theorem call_footprint_contexts[local]:
-  call_footprint A D oa (s with contexts := cs) <=>
-  call_footprint A D oa s
-Proof
-  simp[call_footprint_def]
-QED
-
-Theorem call_stipend_prefix_bookkeeping[local]:
-  call_stipend_prefix n A D oa
-    (s with <| msdomain := dom; rollback := accesses_add addr s.rollback |>) <=>
-  call_stipend_prefix n A D oa s
-Proof
-  simp[call_stipend_prefix_def, call_footprint_def, accesses_add_def]
-QED
 
 Theorem cp_preserves_stipend_prefix[local]:
   cp m /\ call_stipend_prefix n A D oa s /\ m s = (r,t) ==>
@@ -849,6 +843,9 @@ Proof
   simp[LET_THM, call_abort_context_def]
 QED
 
+(* The entry normalization is supplied by call_entry_prepared; caller is the
+   charged, expanded, argument-popped caller.  Both entry failures have the
+   same abort_call_value result, so they share a single branch here. *)
 Theorem call_returns_summary[local]:
   wf_state s /\ s.contexts = (c,cb)::cs /\
   FLOOKUP c.msgParams.parsed c.pc = SOME op /\
@@ -915,7 +912,8 @@ Resume call_returns_summary[entered]:
   qpat_x_assum `step_call op s = _` mp_tac >>
   pure_rewrite_tac[COND_CLAUSES, ignore_bind_def, bind_def] >>
   qpat_assum `set_return_data [] prepared = _` (fn th => rewrite_tac[th]) >>
-  drule_then (fn th => simp[th, LET_THM]) proceed_call_pair >>
+  drule_then (fn th => simp[th])
+    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) proceed_call_unavailable) >>
   qmatch_goalsub_abbrev_tac `(INL (),entry)` >>
   strip_tac >>
   `step s = (INL (),entry)` by

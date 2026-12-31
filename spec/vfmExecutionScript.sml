@@ -1,36 +1,13 @@
 Theory vfmExecution
 Ancestors
-  arithmetic byte
+  arithmetic byte expMod While
   blake2f bn254 bls12381 sha2 ripemd160[ignore_grammar] secp256k1 secp256r1
   vfmTypes vfmRoot vfmContext
 Libs
   monadsyntax cv_transLib
 
-(* TODO: move *)
-Definition modexp_def:
-  modexp (b:num) (e:num) (m: num) (a:num) =
-  if e = 0n then (a MOD m) else
-  if EVEN e then
-    modexp ((b * b) MOD m) (DIV2 e) m a
-  else
-    modexp b (PRE e) m ((b * a) MOD m)
-Termination
-  WF_REL_TAC`measure (FST o SND)`
-  \\ rw[DIV2_def]
-End
-
-Theorem modexp_exp:
-  !b e m a. 0 < m ⇒ modexp b e m a = (a * b ** e) MOD m
-Proof
-  recInduct modexp_ind
-  \\ rpt strip_tac
-  \\ simp[Once modexp_def]
-  \\ IF_CASES_TAC
-  \\ gs[EVEN_EXISTS, DIV2_def]
-  \\ rw[] >- gs[GSYM EXP_EXP_MULT]
-  \\ Cases_on`e` \\ gs[EXP]
-QED
-(* -- *)
+val () = computeLib.add_persistent_funs
+  ["byte.set_byte_bit_field_insert", "While.OWHILE_THM"];
 
 Definition ecrecover_def:
   ecrecover hash v r s : address option =
@@ -1629,7 +1606,7 @@ Definition precompile_modexp_def:
         nums = MAP w2n $ take_pad_0 (bSize + eSize + mSize) $ restInputs;
         b = l2n 256 $ REVERSE $ TAKE bSize nums;
         e = l2n 256 $ REVERSE $ TAKE eSize $ DROP bSize nums
-      in REVERSE $ PAD_RIGHT 0w mSize $ MAP n2w $ n2l 256 $ modexp b e m 1;
+      in REVERSE $ PAD_RIGHT 0w mSize $ MAP n2w $ n2l 256 $ exp_mod_binary b e m;
     finish
   od
 End
@@ -2243,8 +2220,9 @@ Definition handle_step_def:
   handle (handle_create e) handle_exception
 End
 
-Definition step_def:
-  step = handle do
+(* One step, with the supplied handler deciding how an exception is settled. *)
+Definition step_with_def:
+  step_with h = handle do
     context <- get_current_context;
     code <<- context.msgParams.code;
     parsed <<- context.msgParams.parsed;
@@ -2254,19 +2232,48 @@ Definition step_def:
         if LENGTH code ≤ context.pc
         then step_inst Stop
         else step_inst Invalid
-  od handle_step
+  od h
 End
+
+Definition step_via_handler_def:
+  step = step_with handle_step
+End
+
+Theorem step_def = REWRITE_RULE[step_with_def] step_via_handler_def;
 
 Definition run_def:
   run s = OWHILE (ISL o FST) (step o SND) (INL (), s)
 End
 
+(* Settle callee exceptions, leaving frame n's own end to the caller. *)
+Definition handle_step_frame_def:
+  handle_step_frame n e =
+    if vfm_abort e then reraise e else do
+      m <- get_num_contexts;
+      if m = n then handle_create e
+      else handle (handle_create e) handle_exception
+    od
+End
+
+(* Run this frame and its callees, leaving its own end unsettled.
+   From a well-formed state, a non-abort INR result names this frame's end
+   and retains its context, return data and logs before caller settlement. *)
+Definition run_frame_def:
+  run_frame es =
+    OWHILE (ISL o FST)
+      (step_with (handle_step_frame (LENGTH es.contexts)) o SND)
+      (INL (), es)
+End
+
+(* Run this frame and its callees, including settlement back into its caller. *)
 Definition run_call_def:
   run_call es =
     OWHILE (λ(r, s). ISL r ∧ LENGTH s.contexts ≥ LENGTH es.contexts)
            (step o SND) (INL (), es)
 End
 
+(* Run ordinary steps only while this frame stays at the top; stop on a push,
+   a return, or an exception, without running a newly entered callee. *)
 Definition run_within_frame_def:
   run_within_frame es =
     OWHILE (λ(r, s). ISL r ∧ LENGTH s.contexts = LENGTH es.contexts)
@@ -2468,25 +2475,74 @@ Definition run_transaction_def:
      | _ => NONE
 End
 
+(* No transaction admission, intrinsic gas, nonce increment or fee settlement.
+   Only delegated code starts warm. Domain errors are evaluator failures even
+   for unchecked calls; ordinary EVM failures roll back their account changes. *)
+Definition run_system_transaction_def:
+  run_system_transaction checked dom chainId prevHashes blk accounts target data =
+  let stored_code = (lookup_account target accounts).code in
+  if checked ∧ NULL stored_code then NONE else
+  let tx = <| from := system_address; to := SOME target; value := 0;
+              gasLimit := system_transaction_gas; data := data; nonce := 0;
+              gasPrice := blk.baseFeePerGas; accessList := [];
+              blobVersionedHashes := []; maxFeePerGas := NONE;
+              maxFeePerBlobGas := NONE; authorizationList := [] |> in
+  let (code, accesses) = code_from_tx accounts
+    <| addresses := fEMPTY; storageKeys := fEMPTY |> tx in
+  let rb = initial_rollback accounts accesses in
+  let ctxt = initial_context target code F empty_return_destination F
+               system_state_gas_reservoir tx in
+  let st = <| contexts := [(ctxt, rb)];
+              txParams := initial_tx_params chainId prevHashes blk tx 0
+                             system_state_gas_reservoir;
+              rollback := rb; originalAccounts := accounts; msdomain := dom |> in
+  let check_domain = do
+    domain_check (INL target)
+      (λd. fIN target d.addresses)
+      (λd. d with addresses updated_by fINSERT target) (return ());
+    case get_delegate stored_code of
+      NONE => return ()
+    | SOME delegate => do access_address delegate; return () od
+  od in
+  case check_domain st of
+    (INL (), s0) =>
+      (case (if fIN target precompile_addresses then
+               SOME $ handle (dispatch_precompiles target) handle_step s0
+             else run s0) of
+         SOME (INR e, s) =>
+           if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
+           (case s.contexts of
+              [(c, _)] =>
+                SOME (c.returnData,
+                      if e = NONE then
+                        process_deletions s.rollback.toDelete s.rollback.accounts
+                      else accounts,
+                      s.msdomain)
+            | _ => NONE)
+       | _ => NONE)
+  | _ => NONE
+End
+
+(* High-level canonical-code models, independent of block execution. *)
+Definition update_history_block_def:
+  update_history_block prevHashes b (accounts: evm_accounts) =
+  if b.number = 0 ∨ prevHashes = [] then accounts else
+  let slot = (b.number - 1) MOD 8191 in
+  let a = lookup_account history_storage_address accounts in
+  update_account history_storage_address
+    (a with storage := update_storage (n2w slot) (HD prevHashes) a.storage)
+    accounts
+End
+
 Definition update_beacon_block_def:
   update_beacon_block prevHashes b (accounts: evm_accounts) =
-  let beacon_addr = 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02w in
-  let beacon_buffer_length = 8191n in
-  let timestamp_idx = b.timeStamp MOD beacon_buffer_length in
-  let root_idx = timestamp_idx + beacon_buffer_length in
-  let a = lookup_account beacon_addr accounts in
-  let s0 = a.storage in
-  let s1 = update_storage (n2w timestamp_idx) (n2w b.timeStamp) s0 in
-  let s2 = update_storage (n2w root_idx) (b.parentBeaconBlockRoot) s1 in
-  let accounts1 = update_account beacon_addr (a with storage := s2) accounts in
-  if b.number = 0 ∨ prevHashes = [] then accounts1 else
-  let blockhash_addr = 0x0000F90827F1C53a10cb7A02335B175320002935w in
-  let blockhash_buffer_length = 8191n in
-  let slot = (b.number - 1) MOD blockhash_buffer_length in
-  let parent_hash = HD prevHashes in
-  let a2 = lookup_account blockhash_addr accounts1 in
-  let s3 = update_storage (n2w slot) parent_hash a2.storage in
-  update_account blockhash_addr (a2 with storage := s3) accounts1
+  let timestamp_idx = b.timeStamp MOD 8191 in
+  let root_idx = timestamp_idx + 8191 in
+  let a = lookup_account beacon_roots_address accounts in
+  let s1 = update_storage (n2w timestamp_idx) (n2w b.timeStamp) a.storage in
+  let s2 = update_storage (n2w root_idx) b.parentBeaconBlockRoot s1 in
+  update_history_block prevHashes b
+    (update_account beacon_roots_address (a with storage := s2) accounts)
 End
 
 Definition process_withdrawal_def:
@@ -2574,71 +2630,87 @@ Definition general_purpose_requests_def:
   ; (0x04w, builder_exit_request_contract) ]
 End
 
-(* EIP-7685: a request contract runs as a **system transaction**: called from
-   the system address with no value and no fee, with the block's accumulated
-   state and the same access sets a transaction starts with.  It gets
-   `SYSTEM_TRANSACTION_GAS` execution gas and a state gas reservoir instead of
-   an intrinsic-cost split, and its call data is empty.  What the block takes
-   from it is its return data, and, on success, the accounts it leaves.  A
-   call that cannot run at all -- no code at the target, or a call that fails
-   -- invalidates the block, as EELS's `process_checked_system_transaction`
-   raises `InvalidBlock`. *)
-Definition run_system_transaction_def:
-  run_system_transaction dom chainId prevHashes blk accounts target =
-  let code = (lookup_account target accounts).code in
-  if NULL code then NONE else
-  let tx = <| from               := system_address
-            ; to                 := SOME target
-            ; value              := 0
-            ; gasLimit           := system_transaction_gas
-            ; data               := []
-            ; nonce              := 0
-            ; gasPrice           := blk.baseFeePerGas
-            ; accessList         := []
-            ; blobVersionedHashes := []
-            ; maxFeePerGas       := NONE
-            ; maxFeePerBlobGas   := NONE
-            ; authorizationList  := [] |> in
-  let rb = initial_rollback accounts
-             (initial_access_sets blk.coinBase target tx) in
-  let ctxt = initial_context target code F empty_return_destination F
-               system_state_gas_reservoir tx in
-  let st = <| contexts := [(ctxt, rb)]
-            ; txParams := initial_tx_params chainId prevHashes blk tx 0
-                            system_state_gas_reservoir
-            ; rollback := rb
-            ; originalAccounts := accounts
-            ; msdomain := dom |> in
-  case run st of
-    SOME (INR e, s) =>
-      if e = NONE
-      then (case s.contexts of
-              (* a call that succeeded has a frame left; an empty list can
-                 only come of a call that did not, and is treated as one *)
-              [] => NONE
-            | (c, _) :: _ =>
-                SOME (process_deletions s.rollback.toDelete s.rollback.accounts,
-                      c.returnData))
-      else NONE
-  | _ => NONE
-End
-
-(* The block's requests from execution: a call's return data, prefixed with its
-   type byte, and no request at all for a type that produced none. *)
 Definition run_general_purpose_requests_def:
   run_general_purpose_requests dom chainId prevHashes blk accounts [] =
-    SOME (accounts, []) ∧
+    SOME (accounts, [], dom) ∧
   run_general_purpose_requests dom chainId prevHashes blk accounts
                                ((ty, target) :: rest) =
-  case run_system_transaction dom chainId prevHashes blk accounts target of
+  case run_system_transaction T dom chainId prevHashes blk accounts target [] of
     NONE => NONE
-  | SOME (accounts, data) =>
-    case run_general_purpose_requests dom chainId prevHashes blk accounts
+  | SOME (data, accounts, dom') =>
+    case run_general_purpose_requests dom' chainId prevHashes blk accounts
                                         rest of
       NONE => NONE
-    | SOME (accounts, requests) =>
+    | SOME (accounts, requests, dom'') =>
       SOME (accounts, if NULL data then requests
-                      else (ty :: data) :: requests)
+                      else (ty :: data) :: requests, dom'')
+End
+
+Definition read_withdrawal_request_def:
+  read_withdrawal_request storage idx =
+  let base = 4 + idx * 3 in
+  let slot0 = lookup_storage (n2w base) storage in
+  let slot1 = lookup_storage (n2w (base + 1)) storage in
+  let slot2 = lookup_storage (n2w (base + 2)) storage in
+  let source_addr = DROP 12 (word_to_bytes slot0 T) in
+  let pubkey_part1 = word_to_bytes slot1 T in
+  let slot2_bytes = word_to_bytes slot2 T in
+  let pubkey_part2 = TAKE 16 slot2_bytes in
+  let amount = REVERSE (TAKE 8 (DROP 16 slot2_bytes)) in
+  source_addr ++ pubkey_part1 ++ pubkey_part2 ++ amount
+End
+
+(* Share queue bookkeeping; each request format supplies its own reader.
+   The deployment inhibitor is cleared before updating the next-block excess. *)
+Definition dequeue_requests_def:
+  dequeue_requests address limit target reader accounts =
+  let contract = lookup_account address accounts in
+  let storage = contract.storage in
+  let head = w2n (lookup_storage 2w storage) in
+  let tail = w2n (lookup_storage 3w storage) in
+  let dequeue_count = MIN (tail - head) limit in
+  let requests = GENLIST (λi. reader storage (head + i)) dequeue_count in
+  let new_head = head + dequeue_count in
+  let excess_word = lookup_storage 0w storage in
+  let old_excess = if excess_word = (n2w (2 ** 256 - 1) : bytes32)
+                   then 0 else w2n excess_word in
+  let add_count = w2n (lookup_storage 1w storage) in
+  let new_excess = old_excess + add_count - target in
+  let storage1 = update_storage 0w (n2w new_excess) storage in
+  let storage2 = update_storage 1w 0w storage1 in
+  let storage3 = if new_head = tail
+                 then update_storage 3w 0w (update_storage 2w 0w storage2)
+                 else update_storage 2w (n2w new_head) storage2 in
+  (requests, update_account address (contract with storage := storage3) accounts)
+End
+
+Definition dequeue_withdrawal_requests_def:
+  dequeue_withdrawal_requests accounts =
+    dequeue_requests withdrawal_request_contract max_withdrawal_requests_per_block
+      target_withdrawal_requests_per_block read_withdrawal_request accounts
+End
+
+Definition read_consolidation_request_def:
+  read_consolidation_request storage idx =
+  let base = 4 + idx * 4 in
+  let slot0 = lookup_storage (n2w base) storage in
+  let slot1 = lookup_storage (n2w (base + 1)) storage in
+  let slot2 = lookup_storage (n2w (base + 2)) storage in
+  let slot3 = lookup_storage (n2w (base + 3)) storage in
+  let source_addr = DROP 12 (word_to_bytes slot0 T) in
+  let source_pubkey_part1 = word_to_bytes slot1 T in
+  let slot2_bytes = word_to_bytes slot2 T in
+  let source_pubkey_part2 = TAKE 16 slot2_bytes in
+  let target_pubkey_part1 = DROP 16 slot2_bytes in
+  let target_pubkey_part2 = word_to_bytes slot3 T in
+  source_addr ++ source_pubkey_part1 ++ source_pubkey_part2 ++
+  target_pubkey_part1 ++ target_pubkey_part2
+End
+
+Definition dequeue_consolidation_requests_def:
+  dequeue_consolidation_requests accounts =
+    dequeue_requests consolidation_request_contract max_consolidation_requests_per_block
+      target_consolidation_requests_per_block read_consolidation_request accounts
 End
 
 (* EIP-7685: the header commits to the SHA2-256 hash of the concatenation of
@@ -2722,6 +2794,14 @@ Definition run_block_def:
   run_block dom chainId prevHashes parent accounts b =
   if b.rlpSize > max_rlp_block_size then NONE else
   if header_invalid parent b then NONE else
+  OPTION_BIND
+    (run_system_transaction F dom chainId prevHashes b accounts
+       beacon_roots_address (word_to_bytes b.parentBeaconBlockRoot T))
+  (λ(_, a, dom).
+  OPTION_BIND
+    (run_system_transaction F dom chainId prevHashes b a
+       history_storage_address (word_to_bytes parent.hash T))
+  (λ(_, a, dom).
   OPTION_BIND (
     FOLDL
       (λx tx.
@@ -2734,23 +2814,23 @@ Definition run_block_def:
            then NONE else
            OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
            run_transaction dom F chainId prevHashes b a tx))
-      (SOME ([], update_beacon_block prevHashes b accounts, dom))
+      (SOME ([], a, dom))
       b.transactions )
   (λ(rs, a, d).
+    OPTION_BIND (process_withdrawals b.withdrawals (a, d)) (λ(a, d).
     let all_logs = FLAT (MAP (λr. r.logs) rs) in
     OPTION_BIND (extract_deposit_requests all_logs) (λdeposits.
       (* EIP-7685: the withdrawals are credited before the request contracts
          are called, and the requests the block commits to are the deposits
          from its logs followed by what those calls returned. *)
-      OPTION_BIND (process_withdrawals b.withdrawals (a, d)) (λ(a, d).
-        OPTION_BIND
-          (run_general_purpose_requests d chainId prevHashes b a
-                                        general_purpose_requests)
-          (λ(a, requests).
-            let requests = if NULL deposits then requests
-                           else (0x00w :: FLAT deposits) :: requests in
-            if block_invalid rs requests b then NONE
-            else SOME (rs, a, d)))))
+      OPTION_BIND
+        (run_general_purpose_requests d chainId prevHashes b a
+                                      general_purpose_requests)
+        (λ(a, requests, d).
+          let requests = if NULL deposits then requests
+                         else (0x00w :: FLAT deposits) :: requests in
+          if block_invalid rs requests b then NONE
+          else SOME (rs, a, d)))))))
 End
 
 Definition run_blocks_def:

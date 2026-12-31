@@ -95,7 +95,6 @@ End
 
 Theorem run_call_inv_refl:
   wf_state es ∧
-  (FST (HD es.contexts)).jumpDest = NONE ∧
   EVERY (λrb. storage_slot_preserved rb es.rollback)
         (MAP SND (TAKE 2 es.contexts)) ⇒
   run_call_inv es (INL ()) es
@@ -2295,7 +2294,6 @@ Finalise run_call_inv_step
 Theorem run_call_preserves_inv:
   ∀es res es'.
     wf_state es ∧
-    (FST(HD es.contexts)).jumpDest = NONE ∧
     EVERY (λrb. storage_slot_preserved rb es.rollback)
           (MAP SND (TAKE 2 es.contexts)) ∧
     run_call es = SOME (res, es') ⇒
@@ -2327,7 +2325,6 @@ QED
 Theorem run_call_preserves_storage_outside_accessed_slots:
   ∀es r es'.
     wf_state es ∧
-    (FST(HD es.contexts)).jumpDest = NONE ∧
     EVERY (λrb. storage_slot_preserved rb es.rollback)
           (MAP SND (TAKE 2 es.contexts)) ∧
     run_call es = SOME (r, es') ⇒
@@ -2345,7 +2342,6 @@ QED
 Theorem run_call_preserves_txParams:
   ∀es r es'.
     wf_state es ∧
-    (FST(HD es.contexts)).jumpDest = NONE ∧
     EVERY (λrb. storage_slot_preserved rb es.rollback)
           (MAP SND (TAKE 2 es.contexts)) ∧
     run_call es = SOME (r, es') ⇒
@@ -2362,7 +2358,6 @@ Theorem run_call_preserves_storage_outside_accessed_slots_single:
     outputTo_consistent_ctx ctx ∧
     wf_context ctx ∧
     wf_accounts es.rollback.accounts ∧
-    ctx.jumpDest = NONE ∧
     es.contexts = [(ctx, es.rollback)] ∧
     run_call es = SOME (r, es') ⇒
     ∀a k. ¬fIN (SK a k) es'.rollback.accesses.storageKeys ⇒
@@ -2401,7 +2396,6 @@ Theorem run_call_preserves_txParams_single:
   ∀es r es'.
     outputTo_consistent_ctx ctx ∧ wf_context ctx ∧
     wf_accounts es.rollback.accounts ∧
-    ctx.jumpDest = NONE ∧
     es.contexts = [(ctx,es.rollback)] ∧
     run_call es = SOME (r, es') ⇒
     es'.txParams = es.txParams

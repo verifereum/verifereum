@@ -23,15 +23,18 @@ val () = cv_trans (word_of_bytes_le_eq_num_of_bytes |> INST_TYPE [alpha |-> “:
 val () = cv_trans (word_of_bytes_be_eq_num_of_bytes |> INST_TYPE [alpha |-> “:160”] |> SRULE[compute_divides]);
 val () = cv_trans (word_of_bytes_le_eq_num_of_bytes |> INST_TYPE [alpha |-> “:256”] |> SRULE[compute_divides]);
 val () = cv_trans (word_of_bytes_be_eq_num_of_bytes |> INST_TYPE [alpha |-> “:256”] |> SRULE[compute_divides]);
-val () = cv_trans (word_of_bytes_le_eq_num_of_bytes |> INST_TYPE [alpha |-> “:64”] |> SRULE[compute_divides]);
-val () = cv_trans (word_of_bytes_be_eq_num_of_bytes |> INST_TYPE [alpha |-> “:64”] |> SRULE[compute_divides]);
 val () = cv_trans (word_to_bytes_le_eq_bytes_of_num |> INST_TYPE [alpha |-> “:256”]);
 val () = cv_trans (word_to_bytes_be_eq_bytes_of_num |> INST_TYPE [alpha |-> “:256”]);
-val () = cv_trans (word_to_bytes_le_eq_bytes_of_num |> INST_TYPE [alpha |-> “:64”]);
-val () = cv_trans (word_to_bytes_be_eq_bytes_of_num |> INST_TYPE [alpha |-> “:64”]);
-val () = cv_auto_trans (word_to_bytes_def |> INST_TYPE [alpha |-> “:64”]);
 
-val vars = List.tabulate(32, fn n => mk_var("w" ^ Int.toString n, “:256 word”))
+Theorem cv_string_to_bytes[cv_rep]:
+  from_list from_word (MAP (n2w o ORD) s : word8 list) =
+  from_list from_char s
+Proof
+  Induct_on `s`
+  \\ simp[cv_typeTheory.from_list_def, cv_typeTheory.from_word_def,
+          cv_typeTheory.from_char_def, w2n_n2w, dimword_8, LESS_MOD,
+          stringTheory.ORD_BOUND]
+QED
 
 Theorem word_to_bytes_word_of_bytes_256[simp]:
   word_of_bytes be (0w:256 word) (word_to_bytes w be) = w
@@ -39,8 +42,6 @@ Proof
   irule word_of_bytes_word_to_bytes >>
   EVAL_TAC
 QED
-
-val () = cv_auto_trans numposrepTheory.n2l_n2lA;
 
 Type address = “:160 word”
 Type bytes32 = “:256 word”
@@ -135,48 +136,4 @@ Proof
   rw[EQ_IMP_THM]
   \\ TRY(qexistsl_tac[`0`,`n`] \\ rw[])
   \\ goal_assum drule
-QED
-
-Theorem list_size_sum_map_length:
-  list_size f ls = SUM (MAP f ls) + LENGTH ls
-Proof
-  Induct_on`ls` \\ rw[]
-QED
-
-Theorem ALL_DISTINCT_MAP_DROP_LESS:
-  !ls.
-    n <= m /\
-    ALL_DISTINCT (MAP (DROP m) ls) ==>
-    ALL_DISTINCT (MAP (DROP n) ls)
-Proof
-  Induct \\ rw[] \\ fs[MEM_MAP, PULL_EXISTS]
-  \\ rw[] \\ first_x_assum irule
-  \\ full_simp_tac(srw_ss() ++ numSimps.ARITH_ss)
-     [LIST_EQ_REWRITE, EL_DROP, LENGTH_DROP, LESS_EQ_EXISTS]
-QED
-
-Theorem ALL_DISTINCT_DROP_LENGTH_lcp:
-  ∀ls. ALL_DISTINCT ls ⇒
-       ALL_DISTINCT (MAP (DROP (LENGTH $ lcp ls)) ls)
-Proof
-  Induct \\ reverse(rw[])
-  \\ gs[lcp_CONS]
-  \\ rw[NULL_EQ] \\ gvs[MEM_MAP]
-  \\ qmatch_goalsub_abbrev_tac`lcp2 x y`
-  \\ `lcp2 x y <<= x ∧ lcp2 x y <<= y`
-       by simp[lcp2_prefix]
-  >- (
-    irule ALL_DISTINCT_MAP_DROP_LESS
-    \\ goal_assum(first_assum o mp_then Any mp_tac)
-    \\ simp[IS_PREFIX_LENGTH] )
-  \\ qx_gen_tac`z` \\ strip_tac
-  \\ strip_tac
-  \\ drule $ cj 1 lcp_thm
-  \\ simp[] \\ strip_tac
-  \\ `x = z` suffices_by (strip_tac \\ gs[])
-  \\ qmatch_asmsub_abbrev_tac`LENGTH lcp'`
-  \\ gvs[IS_PREFIX_APPEND, PULL_EXISTS, DROP_APPEND]
-  \\ qmatch_goalsub_abbrev_tac`DROP n`
-  \\ `n = 0` suffices_by simp[]
-  \\ simp[Abbr`n`]
 QED

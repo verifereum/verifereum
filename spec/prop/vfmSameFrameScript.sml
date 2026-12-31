@@ -357,174 +357,47 @@ val psf_refl_tac =
   \\ gvs[AllCaseEqs()]
   \\ irule same_frame_rel_refl \\ simp[];
 
-Theorem preserves_same_frame_return[simp]:
-  preserves_same_frame (return x)
+Theorem preserves_same_frame_pure[simp]:
+    preserves_same_frame (return x)
+  ∧ preserves_same_frame (fail e)
+  ∧ preserves_same_frame (reraise eo)
+  ∧ preserves_same_frame (assert b e)
+  ∧ preserves_same_frame finish
+  ∧ preserves_same_frame revert
 Proof
-  rw[preserves_same_frame_eq_preserves_when]
-  >> match_mp_tac preserves_when_return
-  >> rw[same_frame_rel_refl]
+  rpt conj_tac
+  \\ simp[preserves_same_frame_eq_preserves_when, preserves_when_snd,
+          same_frame_rel_refl, return_def, fail_def, reraise_def,
+          assert_def, finish_def, revert_def]
+  \\ CASE_TAC \\ simp[same_frame_rel_refl]
 QED
 
-Theorem preserves_same_frame_fail[simp]:
-  preserves_same_frame (fail e)
+Theorem preserves_same_frame_readers[simp]:
+    preserves_same_frame get_current_context
+  ∧ preserves_same_frame get_num_contexts
+  ∧ preserves_same_frame get_tx_params
+  ∧ preserves_same_frame get_accounts
+  ∧ preserves_same_frame get_rollback
+  ∧ preserves_same_frame get_tStorage
+  ∧ preserves_same_frame get_gas_left
+  ∧ preserves_same_frame get_callee
+  ∧ preserves_same_frame get_caller
+  ∧ preserves_same_frame get_value
+  ∧ preserves_same_frame get_static
+  ∧ preserves_same_frame get_output_to
+  ∧ preserves_same_frame get_return_data
+  ∧ preserves_same_frame (get_return_data_check offset sz)
+  ∧ preserves_same_frame (get_code addr)
+  ∧ preserves_same_frame get_current_code
+  ∧ preserves_same_frame get_call_data
+  ∧ preserves_same_frame get_original
+  ∧ preserves_same_frame (read_memory offset sz)
+  ∧ preserves_same_frame (memory_expansion_info offset sz)
+  ∧ preserves_same_frame assert_not_static
 Proof
-  rw[preserves_same_frame_eq_preserves_when]
-  >> match_mp_tac preserves_when_fail
-  >> rw[same_frame_rel_refl]
-QED
-
-Theorem preserves_same_frame_reraise[simp]:
-  preserves_same_frame (reraise eo)
-Proof
-  rw[preserves_same_frame_eq_preserves_when]
-  >> match_mp_tac preserves_when_reraise
-  >> rw[same_frame_rel_refl]
-QED
-
-Theorem preserves_same_frame_assert[simp]:
-  preserves_same_frame (assert b e)
-Proof
-  rw[preserves_same_frame_eq_preserves_when]
-  >> match_mp_tac preserves_when_assert
-  >> rw[same_frame_rel_refl]
-QED
-
-Theorem preserves_same_frame_finish[simp]:
-  preserves_same_frame finish
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_revert[simp]:
-  preserves_same_frame revert
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_current_context[simp]:
-  preserves_same_frame get_current_context
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_num_contexts[simp]:
-  preserves_same_frame get_num_contexts
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_tx_params[simp]:
-  preserves_same_frame get_tx_params
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_accounts[simp]:
-  preserves_same_frame get_accounts
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_rollback[simp]:
-  preserves_same_frame get_rollback
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_tStorage[simp]:
-  preserves_same_frame get_tStorage
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_gas_left[simp]:
-  preserves_same_frame get_gas_left
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_callee[simp]:
-  preserves_same_frame get_callee
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_caller[simp]:
-  preserves_same_frame get_caller
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_value[simp]:
-  preserves_same_frame get_value
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_static[simp]:
-  preserves_same_frame get_static
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_output_to[simp]:
-  preserves_same_frame get_output_to
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_return_data[simp]:
-  preserves_same_frame get_return_data
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_return_data_check[simp]:
-  preserves_same_frame (get_return_data_check offset sz)
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_code[simp]:
-  preserves_same_frame (get_code addr)
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_current_code[simp]:
-  preserves_same_frame get_current_code
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_call_data[simp]:
-  preserves_same_frame get_call_data
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_get_original[simp]:
-  preserves_same_frame get_original
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_read_memory[simp]:
-  preserves_same_frame (read_memory offset sz)
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_memory_expansion_info[simp]:
-  preserves_same_frame (memory_expansion_info offset sz)
-Proof
-  psf_refl_tac
-QED
-
-Theorem preserves_same_frame_assert_not_static[simp]:
-  preserves_same_frame assert_not_static
-Proof
-  rw[assert_not_static_def]
+  rpt conj_tac
+  \\ simp[preserves_same_frame_eq_preserves_when, preserves_when_snd,
+          same_frame_rel_refl, SND_readers]
 QED
 
 (* ---------------- Group B: head-context-only writers ------------ *)
@@ -1204,126 +1077,38 @@ QED
 
 (* --- Precompiles --- *)
 
-Theorem preserves_same_frame_precompile_ecrecover[simp]:
-  preserves_same_frame precompile_ecrecover
+Theorem preserves_same_frame_precompiles[simp]:
+    preserves_same_frame precompile_ecrecover
+  ∧ preserves_same_frame precompile_sha2_256
+  ∧ preserves_same_frame precompile_ripemd_160
+  ∧ preserves_same_frame precompile_identity
+  ∧ preserves_same_frame precompile_modexp
+  ∧ preserves_same_frame precompile_ecadd
+  ∧ preserves_same_frame precompile_ecmul
+  ∧ preserves_same_frame precompile_ecpairing
+  ∧ preserves_same_frame precompile_blake2f
+  ∧ preserves_same_frame precompile_point_eval
+  ∧ preserves_same_frame precompile_bls_g1add
+  ∧ preserves_same_frame precompile_bls_g1msm
+  ∧ preserves_same_frame precompile_bls_g2add
+  ∧ preserves_same_frame precompile_bls_g2msm
+  ∧ preserves_same_frame precompile_bls_pairing
+  ∧ preserves_same_frame precompile_bls_map_fp_to_g1
+  ∧ preserves_same_frame precompile_bls_map_fp2_to_g2
+  ∧ preserves_same_frame precompile_p256verify
 Proof
-  rw[precompile_ecrecover_def]
-  \\ rpt (irule preserves_same_frame_bind \\ rw[])
-  \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
-  \\ Cases_on `ecrecover hash v r s'` \\ rw[]
-  \\ rpt (irule preserves_same_frame_bind \\ rw[])
-  \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
-QED
-
-Theorem preserves_same_frame_precompile_sha2_256[simp]:
-  preserves_same_frame precompile_sha2_256
-Proof
-  rw[precompile_sha2_256_def]
-QED
-
-Theorem preserves_same_frame_precompile_ripemd_160[simp]:
-  preserves_same_frame precompile_ripemd_160
-Proof
-  rw[precompile_ripemd_160_def]
-QED
-
-Theorem preserves_same_frame_precompile_identity[simp]:
-  preserves_same_frame precompile_identity
-Proof
-  rw[precompile_identity_def]
-QED
-
-Theorem preserves_same_frame_precompile_modexp[simp]:
-  preserves_same_frame precompile_modexp
-Proof
-  rw[precompile_modexp_def]
-QED
-
-Theorem preserves_same_frame_precompile_ecadd[simp]:
-  preserves_same_frame precompile_ecadd
-Proof
-  rw[precompile_ecadd_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_ecmul[simp]:
-  preserves_same_frame precompile_ecmul
-Proof
-  rw[precompile_ecmul_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_ecpairing[simp]:
-  preserves_same_frame precompile_ecpairing
-Proof
-  rw[precompile_ecpairing_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_blake2f[simp]:
-  preserves_same_frame precompile_blake2f
-Proof
-  rw[precompile_blake2f_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_point_eval[simp]:
-  preserves_same_frame precompile_point_eval
-Proof
-  rw[precompile_point_eval_def]
-  \\ irule preserves_same_frame_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-  \\ irule preserves_same_frame_ignore_bind >> rw[]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g1add[simp]:
-  preserves_same_frame precompile_bls_g1add
-Proof
-  rw[precompile_bls_g1add_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g1msm[simp]:
-  preserves_same_frame precompile_bls_g1msm
-Proof
-  rw[precompile_bls_g1msm_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g2add[simp]:
-  preserves_same_frame precompile_bls_g2add
-Proof
-  rw[precompile_bls_g2add_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_g2msm[simp]:
-  preserves_same_frame precompile_bls_g2msm
-Proof
-  rw[precompile_bls_g2msm_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_pairing[simp]:
-  preserves_same_frame precompile_bls_pairing
-Proof
-  rw[precompile_bls_pairing_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_map_fp_to_g1[simp]:
-  preserves_same_frame precompile_bls_map_fp_to_g1
-Proof
-  rw[precompile_bls_map_fp_to_g1_def]
-QED
-
-Theorem preserves_same_frame_precompile_bls_map_fp2_to_g2[simp]:
-  preserves_same_frame precompile_bls_map_fp2_to_g2
-Proof
-  rw[precompile_bls_map_fp2_to_g2_def]
-QED
-
-Theorem preserves_same_frame_precompile_p256verify[simp]:
-  preserves_same_frame precompile_p256verify
-Proof
-  rw[precompile_p256verify_def]
-  >> irule preserves_same_frame_bind >> rw[]
+  rpt conj_tac
+  \\ rw[precompile_ecrecover_def, precompile_sha2_256_def,
+     precompile_ripemd_160_def, precompile_identity_def, precompile_modexp_def,
+     precompile_ecadd_def, precompile_ecmul_def, precompile_ecpairing_def,
+     precompile_blake2f_def, precompile_point_eval_def,
+     precompile_bls_g1add_def, precompile_bls_g1msm_def,
+     precompile_bls_g2add_def, precompile_bls_g2msm_def,
+     precompile_bls_pairing_def, precompile_bls_map_fp_to_g1_def,
+     precompile_bls_map_fp2_to_g2_def, precompile_p256verify_def]
+  \\ rpt ((irule preserves_same_frame_bind \\ rw[]) ORELSE
+          (irule preserves_same_frame_ignore_bind \\ rw[]) ORELSE
+          (CASE_TAC \\ rw[]))
 QED
 
 Theorem preserves_same_frame_dispatch_precompiles[simp]:
@@ -1743,521 +1528,6 @@ Proof
 QED
 
 (* ================================================================ *)
-(* Pass B: per-opcode `preserves_same_frame (step_inst op)` lemmas   *)
-(*         for Group-1 opcodes (those that never push or pop the    *)
-(*         call stack within `step_inst` itself).                    *)
-(*                                                                   *)
-(* These are one-liners dispatching to the compound-helper `[simp]` *)
-(* lemmas registered above. Each is `[simp]` so that the opcode      *)
-(* case analysis inside `step_same_frame` (Pass D) closes uniformly. *)
-(*                                                                   *)
-(* Omitted Group 2 (push): Call, CallCode, DelegateCall, StaticCall, *)
-(*                         Create, Create2.                           *)
-(* Omitted Group 3 (non-callee write): SelfDestruct.                  *)
-(* ================================================================ *)
-
-(* --- Arithmetic / bitwise --- *)
-
-Theorem preserves_same_frame_step_inst_Add[simp]:
-  preserves_same_frame (step_inst Add)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Mul[simp]:
-  preserves_same_frame (step_inst Mul)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Sub[simp]:
-  preserves_same_frame (step_inst Sub)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Div[simp]:
-  preserves_same_frame (step_inst Div)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SDiv[simp]:
-  preserves_same_frame (step_inst SDiv)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Mod[simp]:
-  preserves_same_frame (step_inst Mod)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SMod[simp]:
-  preserves_same_frame (step_inst SMod)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_AddMod[simp]:
-  preserves_same_frame (step_inst AddMod)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MulMod[simp]:
-  preserves_same_frame (step_inst MulMod)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Exp[simp]:
-  preserves_same_frame (step_inst Exp)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SignExtend[simp]:
-  preserves_same_frame (step_inst SignExtend)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_LT[simp]:
-  preserves_same_frame (step_inst LT)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_GT[simp]:
-  preserves_same_frame (step_inst GT)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SLT[simp]:
-  preserves_same_frame (step_inst SLT)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SGT[simp]:
-  preserves_same_frame (step_inst SGT)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Eq[simp]:
-  preserves_same_frame (step_inst Eq)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_IsZero[simp]:
-  preserves_same_frame (step_inst IsZero)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_And[simp]:
-  preserves_same_frame (step_inst And)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Or[simp]:
-  preserves_same_frame (step_inst Or)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_XOr[simp]:
-  preserves_same_frame (step_inst XOr)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Not[simp]:
-  preserves_same_frame (step_inst Not)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Byte[simp]:
-  preserves_same_frame (step_inst Byte)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ShL[simp]:
-  preserves_same_frame (step_inst ShL)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ShR[simp]:
-  preserves_same_frame (step_inst ShR)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SAR[simp]:
-  preserves_same_frame (step_inst SAR)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CLZ[simp]:
-  preserves_same_frame (step_inst CLZ)
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Hashing / context / tx params --- *)
-
-Theorem preserves_same_frame_step_inst_Keccak256[simp]:
-  preserves_same_frame (step_inst Keccak256)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Address[simp]:
-  preserves_same_frame (step_inst Address)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Balance[simp]:
-  preserves_same_frame (step_inst Balance)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Origin[simp]:
-  preserves_same_frame (step_inst Origin)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Caller[simp]:
-  preserves_same_frame (step_inst Caller)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CallValue[simp]:
-  preserves_same_frame (step_inst CallValue)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CallDataLoad[simp]:
-  preserves_same_frame (step_inst CallDataLoad)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CallDataSize[simp]:
-  preserves_same_frame (step_inst CallDataSize)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CallDataCopy[simp]:
-  preserves_same_frame (step_inst CallDataCopy)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CodeSize[simp]:
-  preserves_same_frame (step_inst CodeSize)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CodeCopy[simp]:
-  preserves_same_frame (step_inst CodeCopy)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_GasPrice[simp]:
-  preserves_same_frame (step_inst GasPrice)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ExtCodeSize[simp]:
-  preserves_same_frame (step_inst ExtCodeSize)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ExtCodeCopy[simp]:
-  preserves_same_frame (step_inst ExtCodeCopy)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ReturnDataSize[simp]:
-  preserves_same_frame (step_inst ReturnDataSize)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ReturnDataCopy[simp]:
-  preserves_same_frame (step_inst ReturnDataCopy)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ExtCodeHash[simp]:
-  preserves_same_frame (step_inst ExtCodeHash)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_BlockHash[simp]:
-  preserves_same_frame (step_inst BlockHash)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_CoinBase[simp]:
-  preserves_same_frame (step_inst CoinBase)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_TimeStamp[simp]:
-  preserves_same_frame (step_inst TimeStamp)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Number[simp]:
-  preserves_same_frame (step_inst Number)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_PrevRandao[simp]:
-  preserves_same_frame (step_inst PrevRandao)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_GasLimit[simp]:
-  preserves_same_frame (step_inst GasLimit)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_ChainId[simp]:
-  preserves_same_frame (step_inst ChainId)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SelfBalance[simp]:
-  preserves_same_frame (step_inst SelfBalance)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_BaseFee[simp]:
-  preserves_same_frame (step_inst BaseFee)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_BlobHash[simp]:
-  preserves_same_frame (step_inst BlobHash)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_BlobBaseFee[simp]:
-  preserves_same_frame (step_inst BlobBaseFee)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SlotNumber[simp]:
-  preserves_same_frame (step_inst SlotNumber)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_DupN[simp]:
-  preserves_same_frame (step_inst DupN)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SwapN[simp]:
-  preserves_same_frame (step_inst SwapN)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Exchange[simp]:
-  preserves_same_frame (step_inst Exchange)
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Stack and memory --- *)
-
-Theorem preserves_same_frame_step_inst_Pop[simp]:
-  preserves_same_frame (step_inst Pop)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MLoad[simp]:
-  preserves_same_frame (step_inst MLoad)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MStore[simp]:
-  preserves_same_frame (step_inst MStore)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MStore8[simp]:
-  preserves_same_frame (step_inst MStore8)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MCopy[simp]:
-  preserves_same_frame (step_inst MCopy)
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Storage and transient storage --- *)
-
-Theorem preserves_same_frame_step_inst_SLoad[simp]:
-  preserves_same_frame (step_inst SLoad)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_SStore[simp]:
-  preserves_same_frame (step_inst SStore)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_TLoad[simp]:
-  preserves_same_frame (step_inst TLoad)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_TStore[simp]:
-  preserves_same_frame (step_inst TStore)
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Control flow --- *)
-
-Theorem preserves_same_frame_step_inst_Jump[simp]:
-  preserves_same_frame (step_inst Jump)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_JumpI[simp]:
-  preserves_same_frame (step_inst JumpI)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_PC[simp]:
-  preserves_same_frame (step_inst PC)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_MSize[simp]:
-  preserves_same_frame (step_inst MSize)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Gas[simp]:
-  preserves_same_frame (step_inst Gas)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_JumpDest[simp]:
-  preserves_same_frame (step_inst JumpDest)
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Push / Dup / Swap / Log (indexed) --- *)
-
-Theorem preserves_same_frame_step_inst_Push[simp]:
-  preserves_same_frame (step_inst (Push n ws))
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Dup[simp]:
-  preserves_same_frame (step_inst (Dup n))
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Swap[simp]:
-  preserves_same_frame (step_inst (Swap n))
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Log[simp]:
-  preserves_same_frame (step_inst (Log n))
-Proof
-  rw[step_inst_def]
-QED
-
-(* --- Terminators (return INR but don't mutate state in ways that
-       violate same_frame_rel). Stop, Return, Revert, Invalid. --- *)
-
-Theorem preserves_same_frame_step_inst_Stop[simp]:
-  preserves_same_frame (step_inst Stop)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Return[simp]:
-  preserves_same_frame (step_inst Return)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Revert[simp]:
-  preserves_same_frame (step_inst Revert)
-Proof
-  rw[step_inst_def]
-QED
-
-Theorem preserves_same_frame_step_inst_Invalid[simp]:
-  preserves_same_frame (step_inst Invalid)
-Proof
-  rw[step_inst_def]
-QED
-
-(* ================================================================ *)
 (* Pass C: Handle-layer lemmas.                                      *)
 (*                                                                   *)
 (* We establish `same_frame_rel` preservation through `handle_step`  *)
@@ -2580,14 +1850,118 @@ Proof
   rw[preserves_same_frame_eq_psf_T, psf_step_self_destruct]
 QED
 
-Theorem preserves_same_frame_step_inst_SelfDestruct[simp]:
+Theorem preserves_same_frame_step_inst[simp]:
+  preserves_same_frame (step_inst SStore) ∧
+  preserves_same_frame (step_inst Add) ∧
+  preserves_same_frame (step_inst Mul) ∧
+  preserves_same_frame (step_inst Sub) ∧
+  preserves_same_frame (step_inst Div) ∧
+  preserves_same_frame (step_inst SDiv) ∧
+  preserves_same_frame (step_inst Mod) ∧
+  preserves_same_frame (step_inst SMod) ∧
+  preserves_same_frame (step_inst AddMod) ∧
+  preserves_same_frame (step_inst MulMod) ∧
+  preserves_same_frame (step_inst Exp) ∧
+  preserves_same_frame (step_inst SignExtend) ∧
+  preserves_same_frame (step_inst LT) ∧
+  preserves_same_frame (step_inst GT) ∧
+  preserves_same_frame (step_inst SLT) ∧
+  preserves_same_frame (step_inst SGT) ∧
+  preserves_same_frame (step_inst Eq) ∧
+  preserves_same_frame (step_inst IsZero) ∧
+  preserves_same_frame (step_inst And) ∧
+  preserves_same_frame (step_inst Or) ∧
+  preserves_same_frame (step_inst XOr) ∧
+  preserves_same_frame (step_inst Not) ∧
+  preserves_same_frame (step_inst Byte) ∧
+  preserves_same_frame (step_inst ShL) ∧
+  preserves_same_frame (step_inst ShR) ∧
+  preserves_same_frame (step_inst SAR) ∧
+  preserves_same_frame (step_inst CLZ) ∧
+  preserves_same_frame (step_inst Keccak256) ∧
+  preserves_same_frame (step_inst Address) ∧
+  preserves_same_frame (step_inst Balance) ∧
+  preserves_same_frame (step_inst Origin) ∧
+  preserves_same_frame (step_inst Caller) ∧
+  preserves_same_frame (step_inst CallValue) ∧
+  preserves_same_frame (step_inst CallDataLoad) ∧
+  preserves_same_frame (step_inst CallDataSize) ∧
+  preserves_same_frame (step_inst CallDataCopy) ∧
+  preserves_same_frame (step_inst CodeSize) ∧
+  preserves_same_frame (step_inst CodeCopy) ∧
+  preserves_same_frame (step_inst GasPrice) ∧
+  preserves_same_frame (step_inst ExtCodeSize) ∧
+  preserves_same_frame (step_inst ExtCodeCopy) ∧
+  preserves_same_frame (step_inst ReturnDataSize) ∧
+  preserves_same_frame (step_inst ReturnDataCopy) ∧
+  preserves_same_frame (step_inst ExtCodeHash) ∧
+  preserves_same_frame (step_inst BlockHash) ∧
+  preserves_same_frame (step_inst CoinBase) ∧
+  preserves_same_frame (step_inst TimeStamp) ∧
+  preserves_same_frame (step_inst Number) ∧
+  preserves_same_frame (step_inst PrevRandao) ∧
+  preserves_same_frame (step_inst GasLimit) ∧
+  preserves_same_frame (step_inst ChainId) ∧
+  preserves_same_frame (step_inst SelfBalance) ∧
+  preserves_same_frame (step_inst BaseFee) ∧
+  preserves_same_frame (step_inst BlobHash) ∧
+  preserves_same_frame (step_inst BlobBaseFee) ∧
+  preserves_same_frame (step_inst Pop) ∧
+  preserves_same_frame (step_inst MLoad) ∧
+  preserves_same_frame (step_inst MStore) ∧
+  preserves_same_frame (step_inst MStore8) ∧
+  preserves_same_frame (step_inst MCopy) ∧
+  preserves_same_frame (step_inst SLoad) ∧
+  preserves_same_frame (step_inst TLoad) ∧
+  preserves_same_frame (step_inst TStore) ∧
+  preserves_same_frame (step_inst Jump) ∧
+  preserves_same_frame (step_inst JumpI) ∧
+  preserves_same_frame (step_inst PC) ∧
+  preserves_same_frame (step_inst MSize) ∧
+  preserves_same_frame (step_inst Gas) ∧
+  preserves_same_frame (step_inst JumpDest) ∧
+  preserves_same_frame (step_inst (Push n ws)) ∧
+  preserves_same_frame (step_inst (Dup n)) ∧
+  preserves_same_frame (step_inst (Swap n)) ∧
+  preserves_same_frame (step_inst (Log n)) ∧
+  preserves_same_frame (step_inst Stop) ∧
+  preserves_same_frame (step_inst Return) ∧
+  preserves_same_frame (step_inst Revert) ∧
+  preserves_same_frame (step_inst Invalid) ∧
   preserves_same_frame (step_inst SelfDestruct)
+Proof
+  rpt conj_tac >> rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_SStore =
+  CONJUNCT1 preserves_same_frame_step_inst;
+
+
+(* Amsterdam opcodes: SLOTNUM (EIP-7843), DUPN/SWAPN and EXCHANGE (EIP-8024). *)
+Theorem preserves_same_frame_step_inst_SlotNumber[simp]:
+  preserves_same_frame (step_inst SlotNumber)
 Proof
   rw[step_inst_def]
 QED
 
-(* Aggregate: any non-call opcode preserves the frame. Dispatches via
-   the per-opcode [simp]-tagged theorems above. *)
+Theorem preserves_same_frame_step_inst_DupN[simp]:
+  preserves_same_frame (step_inst DupN)
+Proof
+  rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_SwapN[simp]:
+  preserves_same_frame (step_inst SwapN)
+Proof
+  rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_Exchange[simp]:
+  preserves_same_frame (step_inst Exchange)
+Proof
+  rw[step_inst_def]
+QED
+
 Theorem preserves_same_frame_step_inst_not_call:
   ¬is_call op ⇒ preserves_same_frame (step_inst op)
 Proof

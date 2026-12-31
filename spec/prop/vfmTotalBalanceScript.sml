@@ -846,7 +846,9 @@ Theorem run_transaction_total_balance:
     SOME (r, accounts') ⇒
   total_balance accounts' ≤ total_balance accounts
 Proof
-  strip_tac \\ gvs[run_transaction_def, run_create_def, AllCaseEqs()]
+  strip_tac \\ gvs[run_transaction_def, run_create_def,
+                   authorization_and_delegation_charges_def,
+                   AllCaseEqs(), UNCURRY]
   \\ drule initial_state_total_balance \\ strip_tac
   (* EIP-8037: a preparation failure settles the transaction from the
      pre-authorization map, whose total the state's own map shares. *)

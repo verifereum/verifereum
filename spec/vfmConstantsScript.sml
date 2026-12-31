@@ -267,6 +267,15 @@ Definition transfer_log_def:
         ; data := word_to_bytes (n2w amount : bytes32) T |>]
 End
 
+(* Block-processing calls read these predeploys. *)
+Definition beacon_roots_address_def:
+  beacon_roots_address : address = 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02w
+End
+
+Definition history_storage_address_def:
+  history_storage_address : address = 0x0000F90827F1C53a10cb7A02335B175320002935w
+End
+
 Definition withdrawal_request_contract_def:
   withdrawal_request_contract : address =
     0x00000961Ef480Eb55e80D19ad83579A64c007002w
@@ -275,6 +284,22 @@ End
 Definition consolidation_request_contract_def:
   consolidation_request_contract : address =
     0x0000BBdDc7CE488642fb579F8B00f3a590007251w
+End
+
+Definition max_withdrawal_requests_per_block_def:
+  max_withdrawal_requests_per_block = 16n
+End
+
+Definition target_withdrawal_requests_per_block_def:
+  target_withdrawal_requests_per_block = 2n
+End
+
+Definition max_consolidation_requests_per_block_def:
+  max_consolidation_requests_per_block = 2n
+End
+
+Definition target_consolidation_requests_per_block_def:
+  target_consolidation_requests_per_block = 1n
 End
 
 (* EIP-8282: the predeploys for the two builder request types. *)

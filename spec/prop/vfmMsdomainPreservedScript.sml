@@ -15,7 +15,7 @@
  *)
 Theory vfmMsdomainPreserved
 Ancestors
-  combin list pair
+  combin list pair vfmPreserves
   vfmState vfmContext vfmExecution vfmDomainSeparation
 Libs
   BasicProvers
@@ -30,40 +30,15 @@ Proof
   rw[reraise_def, return_def, fail_def] >> rw[]
 QED
 
-Theorem SND_get_current_context_msdomain[simp]:
-  (SND (get_current_context s)).msdomain = s.msdomain
+Theorem SND_readers_msdomain[simp]:
+    (SND (get_current_context s)).msdomain = s.msdomain
+  ∧ (SND (get_num_contexts s)).msdomain = s.msdomain
+  ∧ (SND (get_gas_left s)).msdomain = s.msdomain
+  ∧ (SND (get_return_data s)).msdomain = s.msdomain
+  ∧ (SND (get_output_to s)).msdomain = s.msdomain
 Proof
-  rw[get_current_context_def, return_def, fail_def] >> rw[]
-QED
-
-Theorem SND_get_num_contexts_msdomain[simp]:
-  (SND (get_num_contexts s)).msdomain = s.msdomain
-Proof
-  rw[get_num_contexts_def, return_def]
-QED
-
-Theorem SND_get_gas_left_msdomain[simp]:
-  (SND (get_gas_left s)).msdomain = s.msdomain
-Proof
-  rw[get_gas_left_def, bind_def, return_def, get_current_context_def,
-     fail_def]
-  >> rw[]
-QED
-
-Theorem SND_get_return_data_msdomain[simp]:
-  (SND (get_return_data s)).msdomain = s.msdomain
-Proof
-  rw[get_return_data_def, bind_def, return_def, get_current_context_def,
-     fail_def]
-  >> rw[]
-QED
-
-Theorem SND_get_output_to_msdomain[simp]:
-  (SND (get_output_to s)).msdomain = s.msdomain
-Proof
-  rw[get_output_to_def, bind_def, return_def, get_current_context_def,
-     fail_def]
-  >> rw[]
+  rpt conj_tac
+  \\ simp[SND_readers]
 QED
 
 Theorem SND_pop_context_msdomain[simp]:

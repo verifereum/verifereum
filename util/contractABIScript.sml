@@ -186,6 +186,20 @@ End
 
 val () = cv_auto_trans head_lengths_def;
 
+(* The head of an aggregate stores a 32-byte offset for each dynamic
+   member. A standalone dynamic byte string or array has no such head. *)
+Definition abi_static_length_def:
+  abi_static_length (Tuple ts) = head_lengths ts 0 ∧
+  abi_static_length (Array (SOME n) t) =
+    n * (if is_dynamic t then 32 else static_length t) ∧
+  abi_static_length (Array NONE _) = 0 ∧
+  abi_static_length (Bytes NONE) = 0 ∧
+  abi_static_length String = 0 ∧
+  abi_static_length t = static_length t
+End
+
+val () = cv_auto_trans abi_static_length_def;
+
 Definition enc_number_def[simp]:
   enc_number (Uint n) (NumV v) =
     word_to_bytes (n2w v : bytes32) T ∧
@@ -330,12 +344,6 @@ val () = cv_auto_trans (
 
 val () = cv_trans type_to_string_def;
 
-(*
-cv_eval``type_to_string (Array (SOME 2) (Bytes (SOME 3)))``
-cv_eval``type_to_string (Tuple [(Array NONE (Bytes (SOME 3))); Uint 256])``
-cv_eval``type_to_string (Tuple [])``
-*)
-
 Definition function_signature_def:
   function_signature name args = name ++ type_to_string (Tuple args)
 End
@@ -348,28 +356,6 @@ Definition function_selector_def:
 End
 
 val () = cv_auto_trans function_selector_def;
-
-(*
-cv_eval ``function_signature "foo" [Uint 32; Bool]``
-cv_eval ``function_selector "bar" [Array (SOME 2) (Bytes (SOME 3))]``
-0xfc
-0xe3
-0x53
-0xf6
-*)
-
-(*
-val abc = rhs (concl (EVAL ``MAP (n2w o ORD) "abc" : byte list``))
-val def = rhs (concl (EVAL ``MAP (n2w o ORD) "def" : byte list``))
-cv_eval``
-  (REVERSE $ hex_to_rev_bytes []
-   "6162630000000000000000000000000000000000000000000000000000000000") ++
-  (REVERSE $ hex_to_rev_bytes []
-   "6465660000000000000000000000000000000000000000000000000000000000")
-  =
-  enc (Array (SOME 2) (Bytes (SOME 3)))
-      (ListV [BytesV ^abc; BytesV ^def])``
-*)
 
 Definition dec_number_def[simp]:
   dec_number (Uint _) bs = NumV $ w2n (word_of_bytes T (0w: bytes32) bs) ∧
@@ -503,6 +489,21 @@ Proof
   \\ pop_assum(fn th => simp[Once th] \\ simp[Once th, SimpRHS])
 QED
 
+Theorem head_lengths_static[local]:
+  !ts. ~any_dynamic ts ==> head_lengths ts 0 = static_length (Tuple ts)
+Proof
+  Induct >> rw[head_lengths_def] >>
+  once_rewrite_tac[head_lengths_add] >> simp[]
+QED
+
+Theorem abi_static_length_static[simp]:
+  !at. ~is_dynamic at ==> abi_static_length at = static_length at
+Proof
+  Cases >> simp[abi_static_length_def, head_lengths_static]
+  >~ [`Bytes b`] >- (Cases_on `b` >> simp[abi_static_length_def])
+  >~ [`Array b _`] >> Cases_on `b` >> gvs[abi_static_length_def]
+QED
+
 Theorem head_lengths_REPLICATE:
   ∀ts a n t.
   ts = REPLICATE n t ⇒
@@ -534,6 +535,31 @@ Proof
   \\ rw[Abbr`nn`] \\ gvs[]
   \\ drule_then drule $ cj 1 enc_has_static_length
   \\ rw[]
+QED
+
+Theorem abi_static_length_le_enc:
+  !at av. has_type at av ==> abi_static_length at <= LENGTH (enc at av)
+Proof
+  rpt strip_tac >> Cases_on `is_dynamic at`
+  >- (Cases_on `at` >> gvs[abi_static_length_def]
+      >~ [`Bytes b`] >- (Cases_on `b` >> gvs[abi_static_length_def])
+      >~ [`Array b t`]
+      >- (Cases_on `b` >> gvs[abi_static_length_def] >>
+          Cases_on `av` >> gvs[] >>
+          rename1 `has_types (REPLICATE (LENGTH vs) t) vs` >>
+          qspecl_then [`REPLICATE (LENGTH vs) t`, `vs`,
+                       `head_lengths (REPLICATE (LENGTH vs) t) 0`, `0`,
+                       `[]`, `[]`, `0`] mp_tac head_lengths_leq_LENGTH_enc_tuple >>
+          qspecl_then [`REPLICATE (LENGTH vs) t`, `0`, `LENGTH vs`, `t`]
+            mp_tac head_lengths_REPLICATE >>
+          simp[])
+      >~ [`Tuple ts`]
+      >- (Cases_on `av` >> gvs[] >>
+          rename1 `has_types ts vs` >>
+          qspecl_then [`ts`, `vs`, `head_lengths ts 0`, `0`, `[]`, `[]`, `0`]
+            mp_tac head_lengths_leq_LENGTH_enc_tuple >>
+          simp[]))
+  >> drule (cj 1 enc_has_static_length) >> simp[]
 QED
 
 Theorem enc_tuple_append:
@@ -618,16 +644,6 @@ Proof
   disch_then(qspecl_then[`s1 + h1`,`h1`]mp_tac) >>
   simp[]
 QED
-
-(*
-cv_eval “has_type (Array NONE (Array NONE Bool))
-  (ListV [ListV [NumV 1; NumV 0]; ListV []])”
-
-cv_eval “dec (Array NONE (Array NONE Bool))
-  $ enc (Array NONE (Array NONE Bool))
-(ListV [ListV [NumV 1; NumV 0]; ListV []])
-”
-*)
 
 Theorem dec_enc:
   (∀t v bz.
@@ -1535,96 +1551,6 @@ Proof
   \\ simp[iffRL SUB_EQ_0]
 QED
 
-(*
-  val ty = “String”;
-  val va = “BytesV [3w]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple []”;
-  val va = “ListV []”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Array NONE String”;
-  val va = “ListV []”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Array NONE Bool”;
-  val va = “ListV [NumV 1]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array NONE Bool; Array NONE String]”;
-  val va = “ListV [ListV [NumV 1]; ListV []]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array NONE Bool; Array (SOME 1) String]”;
-  val va = “ListV [ListV [NumV 1]; ListV [BytesV []]]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array (SOME 1) String; Array NONE Bool]”;
-  val va = “ListV [ListV [BytesV [1w]]; ListV [NumV 0]]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array (SOME 2) String; Array NONE Bool]”;
-  val va = “ListV [ListV [BytesV [1w]; BytesV [2w; 3w]]; ListV [NumV 0]]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array (SOME 3) Address; Array NONE Bool]”;
-  val va = “ListV [ListV [NumV 1; NumV 2; NumV 3]; ListV [NumV 0]]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Address”;
-  val va = “NumV 1”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Array (SOME 1) Address”;
-  val va = “ListV [NumV 1]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Array (SOME 2) Address”;
-  val va = “ListV [NumV 1; NumV 2]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array (SOME 2) Address]”;
-  val va = “ListV [ListV [NumV 1; NumV 2]]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-
-  val ty = “Tuple [Array (SOME 4) Address; Array NONE Bool; String]”;
-  val va = “ListV [
-        ListV [NumV 1; NumV 2; NumV 3; NumV 9];
-        ListV [NumV 0];
-        BytesV [3w; 5w]
-      ]”;
-  val th = EQT_ELIM $ cv_eval “has_type ^ty ^va”
-  val ed = rhs(concl(cv_eval“enc ^ty ^va”))
-  val de = rhs(concl(cv_eval“dec ^ty ^ed”))
-*)
-
 Definition dest_ListV_def[simp]:
   dest_ListV (ListV ls) = ls ∧
   dest_ListV _ = []
@@ -1668,43 +1594,3 @@ Proof
 QED
 
 val () = cv_trans dec_calldata_eq_tr;
-
-(*
-val fif = “[
-  ("allowance", [Address]);
-  ("approve", [Address; Address; Uint 256]);
-  ("balanceOf", [Address]);
-  ("burn", [Uint 256]);
-  ("burnFrom", [Address; Uint 256]);
-  ("decimals", []);
-  ("decreaseAllowance", [Address; Uint 256]);
-  ("getInflationCalcTime", []);
-  ("getInflationIntervalRate", []);
-  ("getInflationIntervalStartTime", []);
-  ("getInflationIntervalTime", []);
-  ("getInflationIntervalsPassed", []);
-  ("getInflationRewardsContractAddress", []);
-  ("increaseAllowance", [Address; Uint 256]);
-  ("inflationCalculate", []);
-  ("inflationMintTokens", []);
-  ("name", []);
-  ("swapTokens", [Uint 256]);
-  ("symbol", []);
-  ("totalSupply", []);
-  ("totalSwappedRPL", []);
-  ("transfer", [Address; Uint 256]);
-  ("transferFrom", [Address; Address; Uint 256]);
-  ("version", [])]”
-
-cv_eval “dec_calldata ^fif $
-  REVERSE $ hex_to_rev_bytes []
-    "a9059cbb00000000000000000000000020dc966e61e77fce62e271d5357b32476ef8f3fd000000000000000000000000000000000000000000000035c615d115cafa2400"”
-
-cv_eval “dec_calldata ^fif $
-  REVERSE $ hex_to_rev_bytes []
-    "23b872dd000000000000000000000000e129188380d48fa09a6a89ac91adc761afdc16120000000000000000000000005eda7655e58bdcf149c1545b8fc710b796d79cf7000000000000000000000000000000000000000000000027a72fcb0ac3627400"”
-
-  ``0x20dC966e61E77fcE62E271D5357B32476eF8F3fdn``
-  ``0xe129188380d48Fa09A6a89AC91adc761afDc1612n``
-  ``0x5EDa7655e58bdcF149C1545B8fC710B796D79cF7n``
-*)
