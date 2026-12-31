@@ -954,10 +954,9 @@ Proof
   \\ disch_then (qspec_then `addr` strip_assume_tac)
   \\ `lookup_account addr postAuthAccounts = lookup_account addr accounts'`
   by (drule process_authorizations_contract \\ simp[])
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, code_from_tx_def, get_delegate_def,
-         callee_from_tx_to_def, initial_rollback_def,
-         initial_tx_params_def,
+  \\ gvs[initial_rollback_def, initial_tx_params_def, callee_from_tx_to_def]
+  \\ gvs[code_from_tx_def, get_delegate_def]
+  \\ gvs[apply_intrinsic_cost_def, initial_context_def, initial_msg_params_def,
          empty_return_destination_def, is_code_dest_def]
 QED
 
