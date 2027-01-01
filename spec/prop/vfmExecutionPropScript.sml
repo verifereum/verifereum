@@ -313,15 +313,9 @@ Proof
       EVAL_TAC >> rw[] ) >>
     qpat_x_assum `outputTo_consistent_ctx ctxt` mp_tac >>
     rw[outputTo_consistent_ctx_def] )
-  \\ qspecl_then
-       [`c`, `authorization_paid_writes t (callee_from_tx_to t.from t.nonce t.to)`,
-        `accounts`, `t.authorizationList`, `accounts`,
-        `initial_access_sets b.coinBase (callee_from_tx_to t.from t.nonce t.to) t`,
-        `fEMPTY`, `fEMPTY`, `[]`, `postAuthAccounts`, `postAuthAccesses`,
-        `authPaidWrites`, `authDelegations`, `authCharges`]
-       mp_tac wf_accounts_process_authorizations
   \\ imp_res_tac wf_accounts_pre_transaction_updates
-  \\ gvs[]
+  \\ drule_all wf_accounts_process_authorizations
+  \\ simp[]
 QED
 
 Theorem pop_and_incorporate_context_preserves:

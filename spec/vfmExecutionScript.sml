@@ -2405,6 +2405,18 @@ Definition post_transaction_accounting_def:
   (tr, newAccounts)
 End
 
+(* A failing authorization still reads its authority. The recipient is only
+   read once all the authorization charges have been paid. *)
+Definition preparation_failure_touches_def:
+  preparation_failure_touches callee [] ctxt touched =
+    touched with addresses updated_by fINSERT callee ∧
+  preparation_failure_touches callee ((authority, charges)::steps) ctxt touched =
+    let touched = union_access_sets touched authority in
+    case apply_authorization_charges charges ctxt of
+    | NONE => touched
+    | SOME ctxt' => preparation_failure_touches callee steps ctxt' touched
+End
+
 Definition run_create_def:
   run_create dom static chainId prevHashes blk accounts tx =
   case initial_state dom static chainId prevHashes blk accounts tx of
@@ -2426,14 +2438,18 @@ Definition run_create_def:
     let (authCharges, delegationCharges) =
       authorization_and_delegation_charges chainId blk accounts tx in
     (case apply_authorization_charges (authCharges ++ delegationCharges) ctxt of
-     | NONE => INL $ post_transaction_accounting blk tx (SOME OutOfGas)
-                      preAuthAccounts
-                      (s with contexts := [
-                        (ctxt with <|
-                           gasUsed := ctxt.msgParams.gasLimit;
-                           stateGasLeft := ctxt.stateGasBaseline;
-                           stateGasSpilled := 0 |>,
-                         SND crb)])
+     | NONE =>
+       let steps = authorization_access_steps chainId
+         (authorization_paid_writes tx calleeAddress) preAuthAccounts
+         tx.authorizationList preAuthAccounts fEMPTY fEMPTY in
+       let touched = preparation_failure_touches calleeAddress steps ctxt
+         (transaction_settlement_touches blk.coinBase tx.from) in
+       INL $ post_transaction_accounting blk tx (SOME OutOfGas)
+         preAuthAccounts
+         (s with <| touched := touched; contexts := [
+           (ctxt with <| gasUsed := ctxt.msgParams.gasLimit;
+                         stateGasLeft := ctxt.stateGasBaseline;
+                         stateGasSpilled := 0 |>, SND crb)] |>)
      | SOME ctxt =>
     if IS_SOME tx.to then
       (* EIP-8037: a value transfer to an account that is not alive creates

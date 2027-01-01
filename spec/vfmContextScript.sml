@@ -432,6 +432,24 @@ Definition process_authorizations_def:
     process_authorizations chainId paid preAccs auths accs' accesses' paidWrites' delegationSet' charges'
 End
 
+Definition authorization_access_steps_def:
+  authorization_access_steps chainId paid preAccs [] accs paidWrites
+                             delegationSet = [] ∧
+  authorization_access_steps chainId paid preAccs (auth::auths) accs
+                             paidWrites delegationSet =
+    let (accs', touched, paidWrites', delegationSet', charges) =
+      process_authorization chainId paid preAccs auth
+        (accs, empty_access_sets, paidWrites, delegationSet, []) in
+    (touched, charges) ::
+      authorization_access_steps chainId paid preAccs auths accs'
+                                 paidWrites' delegationSet'
+End
+
+Definition transaction_settlement_touches_def:
+  transaction_settlement_touches coinbase sender =
+    empty_access_sets with addresses := fINSERT sender (fINSERT coinbase fEMPTY)
+End
+
 Definition initial_access_sets_def:
   initial_access_sets coinBase callee t : access_sets =
   <| addresses   :=
@@ -616,11 +634,15 @@ Definition initial_state_def:
     let paidWrites = authorization_paid_writes tx callee in
     (* The fold's charges are applied to the top frame by the caller, which
        owns the meter; the frame this builds only needs the accounts. *)
-    let (postAuthAccounts, postAuthAccesses, authPaidWrites, authDelegations,
-         authCharges) =
+    let (postAuthAccounts, authorizationTouches, _, _, _) =
           process_authorizations chainId paidWrites accounts tx.authorizationList
-            accounts baseAccesses fEMPTY fEMPTY [] in
-    let (code, accesses) = code_from_tx postAuthAccounts postAuthAccesses tx in
+            accounts empty_access_sets fEMPTY fEMPTY [] in
+    let entryTouches =
+      union_access_sets authorizationTouches
+        (transaction_settlement_touches blk.coinBase tx.from) in
+    let entryTouches = entryTouches with addresses updated_by fINSERT callee in
+    let (code, touched) = code_from_tx postAuthAccounts entryTouches tx in
+    let accesses = union_access_sets baseAccesses touched in
     let rd = if IS_SOME tx.to then empty_return_destination else Code callee in
     let rb = initial_rollback postAuthAccounts accesses in
     (* The state gas reservoir is only known once the intrinsic is, below,
@@ -654,6 +676,6 @@ Definition initial_state_def:
      ; rollback := rb
      ; originalAccounts := postAuthAccounts
      ; msdomain := dom
-     ; touched := empty_access_sets
+     ; touched := touched
      |>
 End

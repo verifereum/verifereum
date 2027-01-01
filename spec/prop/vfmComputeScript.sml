@@ -1164,6 +1164,9 @@ val () = cv_auto_trans pre_transaction_updates_def;
 
 val () = cv_auto_trans code_from_tx_def;
 
+val () = cv_auto_trans authorization_access_steps_def;
+val () = cv_auto_trans transaction_settlement_touches_def;
+
 val () = initial_state_def |>
   ONCE_REWRITE_RULE[GSYM lookup_account_def] |>
   ONCE_REWRITE_RULE[GSYM update_account_def] |>
@@ -1253,6 +1256,8 @@ Proof
   Induct >> simp[Once apply_authorization_charges_pre_def] >>
   Cases_on `h` >> simp[Once apply_authorization_charges_pre_def]
 QED
+
+val () = cv_auto_trans preparation_failure_touches_def;
 
 val run_create_pre_def = run_create_def
   |> SIMP_RULE std_ss [o_DEF]
@@ -1353,9 +1358,10 @@ Theorem run_block_system_eq:
          (word_to_bytes p.hash T) of
     NONE => NONE
   | SOME (_, preAccounts, d, historyTouched) =>
-  let preStep = <| touched := union_access_sets beaconTouched historyTouched;
-                   beforeAccounts := a; afterAccounts := preAccounts |> in
-  case run_transactions d F chainId h b preAccounts [] [preStep] b.transactions of
+  case run_transactions d F chainId h b preAccounts []
+         [<| touched := union_access_sets beaconTouched historyTouched;
+             beforeAccounts := a; afterAccounts := preAccounts |>]
+         b.transactions of
     NONE => NONE
   | SOME (rs, beforePost, d, steps) =>
   case process_withdrawals b.withdrawals (beforePost, d) of
@@ -1367,15 +1373,14 @@ Theorem run_block_system_eq:
   case run_general_purpose_requests d chainId h b a general_purpose_requests of
     NONE => NONE
   | SOME (a, requests, d, requestTouched) =>
-    let requests = if NULL deposits then requests
-                   else (0x00w :: FLAT deposits) :: requests in
-    let withdrawalTouched = empty_access_sets with addresses :=
-      fset_ABS (MAP (λw. w.withdrawalAddress) b.withdrawals) in
-    let postStep =
-      <| touched := union_access_sets withdrawalTouched requestTouched;
-         beforeAccounts := beforePost; afterAccounts := a |> in
-    if block_invalid rs requests b ∨
-       block_access_list_invalid (REVERSE (postStep :: steps)) b then NONE
+    if block_invalid rs (if NULL deposits then requests
+                         else (0x00w :: FLAT deposits) :: requests) b ∨
+       block_access_list_invalid
+         (REVERSE (<| touched := union_access_sets
+           (empty_access_sets with addresses :=
+             fset_ABS (MAP (λw. w.withdrawalAddress) b.withdrawals)) requestTouched;
+           beforeAccounts := beforePost; afterAccounts := a |> :: steps)) b
+    then NONE
     else SOME (rs, a, d)
 Proof
   rewrite_tac[run_block_def, run_transactions_fold]
