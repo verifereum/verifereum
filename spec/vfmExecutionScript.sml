@@ -2439,9 +2439,10 @@ Definition run_create_def:
       authorization_and_delegation_charges chainId blk accounts tx in
     (case apply_authorization_charges (authCharges ++ delegationCharges) ctxt of
      | NONE =>
+       let paidWrites = authorization_paid_writes tx calleeAddress in
        let steps = authorization_access_steps chainId
-         (authorization_paid_writes tx calleeAddress) preAuthAccounts
-         tx.authorizationList preAuthAccounts fEMPTY fEMPTY in
+         paidWrites preAuthAccounts
+         tx.authorizationList preAuthAccounts paidWrites fEMPTY in
        let touched = preparation_failure_touches calleeAddress steps ctxt
          (transaction_settlement_touches blk.coinBase tx.from) in
        INL $ post_transaction_accounting blk tx (SOME OutOfGas)

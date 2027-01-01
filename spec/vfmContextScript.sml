@@ -583,10 +583,11 @@ Definition authorization_and_delegation_charges_def:
          accounts (base_fee_per_blob_gas blk.excessBlobGas) tx
   of NONE => ([], []) | SOME startAccounts =>
     let callee = callee_from_tx_to tx.from tx.nonce tx.to in
+    let paidWrites = authorization_paid_writes tx callee in
     let (postAuthAccounts, accesses, _, _, authCharges) =
-      process_authorizations chainId (authorization_paid_writes tx callee)
+      process_authorizations chainId paidWrites
         startAccounts tx.authorizationList startAccounts
-        (initial_access_sets blk.coinBase callee tx) fEMPTY fEMPTY [] in
+        (initial_access_sets blk.coinBase callee tx) paidWrites fEMPTY [] in
     let delegate =
       OPTION_BIND tx.to
         (λaddr. get_delegate (lookup_account addr postAuthAccounts).code) in
@@ -636,7 +637,7 @@ Definition initial_state_def:
        owns the meter; the frame this builds only needs the accounts. *)
     let (postAuthAccounts, authorizationTouches, _, _, _) =
           process_authorizations chainId paidWrites accounts tx.authorizationList
-            accounts empty_access_sets fEMPTY fEMPTY [] in
+            accounts empty_access_sets paidWrites fEMPTY [] in
     let entryTouches =
       union_access_sets authorizationTouches
         (transaction_settlement_touches blk.coinBase tx.from) in
