@@ -165,6 +165,15 @@ Proof
   \\ BasicProvers.TOP_CASE_TAC \\ gs[]
 QED
 
+Theorem decreases_gas_touch[simp]:
+    decreases_gas F (touch_address a)
+  ∧ decreases_gas F (touch_slot a k)
+Proof
+  rw[decreases_gas_def, touch_address_def, touch_slot_def, return_def]
+  \\ Cases_on`s.contexts` \\ simp[]
+  \\ Cases_on`h` \\ simp[]
+QED
+
 Theorem decreases_gas_assert[simp]:
   decreases_gas F (assert b e)
 Proof
@@ -1385,12 +1394,26 @@ Proof
   \\ qpat_abbrev_tac
        `vval = if 0 < (if call_has_value oo then 1 else 0)
                then w2n (EL 2 aa) else 0`
+  \\ simp[ignore_bind_def]
+  \\ irule_at Any decreases_gas_cred_bind_right
+  \\ irule_at Any decreases_gas_imp
+  \\ qexists_tac`F` \\ simp[] \\ conj_tac
+  >- (IF_CASES_TAC \\ simp[])
   \\ qmatch_goalsub_abbrev_tac`max_expansion_range p1 p2`
   \\ Cases_on`max_expansion_range p1 p2` \\ rw []
   \\ irule_at Any decreases_gas_cred_bind_right
   \\ irule_at Any decreases_gas_imp
   \\ irule_at Any decreases_gas_memory_expansion_info \\ rw []
   \\ irule_at Any decreases_gas_cred_access_address_bind \\ rw []
+  \\ irule_at Any decreases_gas_cred_bind_right
+  \\ irule_at Any decreases_gas_imp
+  \\ irule_at Any decreases_gas_get_gas_left \\ rw[]
+  \\ irule_at Any decreases_gas_cred_bind_right
+  \\ irule_at Any decreases_gas_imp
+  \\ irule_at Any decreases_gas_assert \\ rw[]
+  \\ irule_at Any decreases_gas_cred_bind_right
+  \\ irule_at Any decreases_gas_imp
+  \\ irule_at Any (CONJUNCT1 decreases_gas_touch) \\ rw[]
   \\ irule_at Any decreases_gas_cred_bind_right
   \\ irule_at Any decreases_gas_imp
   \\ irule_at Any decreases_gas_get_accounts \\ simp [] \\ gen_tac
@@ -1400,9 +1423,9 @@ Proof
   \\ (qexists_tac`F`
       \\ conj_tac
       >- (
-        rw[get_delegate_def]
+        CASE_TAC \\ simp[]
         \\ irule_at Any decreases_gas_bind_false
-        \\ rw[] ))
+        \\ simp[] ))
   \\ rpt gen_tac
   (* The delegate the code resolved to is the only statement before this
      charge, and it is settled in every branch. *)
@@ -1412,17 +1435,17 @@ Proof
         given back -- is covered by the value transfer this charge pays
         for, which is why the frame's unused gas can be carried across it
         with the stipend that transfer withholds as the offset. *)
-  irule decreases_gas_cred_consume_gas_debit_more
+  simp [GSYM ignore_bind_def] \\ irule decreases_gas_cred_consume_gas_debit_more
   \\ (qexists_tac `(if 0 < vval then call_stipend else 0) + 1`
       \\ conj_tac
       >- ( rw [call_stipend_def, call_value_cost_def] \\ fs [] ))
   \\ simp [ignore_bind_def]
+  \\ (irule decreases_gas_cred_bind_g_0
+      \\ reverse conj_tac >- (CASE_TAC \\ simp[]))
+  \\ simp[]
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ rw []
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ rw []
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ rw []
-  (* Branches that never take the `assert_not_static` have one statement
-     fewer here, so they are already past the `get_gas_left`. *)
-  \\ TRY (irule_at Any decreases_gas_cred_bind_g_0 \\ rw [])
   \\ simp [ELIM_UNCURRY] \\ BETA_TAC
   (* the pair the child's grant and its stipend come from *)
   \\ qmatch_goalsub_abbrev_tac `call_gas vval gg ll 0 0`
@@ -1475,6 +1498,8 @@ Proof
   \\ irule_at Any decreases_gas_pop_stack \\ simp [] \\ gen_tac
   \\ irule decreases_gas_access_address_bind \\ rw []
   \\ irule decreases_gas_consume_gas_bind \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_false
+  \\ irule_at Any (CONJUNCT1 decreases_gas_touch)
   \\ irule_at Any decreases_gas_bind_false
   \\ irule_at Any decreases_gas_get_accounts \\ rw []
 QED
@@ -1589,6 +1614,8 @@ Proof
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule decreases_gas_access_address_bind \\ rw []
   \\ irule decreases_gas_consume_gas_bind \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_false
+  \\ irule_at Any (CONJUNCT1 decreases_gas_touch)
   \\ irule_at Any decreases_gas_bind_false
   \\ irule_at Any decreases_gas_get_accounts \\ rw []
 QED
@@ -1609,7 +1636,9 @@ Proof
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
   \\ irule decreases_gas_access_address_bind \\ rw []
   \\ irule decreases_gas_copy_to_memory \\ rw []
-  \\ irule decreases_gas_get_code
+  \\ irule decreases_gas_ignore_bind_false
+  \\ irule_at Any (CONJUNCT1 decreases_gas_touch)
+  \\ irule_at Any decreases_gas_get_code
 QED
 
 Theorem decreases_gas_get_return_data_check[simp]:
@@ -1714,7 +1743,14 @@ Proof
   \\ irule decreases_gas_consume_gas_bind \\ rw []
   \\ irule_at Any decreases_gas_bind_false \\ rw []
   >- irule_at Any decreases_gas_get_tStorage
-  >- irule_at Any decreases_gas_get_accounts
+  >- (
+    qexists_tac `F`
+    \\ irule decreases_gas_ignore_bind_false
+    \\ irule_at Any (CONJUNCT2 decreases_gas_touch)
+    \\ qexists_tac `F`
+    \\ irule decreases_gas_bind_false
+    \\ irule_at Any decreases_gas_get_accounts
+    \\ simp[])
 QED
 
 Theorem decreases_gas_write_transient_storage[simp]:
@@ -1753,10 +1789,6 @@ Proof
   \\ irule_at Any decreases_gas_get_gas_left \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_assert \\ rw []
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_accounts \\ rw []
-  \\ irule_at Any decreases_gas_bind_right
-  \\ irule_at Any decreases_gas_get_original \\ simp [] \\ gen_tac
   \\ irule decreases_gas_mono
   \\ irule_at Any decreases_gas_bind_pred
   \\ qexistsl_tac [`F`,`T`,`λx. 0 < x`]
@@ -1769,6 +1801,14 @@ Proof
      \\ pop_assum mp_tac \\ TOP_CASE_TAC \\ gvs[]
      \\ TOP_CASE_TAC \\ gvs[])
   \\ gen_tac \\ strip_tac
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any decreases_gas_assert \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any (CONJUNCT2 decreases_gas_touch) \\ rw []
+  \\ irule_at Any decreases_gas_bind_right
+  \\ irule_at Any decreases_gas_get_accounts \\ rw []
+  \\ irule_at Any decreases_gas_bind_right
+  \\ irule_at Any decreases_gas_get_original \\ simp [] \\ gen_tac
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_update_gas_refund
   \\ irule_at Any decreases_gas_sstore_state_gas_tail
@@ -1797,17 +1837,15 @@ Proof
   rw [step_sstore_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any decreases_gas_assert_not_static \\ rw []
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_get_callee \\ rw []
   >- (
     irule decreases_gas_consume_gas_bind \\ rw [warm_access_cost_def]
-    \\ irule_at Any decreases_gas_ignore_bind_false
-    \\ irule_at Any decreases_gas_assert_not_static
     \\ irule_at Any decreases_gas_write_transient_storage)
   \\ irule_at Any decreases_gas_ignore_bind_mono
   \\ irule_at Any decreases_gas_step_sstore_gas_consumption
-  \\ irule_at Any decreases_gas_ignore_bind_false
-  \\ irule_at Any decreases_gas_assert_not_static
   \\ irule_at Any decreases_gas_write_storage \\ rw []
 QED
 
@@ -1934,6 +1972,7 @@ Proof
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ simp []
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ simp []
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ simp []
+  \\ irule_at Any decreases_gas_cred_bind_g_0 \\ simp []
   \\ simp [withhold_create_gas_def, ignore_bind_def]
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ simp [] \\ TRY gen_tac
   \\ simp [GSYM ignore_bind_def]
@@ -1996,7 +2035,15 @@ Proof
   rw [step_self_destruct_def]
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_pop_stack \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any decreases_gas_assert_not_static \\ rw []
   \\ irule_at Any decreases_gas_access_address_bind \\ rw []
+  \\ irule_at Any decreases_gas_bind_right
+  \\ irule_at Any decreases_gas_get_gas_left \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any decreases_gas_assert \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any (CONJUNCT1 decreases_gas_touch) \\ rw []
   \\ irule_at Any decreases_gas_bind_right
   \\ irule_at Any decreases_gas_get_callee \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
@@ -2008,8 +2055,7 @@ Proof
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_charge_new_account \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
-  \\ irule_at Any decreases_gas_assert_not_static \\ rw []
-  \\ irule_at Any decreases_gas_ignore_bind_right
+
   \\ irule_at Any decreases_gas_update_accounts \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_push_logs

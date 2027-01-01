@@ -766,7 +766,9 @@ Theorem step_copy_external_preserve_nonempty_contexts[simp]:
 Proof
   rpt conj_tac
   \\ rw[step_return_data_copy_def, step_ext_code_copy_def]
-  \\ preserves_nonempty_tac \\ irule copy_to_memory_preserves_nonempty_contexts \\ rw[]
+  \\ preserves_nonempty_tac
+  \\ irule copy_to_memory_preserves_nonempty_contexts \\ rw[]
+  \\ preserves_nonempty_tac
 QED
 
 Theorem opcodes_preserve_nonempty_contexts[simp]:
@@ -1148,6 +1150,13 @@ Proof
   \\ irule preserves_wf_accounts_bind \\ rw[]
 QED
 
+Theorem preserves_wf_accounts_touch[simp]:
+    preserves_wf_accounts (touch_address a)
+  ∧ preserves_wf_accounts (touch_slot a k)
+Proof
+  simp[preserves_wf_accounts_def, all_accounts_def, touch_address_def, touch_slot_def, return_def]
+QED
+
 Theorem preserves_wf_accounts_access[simp]:
     preserves_wf_accounts (access_address a)
   ∧ (∀a. preserves_wf_accounts (access_slot a))
@@ -1212,6 +1221,7 @@ Proof
   \\ irule preserves_wf_accounts_bind \\ rw[]
   \\ irule preserves_wf_accounts_copy_to_memory
   \\ rw[]
+  \\ irule preserves_wf_accounts_ignore_bind \\ simp[]
 QED
 
 Theorem preserves_wf_accounts_step_return_data_copy[simp]:
@@ -1799,6 +1809,12 @@ Proof
   >- ( irule preserves_wf_accounts_imp_pred \\ rw[] )
   \\ qexists_tac`λs. accounts = s.rollback.accounts`
   \\ reverse conj_tac
+  >- rw[touch_address_def, return_def]
+  \\ irule preserves_wf_accounts_pred_pred_bind \\ simp[]
+  \\ reverse conj_tac
+  >- ( irule preserves_wf_accounts_imp_pred \\ rw[] )
+  \\ qexists_tac`λs. accounts = s.rollback.accounts`
+  \\ reverse conj_tac
   >- (
     rw[ensure_storage_in_domain_def, return_def, ignore_bind_def,
        bind_def, fail_def, assert_def, get_static_def, domain_check_def]
@@ -2089,6 +2105,13 @@ Proof
   rw[step_copy_to_memory_def] \\ tac
 QED
 
+Theorem limits_num_contexts_touch[simp]:
+    limits_num_contexts n n (touch_address a)
+  ∧ limits_num_contexts n n (touch_slot a k)
+Proof
+  simp[limits_num_contexts_def]
+QED
+
 Theorem limits_num_contexts_opcodes[simp]:
     limits_num_contexts n n (step_binop x y)
   ∧ (∀x y. limits_num_contexts n n (step_modop x y))
@@ -2130,6 +2153,7 @@ Proof
         step_blob_hash_def, abort_unuse_def, abort_call_value_def,
         step_ext_code_copy_def, step_return_data_copy_def]
   \\ tac
+  \\ irule limits_num_contexts_copy_to_memory \\ rw[] \\ tac
 QED
 
 Theorem limits_num_contexts_step_msgParams[simp]:
@@ -2356,34 +2380,33 @@ Theorem limits_num_contexts_step_call:
   limits_num_contexts n (MIN (SUC n) (context_limit + 2)) (step_call x)
 Proof
   strip_tac
-  \\ gs[step_call_def, UNCURRY, get_delegate_def, is_delegation_def]
-  \\ qpat_abbrev_tac`b1 = COND _ _ _`
+  \\ gs[step_call_def, UNCURRY]
+  \\ qpat_abbrev_tac`valueOffset = COND _ _ _`
+  \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n`
+  \\ simp[] \\ reverse conj_tac >- (IF_CASES_TAC \\ simp[])
+  \\ qmatch_goalsub_abbrev_tac`max_expansion_range p1 p2`
+  \\ Cases_on`max_expansion_range p1 p2` \\ simp[]
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
-  \\ qpat_abbrev_tac`b2 = COND _ _ _`
-  \\ qpat_abbrev_tac`b3 = COND _ _ _`
-  \\ qpat_abbrev_tac`b4 = COND _ _ _`
-  \\ qpat_abbrev_tac`b6 = COND _ _ _`
-  (* the delegate lookup and the code it reads *)
-  \\ irule limits_num_contexts_bind \\ qexists_tac`n`
-  \\ reverse conj_tac
-  >- (
-    rw[]
-    \\ CASE_TAC \\ simp[]
-    \\ irule limits_num_contexts_bind
-    \\ qexists_tac`n` \\ simp[] )
+  \\ qpat_abbrev_tac`delegate = get_delegate _`
+  \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[]
+  \\ reverse conj_tac >- (Cases_on`delegate` \\ simp[] \\ tac)
   \\ Cases \\ simp[]
-  (* the child's charge, the static check and the memory expansion *)
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
-  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ rw[Abbr`b6`]
+  \\ reverse conj_tac >- (Cases_on`delegate` \\ simp[])
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
   (* the gas left, the child's grant and the sender *)
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`n` \\ simp[]
   \\ irule limits_num_contexts_bind \\ qexists_tac`n` \\ simp[] \\ gen_tac
+  \\ qpat_abbrev_tac`value = if 0 < valueOffset then w2n _ else 0`
   (* not enough balance: the child is never entered *)
   \\ rw[]
   >- (
@@ -2477,6 +2500,7 @@ Proof
   \\ simp[Abbr`b4`]
   \\ `SUC n1 ≤ n` by gs[]
   \\ `n ≤ MIN (SUC n) 1026` by gs[]
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]

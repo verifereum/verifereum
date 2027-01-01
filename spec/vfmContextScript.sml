@@ -40,6 +40,17 @@ Datatype:
    |>
 End
 
+Definition empty_access_sets_def:
+  empty_access_sets : access_sets =
+    <| addresses := fEMPTY; storageKeys := fEMPTY |>
+End
+
+Definition union_access_sets_def:
+  union_access_sets (x: access_sets) (y: access_sets) =
+    <| addresses := fUNION x.addresses y.addresses;
+       storageKeys := fUNION x.storageKeys y.storageKeys |>
+End
+
 Datatype:
   memory_range =
   <| offset : num
@@ -153,6 +164,7 @@ Datatype:
    (* CREATE resets an account here; frame rollback does not restore it. *)
    ; originalAccounts : evm_accounts
    ; msdomain : domain_mode
+   ; touched : access_sets
    |>
 End
 
@@ -642,5 +654,6 @@ Definition initial_state_def:
      ; rollback := rb
      ; originalAccounts := postAuthAccounts
      ; msdomain := dom
+     ; touched := empty_access_sets
      |>
 End

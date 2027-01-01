@@ -4,7 +4,7 @@ Ancestors
   finite_set sptree words While
   cv cv_type cv_std
   blake2f
-  vfmTypes vfmState vfmContext vfmExecution vfmDecreasesGas
+  vfmTypes vfmState vfmContext vfmBlockAccessList vfmExecution vfmDecreasesGas
   vfmBlockDecode
 Libs
   cv_transLib cv_typeLib
@@ -349,6 +349,33 @@ Proof
           set_domain_list, domain_list_to_num_set, PULL_EXISTS]
   \\ metis_tac[]
 QED
+
+Definition sorted_num_set_keys_def:
+  sorted_num_set_keys (s : unit spt) = MAP FST (toSortedAList s)
+End
+
+val () = cv_auto_trans sorted_num_set_keys_def;
+
+Theorem sorted_touched_addresses_cv_rep[cv_rep]:
+  from_list Num (sorted_touched_addresses s) =
+  cv_sorted_num_set_keys (from_word_fset s)
+Proof
+  simp[sorted_touched_addresses_def, sorted_access_keys_def,
+       from_word_fset_def, from_num_fset_def,
+       GSYM (theorem "cv_sorted_num_set_keys_thm"), sorted_num_set_keys_def]
+QED
+
+Theorem sorted_touched_slots_cv_rep[cv_rep]:
+  from_list Num (sorted_touched_slots s) =
+  cv_sorted_num_set_keys (from_storage_key_fset s)
+Proof
+  simp[sorted_touched_slots_def, sorted_access_keys_def,
+       from_storage_key_fset_def, from_num_fset_def,
+       GSYM (theorem "cv_sorted_num_set_keys_thm"), sorted_num_set_keys_def]
+QED
+
+val () = cv_auto_trans empty_access_sets_def;
+val () = cv_auto_trans union_access_sets_def;
 
 val from_to_execution_state = from_to_thm_for “:execution_state”;
 
@@ -822,6 +849,8 @@ val () = cv_auto_trans $ INST_TYPE[alpha |-> “:(256)”] word_exp_tailrec;
 
 val th = tt step_exp_def;
 val th = tt step_keccak256_def;
+val () = cv_auto_trans touch_address_def;
+val () = cv_auto_trans touch_slot_def;
 val th = tt step_sload_def;
 val () = cv_auto_trans sstore_base_gas_def;
 val () = cv_auto_trans sstore_refund_updates_def;
@@ -1247,17 +1276,21 @@ val () = run_system_transaction_def
   |> cv_auto_trans;
 
 Definition run_transactions_def:
-  run_transactions d st c h b a rs [] = SOME (REVERSE rs, a, d) ∧
-  run_transactions d st c h b a rs (tx::txs) =
+  run_transactions d st c h b beforeTx rs steps [] =
+    SOME (REVERSE rs, beforeTx, d, steps) ∧
+  run_transactions d st c h b beforeTx rs steps (tx::txs) =
   if MIN tx_max_gas_limit tx.gasLimit >
        b.gasLimit - SUM (MAP (λr. r.executionGasUsed) rs) ∨
      tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) rs) ∨
      (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
        < b.baseFeePerGas
   then NONE else
-  case run_transaction d st c h b a tx of
+  case run_transaction d st c h b beforeTx tx of
   | NONE => NONE
-  | SOME (r, a) => run_transactions r.domain st c h b a (r::rs) txs
+  | SOME (r, a) =>
+    let step = <| touched := r.touched; beforeAccounts := beforeTx;
+                  afterAccounts := a |> in
+    run_transactions r.domain st c h b a (r::rs) (step::steps) txs
 End
 
 val () = cv_auto_trans run_transactions_def;
@@ -1282,23 +1315,25 @@ val () = cv_auto_trans $
 Theorem run_transactions_fold:
   FOLDL
     (λx tx.
-       OPTION_BIND x (λ(ls, a, dom).
+       OPTION_BIND x (λ(ls, beforeTx, dom, steps).
          if MIN tx_max_gas_limit tx.gasLimit >
               b.gasLimit - SUM (MAP (λr. r.executionGasUsed) ls) ∨
             tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) ls) ∨
             (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
               < b.baseFeePerGas
          then NONE else
-         OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
-         run_transaction dom F chainId h b a tx))
-    (SOME (rs, a, d)) ts =
-  run_transactions d F chainId h b a (REVERSE rs) ts
+         OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain,
+           <| touched := r.touched; beforeAccounts := beforeTx;
+              afterAccounts := a |> :: steps)) $
+         run_transaction dom F chainId h b beforeTx tx))
+    (SOME (rs, a, d, steps)) ts =
+  run_transactions d F chainId h b a (REVERSE rs) steps ts
 Proof
   simp_tac (srw_ss()) [vfmConstantsTheory.tx_max_gas_limit_def]
   \\ qmatch_goalsub_abbrev_tac`FOLDL f`
   \\ `∀xs. FOLDL f NONE xs = NONE` by
        (Induct \\ simp[Abbr`f`, vfmConstantsTheory.tx_max_gas_limit_def])
-  \\ map_every qid_spec_tac [`d`, `a`, `rs`]
+  \\ map_every qid_spec_tac [`d`, `a`, `rs`, `steps`]
   \\ Induct_on`ts`
   \\ rw[run_transactions_def, Abbr`f`, vfmConstantsTheory.tx_max_gas_limit_def,
         MAP_REVERSE, SUM_REVERSE]
@@ -1313,15 +1348,17 @@ Theorem run_block_system_eq:
   case run_system_transaction F d chainId h b a beacon_roots_address
          (word_to_bytes b.parentBeaconBlockRoot T) of
     NONE => NONE
-  | SOME (_, a, d) =>
-  case run_system_transaction F d chainId h b a history_storage_address
+  | SOME (_, beaconAccounts, d, beaconTouched) =>
+  case run_system_transaction F d chainId h b beaconAccounts history_storage_address
          (word_to_bytes p.hash T) of
     NONE => NONE
-  | SOME (_, a, d) =>
-  case run_transactions d F chainId h b a [] b.transactions of
+  | SOME (_, preAccounts, d, historyTouched) =>
+  let preStep = <| touched := union_access_sets beaconTouched historyTouched;
+                   beforeAccounts := a; afterAccounts := preAccounts |> in
+  case run_transactions d F chainId h b preAccounts [] [preStep] b.transactions of
     NONE => NONE
-  | SOME (rs, a, d) =>
-  case process_withdrawals b.withdrawals (a, d) of
+  | SOME (rs, beforePost, d, steps) =>
+  case process_withdrawals b.withdrawals (beforePost, d) of
     NONE => NONE
   | SOME (a, d) =>
   case extract_deposit_requests (FLAT (MAP (λr. r.logs) rs)) of
@@ -1329,10 +1366,16 @@ Theorem run_block_system_eq:
   | SOME deposits =>
   case run_general_purpose_requests d chainId h b a general_purpose_requests of
     NONE => NONE
-  | SOME (a, requests, d) =>
+  | SOME (a, requests, d, requestTouched) =>
     let requests = if NULL deposits then requests
                    else (0x00w :: FLAT deposits) :: requests in
-    if block_invalid rs requests b then NONE
+    let withdrawalTouched = empty_access_sets with addresses :=
+      fset_ABS (MAP (λw. w.withdrawalAddress) b.withdrawals) in
+    let postStep =
+      <| touched := union_access_sets withdrawalTouched requestTouched;
+         beforeAccounts := beforePost; afterAccounts := a |> in
+    if block_invalid rs requests b ∨
+       block_access_list_invalid (REVERSE (postStep :: steps)) b then NONE
     else SOME (rs, a, d)
 Proof
   rewrite_tac[run_block_def, run_transactions_fold]
@@ -1363,6 +1406,12 @@ Proof
   \\ Cases_on `h`
   \\ simp[Once run_general_purpose_requests_pre_def]
 QED
+
+val () = cv_auto_trans $
+  REWRITE_RULE [GSYM word_to_bytes_be_def, o_DEF] rlp_block_account_changes_def;
+
+val () = cv_auto_trans $
+  REWRITE_RULE [GSYM word_of_bytes_be_def] block_access_list_invalid_def;
 
 val () = cv_auto_trans run_block_system_eq;
 

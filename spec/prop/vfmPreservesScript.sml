@@ -117,6 +117,13 @@ Proof
   \\ rpt CASE_TAC \\ simp[return_def, fail_def, set_domain_def]
 QED
 
+Theorem SND_contexts_touch[simp]:
+    (SND (touch_address a s)).contexts = s.contexts
+  ∧ (SND (touch_slot a k s)).contexts = s.contexts
+Proof
+  simp[touch_address_def, touch_slot_def, return_def]
+QED
+
 (* ================================================================== *)
 (* Implication bridges                                                *)
 (* ================================================================== *)

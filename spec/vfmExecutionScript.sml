@@ -2,7 +2,7 @@ Theory vfmExecution
 Ancestors
   arithmetic byte expMod While
   blake2f bn254 bls12381 sha2 ripemd160[ignore_grammar] secp256k1 secp256r1
-  vfmTypes vfmRoot vfmContext
+  vfmTypes vfmRoot vfmContext vfmBlockAccessList
 Libs
   monadsyntax cv_transLib
 
@@ -738,6 +738,19 @@ Definition domain_check_def:
       ignore_bind (set_domain (Collect (add d))) cont s
 End
 
+Definition touch_address_def:
+  touch_address a s =
+    return () (s with touched updated_by
+      (λt. t with addresses updated_by fINSERT a))
+End
+
+Definition touch_slot_def:
+  touch_slot a k s =
+    return () (s with touched updated_by
+      (λt. t with <| addresses updated_by fINSERT a;
+                     storageKeys updated_by fINSERT (SK a k) |>))
+End
+
 Definition access_address_def:
   access_address a =
   domain_check (INL a)
@@ -973,6 +986,7 @@ Definition step_sload_def:
       tStorage <- get_tStorage;
       return $ lookup_transient_storage address tStorage
     od else do
+      touch_slot address key;
       accounts <- get_accounts;
       return $ (lookup_account address accounts).storage
     od;
@@ -1035,11 +1049,13 @@ Definition step_sstore_gas_consumption_def:
     (* EIP-2200's stipend sentry, on execution gas alone: it fires before
        the slot read, and the reservoir does not count towards it. *)
     assert (call_stipend < gasLeft) OutOfGas;
+    accessCost <- access_slot (SK address key);
+    assert (accessCost ≤ gasLeft) OutOfGas;
+    touch_slot address key;
     accounts <- get_accounts;
     currentValue <<- lookup_storage key (lookup_account address accounts).storage;
     original <- get_original;
     originalValue <<- lookup_storage key (lookup_account address original).storage;
-    accessCost <- access_slot (SK address key);
     dynamicGas <<- sstore_base_gas originalValue currentValue value +
                    accessCost;
     refundUpdates <<- sstore_refund_updates originalValue currentValue value;
@@ -1059,12 +1075,12 @@ End
 Definition step_sstore_def:
   step_sstore transient = do
     args <- pop_stack 2;
+    assert_not_static;
     key <<- EL 0 args;
     value <<- EL 1 args;
     address <- get_callee;
     if transient then consume_gas warm_access_cost
     else step_sstore_gas_consumption address key value;
-    assert_not_static;
     (if transient then write_transient_storage
                   else write_storage)
       address key value
@@ -1077,6 +1093,7 @@ Definition step_balance_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas Balance + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     balance <<- n2w $ (lookup_account address accounts).balance;
     push_stack balance
@@ -1121,6 +1138,7 @@ Definition step_ext_code_size_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas ExtCodeSize + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     code <<- (lookup_account address accounts).code;
     push_stack $ n2w (LENGTH code)
@@ -1136,7 +1154,10 @@ Definition step_ext_code_copy_def:
     size <<- w2n $ EL 3 args;
     accessCost <- access_address address;
     copy_to_memory (static_gas ExtCodeCopy + accessCost)
-      offset sourceOffset size (SOME $ get_code address)
+      offset sourceOffset size (SOME $ do
+        touch_address address;
+        get_code address
+      od)
   od
 End
 
@@ -1146,6 +1167,7 @@ Definition step_ext_code_hash_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas ExtCodeHash + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     account <<- lookup_account address accounts;
     hash <<- if account_empty account then 0w
@@ -1379,8 +1401,13 @@ End
 Definition step_self_destruct_def:
   step_self_destruct = do
     args <- pop_stack 1;
+    assert_not_static;
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
+    baseCost <<- static_gas SelfDestruct + zero_warm accessCost;
+    gasLeft <- get_gas_left;
+    assert (baseCost ≤ gasLeft) OutOfGas;
+    touch_address address;
     senderAddress <- get_callee;
     set_return_data [];
     accounts <- get_accounts;
@@ -1389,14 +1416,13 @@ Definition step_self_destruct_def:
     beneficiaryEmpty <<- account_empty $ lookup_account address accounts;
     transferCost <<- if 0 < balance ∧ beneficiaryEmpty
                      then account_write_cost else 0;
-    consume_gas $ static_gas SelfDestruct + zero_warm accessCost + transferCost;
+    consume_gas $ baseCost + transferCost;
     (* EIP-8037: the account leaf the sweep creates, in state gas, after the
        execution gas above so an execution out-of-gas never consumes state
        gas that would inflate the parent's reservoir on this frame's failure.
        It refills only through the frame's own rollback, which is why the
        condition is the same one `transferCost` was decided by. *)
     charge_new_account (0 < balance ∧ beneficiaryEmpty);
-    assert_not_static;
     update_accounts $ transfer_value senderAddress address balance;
     (* EIP-7708: sweeping the balance is a transfer too. *)
     push_logs $ transfer_log senderAddress address balance;
@@ -1520,6 +1546,7 @@ Definition step_create_def:
     then abort_create
     else do
       access_address address;
+      touch_address address;
       ensure_storage_in_domain address;
       toCreate <<- lookup_account address accounts;
       (* EIP-8037: the destination's creation, charged before the child's
@@ -1915,6 +1942,7 @@ Definition step_call_def:
     gas <<- w2n $ EL 0 args;
     address <<- w2w $ EL 1 args;
     value <<- if 0 < valueOffset then w2n $ EL 2 args else 0;
+    if op = Call ∧ 0 < value then assert_not_static else return ();
     argsOffset <<- w2n $ EL (2 + valueOffset) args;
     argsSize <<- w2n $ EL (3 + valueOffset) args;
     retOffset <<- w2n $ EL (4 + valueOffset) args;
@@ -1923,10 +1951,15 @@ Definition step_call_def:
       (argsOffset, argsSize) (retOffset, retSize);
     mx <- memory_expansion_info offset size;
     accessCost <- access_address address;
-    positiveValueCost <<- if 0 < value then call_value_cost else 0;
+    baseCost <<- static_gas op + accessCost + mx.cost +
+                 (if 0 < value then call_value_cost else 0);
+    gasLeft <- get_gas_left;
+    assert (baseCost ≤ gasLeft) OutOfGas;
+    touch_address address;
     accounts <- get_accounts;
     toAccount <<- lookup_account address accounts;
-    (code, delegateCost) <- case get_delegate toAccount.code of
+    delegate <<- get_delegate toAccount.code;
+    (code, delegateCost) <- case delegate of
                NONE => return (toAccount.code, 0)
              | SOME delegate => do
                  cost <- access_address delegate;
@@ -1941,12 +1974,11 @@ Definition step_call_def:
        the memory it expands, all in execution gas, charged before the
        recipient's creation so an execution out-of-gas never consumes state
        gas that would inflate this frame's reservoir on its failure. *)
-    consume_gas $ static_gas op + accessCost + positiveValueCost +
-                  delegateCost + mx.cost;
+    consume_gas $ baseCost + delegateCost;
+    case delegate of NONE => return () | SOME a => touch_address a;
     (* The creation is charged before the child's grant is computed, so a
        spill thins the gas the 63/64 rule applies to. *)
     charge_new_account newAccountCharged;
-    if op = Call ∧ 0 < value then assert_not_static else return ();
     expand_memory mx.expand_by;
     gasLeft <- get_gas_left;
     (callGas, stipend) <<- call_gas value gas gasLeft 0 0;
@@ -2292,6 +2324,7 @@ Datatype:
    ; output            : byte list
    ; result            : exception option
    ; domain            : domain_mode
+   ; touched           : access_sets
    |>
 End
 
@@ -2367,7 +2400,8 @@ Definition post_transaction_accounting_def:
               logs := logs;
               result := result;
               output := returnData;
-              domain := t.msdomain |> in
+              domain := t.msdomain;
+              touched := t.touched |> in
   (tr, newAccounts)
 End
 
@@ -2487,15 +2521,16 @@ Definition run_system_transaction_def:
               gasPrice := blk.baseFeePerGas; accessList := [];
               blobVersionedHashes := []; maxFeePerGas := NONE;
               maxFeePerBlobGas := NONE; authorizationList := [] |> in
-  let (code, accesses) = code_from_tx accounts
-    <| addresses := fEMPTY; storageKeys := fEMPTY |> tx in
+  let (code, accesses) = code_from_tx accounts empty_access_sets tx in
+  let touched = accesses with addresses updated_by fINSERT target in
   let rb = initial_rollback accounts accesses in
   let ctxt = initial_context target code F empty_return_destination F
                system_state_gas_reservoir tx in
   let st = <| contexts := [(ctxt, rb)];
               txParams := initial_tx_params chainId prevHashes blk tx 0
                              system_state_gas_reservoir;
-              rollback := rb; originalAccounts := accounts; msdomain := dom |> in
+              rollback := rb; originalAccounts := accounts; msdomain := dom;
+              touched := touched |> in
   let check_domain = do
     domain_check (INL target)
       (λd. fIN target d.addresses)
@@ -2517,7 +2552,7 @@ Definition run_system_transaction_def:
                       if e = NONE then
                         process_deletions s.rollback.toDelete s.rollback.accounts
                       else accounts,
-                      s.msdomain)
+                      s.msdomain, s.touched)
             | _ => NONE)
        | _ => NONE)
   | _ => NONE
@@ -2632,18 +2667,19 @@ End
 
 Definition run_general_purpose_requests_def:
   run_general_purpose_requests dom chainId prevHashes blk accounts [] =
-    SOME (accounts, [], dom) ∧
+    SOME (accounts, [], dom, empty_access_sets) ∧
   run_general_purpose_requests dom chainId prevHashes blk accounts
                                ((ty, target) :: rest) =
   case run_system_transaction T dom chainId prevHashes blk accounts target [] of
     NONE => NONE
-  | SOME (data, accounts, dom') =>
+  | SOME (data, accounts, dom', touched) =>
     case run_general_purpose_requests dom' chainId prevHashes blk accounts
                                         rest of
       NONE => NONE
-    | SOME (accounts, requests, dom'') =>
+    | SOME (accounts, requests, dom'', restTouched) =>
       SOME (accounts, if NULL data then requests
-                      else (ty :: data) :: requests, dom'')
+                      else (ty :: data) :: requests, dom'',
+            union_access_sets touched restTouched)
 End
 
 Definition read_withdrawal_request_def:
@@ -2797,27 +2833,31 @@ Definition run_block_def:
   OPTION_BIND
     (run_system_transaction F dom chainId prevHashes b accounts
        beacon_roots_address (word_to_bytes b.parentBeaconBlockRoot T))
-  (λ(_, a, dom).
+  (λ(_, a, dom, beaconTouched).
   OPTION_BIND
     (run_system_transaction F dom chainId prevHashes b a
        history_storage_address (word_to_bytes parent.hash T))
-  (λ(_, a, dom).
+  (λ(_, a, dom, historyTouched).
+  let preStep = <| touched := union_access_sets beaconTouched historyTouched;
+                   beforeAccounts := accounts; afterAccounts := a |> in
   OPTION_BIND (
     FOLDL
       (λx tx.
-         OPTION_BIND x (λ(ls, a, dom).
+         OPTION_BIND x (λ(ls, beforeTx, dom, steps).
            if MIN tx_max_gas_limit tx.gasLimit >
                 b.gasLimit - SUM (MAP (λr. r.executionGasUsed) ls) ∨
               tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) ls) ∨
               (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
                 < b.baseFeePerGas
            then NONE else
-           OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
-           run_transaction dom F chainId prevHashes b a tx))
-      (SOME ([], a, dom))
+           OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain,
+             <| touched := r.touched; beforeAccounts := beforeTx;
+                afterAccounts := a |> :: steps)) $
+           run_transaction dom F chainId prevHashes b beforeTx tx))
+      (SOME ([], a, dom, [preStep]))
       b.transactions )
-  (λ(rs, a, d).
-    OPTION_BIND (process_withdrawals b.withdrawals (a, d)) (λ(a, d).
+  (λ(rs, beforePost, d, steps).
+    OPTION_BIND (process_withdrawals b.withdrawals (beforePost, d)) (λ(a, d).
     let all_logs = FLAT (MAP (λr. r.logs) rs) in
     OPTION_BIND (extract_deposit_requests all_logs) (λdeposits.
       (* EIP-7685: the withdrawals are credited before the request contracts
@@ -2826,10 +2866,16 @@ Definition run_block_def:
       OPTION_BIND
         (run_general_purpose_requests d chainId prevHashes b a
                                       general_purpose_requests)
-        (λ(a, requests, d).
+        (λ(a, requests, d, requestTouched).
           let requests = if NULL deposits then requests
                          else (0x00w :: FLAT deposits) :: requests in
-          if block_invalid rs requests b then NONE
+          let withdrawalTouched = empty_access_sets with addresses :=
+            fset_ABS (MAP (λw. w.withdrawalAddress) b.withdrawals) in
+          let postStep =
+            <| touched := union_access_sets withdrawalTouched requestTouched;
+               beforeAccounts := beforePost; afterAccounts := a |> in
+          if block_invalid rs requests b ∨
+             block_access_list_invalid (REVERSE (postStep :: steps)) b then NONE
           else SOME (rs, a, d)))))))
 End
 
