@@ -537,15 +537,23 @@ End
 
 (* Mark the state gas spent so far as non-refillable: the reservoir level
    becomes the frame's new baseline and the spill so far is committed. *)
-Definition commit_state_gas_def:
+Definition commit_state_gas_context_def:
+  commit_state_gas_context ctxt =
+    ctxt with <|
+      stateGasCommitted updated_by ($+ ctxt.stateGasSpilled);
+      stateGasBaseline := ctxt.stateGasLeft;
+      stateGasSpilled := 0 |>
+End
+
+Definition commit_state_gas_via_context_def:
   commit_state_gas = do
     context <- get_current_context;
-    set_current_context $ context with <|
-      stateGasCommitted updated_by ($+ context.stateGasSpilled);
-      stateGasBaseline := context.stateGasLeft;
-      stateGasSpilled := 0 |>
+    set_current_context (commit_state_gas_context context)
   od
 End
+
+Theorem commit_state_gas_def =
+  REWRITE_RULE[commit_state_gas_context_def] commit_state_gas_via_context_def;
 
 (* Undo a commit: used when the state a commit protected is rolled back
    too, so every state charge refills, committed or not. *)
@@ -695,6 +703,13 @@ Definition apply_authorization_charges_def:
                 else NONE)
      of NONE => NONE
       | SOME ctxt' => apply_authorization_charges cs ctxt')
+End
+
+Definition apply_and_commit_authorization_charges_def:
+  apply_and_commit_authorization_charges [] ctxt = SOME ctxt ∧
+  apply_and_commit_authorization_charges (charge::charges) ctxt =
+    OPTION_MAP commit_state_gas_context
+      (apply_authorization_charges (charge::charges) ctxt)
 End
 
 Definition pop_stack_def:
@@ -2417,6 +2432,21 @@ Definition preparation_failure_touches_def:
     | SOME ctxt' => preparation_failure_touches callee steps ctxt' touched
 End
 
+(* A preparation failure retains only the upfront nonce and fee updates.
+   Exhaust the original execution grant and leave its reservoir intact. *)
+Definition settle_preparation_failure_def:
+  settle_preparation_failure chainId blk tx preAuthAccounts s (ctxt, rb) error =
+    let callee = ctxt.msgParams.callee in
+    let paidWrites = authorization_paid_writes tx callee in
+    let steps = authorization_access_steps chainId paidWrites preAuthAccounts
+      tx.authorizationList preAuthAccounts paidWrites fEMPTY in
+    let touched = preparation_failure_touches callee steps ctxt
+      (transaction_settlement_touches blk.coinBase tx.from) in
+    post_transaction_accounting blk tx (SOME error) preAuthAccounts
+      (s with <| touched := touched; contexts := [
+        (ctxt with gasUsed := ctxt.msgParams.gasLimit, rb)] |>)
+End
+
 Definition run_create_def:
   run_create dom static chainId prevHashes blk accounts tx =
   case initial_state dom static chainId prevHashes blk accounts tx of
@@ -2425,89 +2455,48 @@ Definition run_create_def:
     let crb = HD s.contexts in
     let ctxt = FST crb in
     let calleeAddress = ctxt.msgParams.callee in
-    (* EIP-8037: the state a preparation failure settles from -- the
-       transaction's own pre-transaction updates (the sender's nonce and the
-       fee) applied, and nothing else.  The charges below are decided by the
-       account at transaction start, `accounts`, which is the parameter. *)
     let rbAccounts = s.rollback.accounts in
-    (* Charge top-level delegation after the authorizations, using the
-       access set before warming the delegated code address. *)
     let preAuthAccounts =
           THE $ pre_transaction_updates accounts
                   (base_fee_per_blob_gas blk.excessBlobGas) tx in
     let (authCharges, delegationCharges) =
       authorization_and_delegation_charges chainId blk accounts tx in
-    (case apply_authorization_charges (authCharges ++ delegationCharges) ctxt of
-     | NONE =>
-       let paidWrites = authorization_paid_writes tx calleeAddress in
-       let steps = authorization_access_steps chainId
-         paidWrites preAuthAccounts
-         tx.authorizationList preAuthAccounts paidWrites fEMPTY in
-       let touched = preparation_failure_touches calleeAddress steps ctxt
-         (transaction_settlement_touches blk.coinBase tx.from) in
-       INL $ post_transaction_accounting blk tx (SOME OutOfGas)
-         preAuthAccounts
-         (s with <| touched := touched; contexts := [
-           (ctxt with <| gasUsed := ctxt.msgParams.gasLimit;
-                         stateGasLeft := ctxt.stateGasBaseline;
-                         stateGasSpilled := 0 |>, SND crb)] |>)
-     | SOME ctxt =>
-    if IS_SOME tx.to then
-      (* EIP-8037: a value transfer to an account that is not alive creates
-         it, and the top frame pays for that out of its own meter before it
-         is entered.  EELS charges the same at `create_evm`. *)
-      let charge = if 0 < tx.value ∧
-                       account_empty (lookup_account calleeAddress
-                                        s.rollback.accounts)
-                    then new_account_state_gas else 0 in
-      (case charge_state_gas_context ctxt charge of
-       | NONE => INL $ post_transaction_accounting blk tx (SOME OutOfGas)
-                        rbAccounts
-                        (s with contexts := [
-                          (ctxt with gasUsed := ctxt.msgParams.gasLimit,
-                           SND crb)])
-       | SOME ctxt' =>
-      INR $ (s.rollback.accounts, s with <|
-          contexts := [(ctxt', SND crb)];
-          rollback updated_by
-                                   (λr. r with accounts updated_by
-             transfer_value tx.from calleeAddress tx.value) |>,
+    (* Only authorization state gas survives a failure after dispatch. *)
+    case apply_and_commit_authorization_charges authCharges ctxt of
+    | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+    | SOME authorized =>
+      if IS_SOME tx.to then
+        let charge =
+          if 0 < tx.value ∧ account_empty (lookup_account calleeAddress rbAccounts)
+          then new_account_state_gas else 0 in
+        (* Charge creation before resolving and reading delegated code. *)
+        (case OPTION_BIND (charge_state_gas_context authorized charge)
+                          (apply_authorization_charges delegationCharges) of
+         | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+         | SOME entry =>
+           INR $ (rbAccounts, s with <|
+             contexts := [(entry, SND crb)];
+             rollback updated_by (λr. r with accounts updated_by
+               transfer_value tx.from calleeAddress tx.value) |>,
              if fIN calleeAddress precompile_addresses
              then SOME calleeAddress else NONE))
-    else
-      let callee = lookup_account calleeAddress rbAccounts in
-      if account_already_created callee then
-        INL $ post_transaction_accounting blk tx (SOME AddressCollision)
-              rbAccounts
-              (s with contexts := [
-                (ctxt with gasUsed := ctxt.msgParams.gasLimit,
-                 SND crb)
-               ])
+      else if account_already_created (lookup_account calleeAddress rbAccounts) then
+        INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb AddressCollision)
       else
-        (* EIP-8037: the created account's state gas, decided by the account
-           at transaction start the way EELS's `get_pre_state_account` reads
-           it.  A creation whose charge cannot be covered forfeits the
-           frame's whole grant and leaves the reservoir whole, which is the
-           state `ctxt` is already in. *)
         let charge = if account_empty (lookup_account calleeAddress accounts)
-                       then new_account_state_gas else 0 in
-        (case charge_state_gas_context ctxt charge of
-         | NONE => INL $ post_transaction_accounting blk tx (SOME OutOfGas)
-                          rbAccounts
-                          (s with contexts := [
-                            (ctxt with gasUsed := ctxt.msgParams.gasLimit,
-                             SND crb)])
-         | SOME ctxt' =>
-        INR $ (rbAccounts, s with <|
-            contexts := [(ctxt', SND crb)];
-            rollback updated_by (λr. r with accounts updated_by (
-              transfer_value tx.from calleeAddress tx.value o
-              increment_nonce calleeAddress o
-              clear_storage calleeAddress
-            ));
-            originalAccounts :=
-              update_account calleeAddress empty_account_state s.originalAccounts
-            |>, NONE)))
+                     then new_account_state_gas else 0 in
+        (case charge_state_gas_context authorized charge of
+         | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+         | SOME entry =>
+           INR $ (rbAccounts, s with <|
+             contexts := [(entry, SND crb)];
+             rollback updated_by (λr. r with accounts updated_by (
+               transfer_value tx.from calleeAddress tx.value o
+               increment_nonce calleeAddress o
+               clear_storage calleeAddress));
+             originalAccounts :=
+               update_account calleeAddress empty_account_state s.originalAccounts
+           |>, NONE))
 End
 
 Definition run_transaction_def:

@@ -2685,8 +2685,9 @@ Theorem run_create_call_with_charges:
   ¬fIN callee precompile_addresses ∧
   authorization_and_delegation_charges chainId blk accounts tx =
     (authCharges, delegationCharges) ∧
-  apply_authorization_charges (authCharges ++ delegationCharges)
-    (FST (HD s.contexts)) = SOME ctxt ∧
+  apply_and_commit_authorization_charges authCharges
+    (FST (HD s.contexts)) = SOME authorized ∧
+  apply_authorization_charges delegationCharges authorized = SOME ctxt ∧
   ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts))
   ⇒
   run_create dom static chainId prevHashes blk accounts tx =
@@ -2698,7 +2699,7 @@ Theorem run_create_call_with_charges:
 Proof
   rw[run_create_def]
   \\ imp_res_tac initial_state_callee
-  \\ gvs[charge_state_gas_context_def]
+  \\ gvs[charge_state_gas_context_def, optionTheory.OPTION_BIND_eq_case]
 QED
 
 Theorem run_create_call:
@@ -2716,7 +2717,9 @@ Theorem run_create_call:
              NONE))
 Proof
   strip_tac
-  \\ `apply_authorization_charges ([] ++ []) (FST (HD s.contexts)) =
+  \\ `apply_and_commit_authorization_charges [] (FST (HD s.contexts)) =
+       SOME (FST (HD s.contexts))` by simp[apply_and_commit_authorization_charges_def]
+  \\ `apply_authorization_charges [] (FST (HD s.contexts)) =
        SOME (FST (HD s.contexts))` by simp[apply_authorization_charges_def]
   \\ drule_all_then mp_tac run_create_call_with_charges
   \\ imp_res_tac initial_state_contexts_length
@@ -2805,10 +2808,9 @@ Proof
   \\ disch_then (qspec_then `addr` strip_assume_tac)
   \\ `lookup_account addr postAuthAccounts = lookup_account addr accounts'`
   by (drule process_authorizations_contract \\ simp[])
-  \\ gvs[apply_intrinsic_cost_def, initial_context_def,
-         initial_msg_params_def, code_from_tx_def, get_delegate_def,
-         callee_from_tx_to_def, initial_rollback_def,
-         initial_tx_params_def,
+  \\ gvs[initial_rollback_def, initial_tx_params_def, callee_from_tx_to_def]
+  \\ gvs[code_from_tx_def, get_delegate_def]
+  \\ gvs[apply_intrinsic_cost_def, initial_context_def, initial_msg_params_def,
          empty_return_destination_def, is_code_dest_def]
 QED
 

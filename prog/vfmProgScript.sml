@@ -828,54 +828,6 @@ Proof
   \\ rw[callee_from_tx_to_def]
 QED
 
-(* The frame returned to a bytecode call includes any authorization and
-   delegated-code access charges. This equation covers calls with no extra
-   state gas charge for creating the recipient. *)
-Theorem run_create_call_with_charges:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx =
-    (authCharges, delegationCharges) ∧
-  apply_authorization_charges (authCharges ++ delegationCharges)
-    (FST (HD s.contexts)) = SOME ctxt ∧
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts))
-  ⇒
-  run_create dom static chainId prevHashes blk accounts tx =
-  SOME (INR (s.rollback.accounts,
-             s with <| contexts := [(ctxt, SND (HD s.contexts))];
-                       rollback updated_by (λr. r with accounts updated_by
-                         transfer_value tx.from callee tx.value) |>,
-             NONE))
-Proof
-  rw[run_create_def]
-  \\ imp_res_tac initial_state_callee
-  \\ gvs[charge_state_gas_context_def]
-QED
-
-Theorem run_create_call:
-  initial_state dom static chainId prevHashes blk accounts tx = SOME s ∧
-  tx.to = SOME callee ∧
-  ¬fIN callee precompile_addresses ∧
-  authorization_and_delegation_charges chainId blk accounts tx = ([], []) ∧
-  ¬(0 < tx.value ∧ account_empty (lookup_account callee s.rollback.accounts))
-  ⇒
-  run_create dom static chainId prevHashes blk accounts tx =
-  SOME (INR (s.rollback.accounts,
-             s with rollback updated_by
-               (λr. r with accounts updated_by
-                  transfer_value tx.from callee tx.value),
-             NONE))
-Proof
-  strip_tac
-  \\ `apply_authorization_charges ([] ++ []) (FST (HD s.contexts)) =
-       SOME (FST (HD s.contexts))` by simp[apply_authorization_charges_def]
-  \\ drule_all_then mp_tac run_create_call_with_charges
-  \\ imp_res_tac initial_state_contexts_length
-  \\ Cases_on `s.contexts` \\ gvs[LENGTH_NIL]
-  \\ Cases_on `h` \\ gvs[execution_state_component_equality]
-QED
-
 (* The transaction prelude leaves a contract's code and storage alone *)
 Theorem process_authorization_contract:
   process_authorization c paid preAccs auth (accs, acc, pw, ds, ch) =
@@ -1251,7 +1203,7 @@ Proof
   >> simp[run_create_def]
   >> Cases_on `authorization_and_delegation_charges chainId blk accounts tx`
   >> simp[]
-  >> Cases_on `apply_authorization_charges (q ++ r) (FST (HD x.contexts))`
+  >> Cases_on `apply_and_commit_authorization_charges q (FST (HD x.contexts))`
   >> simp[]
   >> Cases_on `tx.to` >> simp[]
   >> rpt (CASE_TAC >> gvs[])

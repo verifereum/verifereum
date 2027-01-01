@@ -1259,6 +1259,12 @@ QED
 
 val () = cv_auto_trans preparation_failure_touches_def;
 
+val () = cv_auto_trans settle_preparation_failure_def;
+
+val () = cv_auto_trans commit_state_gas_context_def;
+
+val () = cv_auto_trans apply_and_commit_authorization_charges_def;
+
 val run_create_pre_def = run_create_def
   |> SIMP_RULE std_ss [o_DEF]
   |> cv_auto_trans_pre "run_create_pre";
