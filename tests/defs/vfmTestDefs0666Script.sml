@@ -1,5 +1,5 @@
 Theory vfmTestDefs0666[no_sig_docs]
 Libs vfmTestAuxLib vfmTestDefLib
-val () = holbuild_extra_deps ["../fixtures/blockchain_tests/for_osaka/ported_static/stEIP4844_blobtransactions/create_blobhash_tx/create_blobhash_tx.json"];
-val tests = json_path_to_tests (vfmTestAuxLib.fixtures_path "blockchain_tests/for_osaka/ported_static/stEIP4844_blobtransactions/create_blobhash_tx/create_blobhash_tx.json");
+val () = holbuild_extra_deps ["../fixtures/blockchain_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/state_gas_reservoir/top_frame_new_account_charge_split_across_reservoir.json"];
+val tests = json_path_to_tests (vfmTestAuxLib.fixtures_path "blockchain_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/state_gas_reservoir/top_frame_new_account_charge_split_across_reservoir.json");
 val defs = mapi (define_test "0666") tests;

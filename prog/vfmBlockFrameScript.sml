@@ -21,10 +21,28 @@ Triviality run_transaction_system_code:
 Proof
   strip_tac >>
   `!a. MEM a [beacon_roots_address; history_storage_address;
-              withdrawal_request_contract; consolidation_request_contract] ==>
+              withdrawal_request_contract; consolidation_request_contract;
+              builder_deposit_request_contract; builder_exit_request_contract] ==>
        (lookup_account a accs').code = (lookup_account a accs).code` by
-    (rpt strip_tac >> drule_all system_code_ok_lookup >> strip_tac >>
-     drule canonical_system_code_installed >> strip_tac >>
+    (rpt strip_tac >>
+     `(lookup_account a accs).code <> []` by
+       (Cases_on `MEM a [beacon_roots_address; history_storage_address;
+                           withdrawal_request_contract;
+                           consolidation_request_contract]`
+        >- (drule_all system_code_ok_lookup >> strip_tac >>
+            drule canonical_system_code_installed >> simp[]) >>
+        `a = builder_deposit_request_contract \/
+         a = builder_exit_request_contract` by fs[] >>
+        gvs[system_code_ok_def]) >>
+     `~is_delegation (lookup_account a accs).code` by
+       (Cases_on `MEM a [beacon_roots_address; history_storage_address;
+                           withdrawal_request_contract;
+                           consolidation_request_contract]`
+        >- (drule_all system_code_ok_lookup >> strip_tac >>
+            drule canonical_system_code_installed >> simp[]) >>
+        `a = builder_deposit_request_contract \/
+         a = builder_exit_request_contract` by fs[] >>
+        gvs[system_code_ok_def, vfmContextTheory.is_delegation_def]) >>
      drule_all run_transaction_preserves_installed_code >> simp[]) >>
   fs[system_code_ok_def]
 QED

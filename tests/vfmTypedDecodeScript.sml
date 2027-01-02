@@ -64,7 +64,8 @@ Definition typed_test_header_def:
      rlp_number 100000; rlp_number 0; rlp_number 1; RLPB [];
      RLPB (REPLICATE 32 0w); RLPB (REPLICATE 8 0w);
      rlp_number 1; RLPB (REPLICATE 32 0w); rlp_number 0;
-     rlp_number 0; RLPB (REPLICATE 32 0w); RLPB (REPLICATE 32 0w)]
+     rlp_number 0; RLPB (REPLICATE 32 0w); RLPB (REPLICATE 32 0w);
+     RLPB (REPLICATE 32 0w); rlp_number 0]
 End
 val () = cv_auto_trans $ REWRITE_RULE [GSYM byteTheory.word_to_bytes_be_def]
   typed_test_header_def;

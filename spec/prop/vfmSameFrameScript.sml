@@ -152,6 +152,30 @@ Definition same_frame_rel_def:
     (FST (HD s.contexts)).subRefund ≤ (FST (HD s'.contexts)).subRefund
 End
 
+Theorem handle_exception_same_frame_counterexample:
+  !s c rb.
+    let s0 = s with contexts := [(c with addRefund := 1, rb)] in
+    let out = handle_exception (SOME Reverted) s0 in
+      s0.contexts <> [] /\
+      LENGTH (SND out).contexts = LENGTH s0.contexts /\
+      ~same_frame_rel s0 (SND out)
+Proof
+  simp[handle_exception_def, restore_state_gas_def, bind_def,
+       ignore_bind_def, get_current_context_def, set_current_context_def,
+       return_def, get_num_contexts_def, reraise_def, same_frame_rel_def]
+QED
+
+Theorem restore_state_gas_refund_counterexample:
+  !s c rb.
+    ~same_frame_rel (s with contexts := [(c with addRefund := 1, rb)])
+      (SND (restore_state_gas
+        (s with contexts := [(c with addRefund := 1, rb)])))
+Proof
+  simp[restore_state_gas_def, bind_def, ignore_bind_def,
+       get_current_context_def, set_current_context_def, return_def,
+       same_frame_rel_def]
+QED
+
 (* ================================================================ *)
 (* Reflexivity.                                                      *)
 (* ================================================================ *)
@@ -314,6 +338,24 @@ QED
 (* ================================================================ *)
 
 (* ---------------- Group A: state-unchanged primitives ----------- *)
+
+(* A shared tactic: unfold to a form where the result state equals the
+   input state (or a trivial variant), then close by reflexivity. *)
+val psf_refl_tac =
+  rw[preserves_same_frame_def]
+  \\ gvs[return_def, fail_def, reraise_def, assert_def,
+         finish_def, revert_def,
+         get_current_context_def, get_num_contexts_def,
+         get_tx_params_def, get_accounts_def, get_rollback_def,
+         get_tStorage_def, get_gas_left_def, get_callee_def,
+         get_caller_def, get_value_def, get_static_def,
+         get_output_to_def, get_return_data_def, get_code_def,
+         get_current_code_def, get_call_data_def,
+         get_return_data_check_def, read_memory_def,
+         memory_expansion_info_def,
+         get_original_def, bind_def, ignore_bind_def]
+  \\ gvs[AllCaseEqs()]
+  \\ irule same_frame_rel_refl \\ simp[];
 
 Theorem preserves_same_frame_pure[simp]:
     preserves_same_frame (return x)
@@ -647,6 +689,78 @@ Proof
   >- ( rw[subdomain_def, toSet_fINSERT, SUBSET_DEF] )
 QED
 
+Theorem restore_state_gas_same_frame_iff:
+  s.contexts <> [] ==>
+  (same_frame_rel s (SND (restore_state_gas s)) <=>
+   (FST (HD s.contexts)).addRefund = 0 /\
+   (FST (HD s.contexts)).subRefund = 0)
+Proof
+  Cases_on `s.contexts` >> simp[] >> PairCases_on `h` >>
+  simp[restore_state_gas_def, bind_def, ignore_bind_def,
+       get_current_context_def, set_current_context_def, return_def,
+       same_frame_rel_def, callee_local_changes_def]
+QED
+
+Theorem preserves_same_frame_state_gas_meter[simp]:
+  preserves_same_frame get_state_gas_left /\
+  preserves_same_frame (charge_state_gas n) /\
+  preserves_same_frame (credit_state_gas_refund n) /\
+  (!s. s.contexts <> [] /\ (FST (HD s.contexts)).addRefund = 0 /\
+       (FST (HD s.contexts)).subRefund = 0 ==>
+       same_frame_rel s (SND (restore_state_gas s))) /\
+  preserves_same_frame commit_state_gas /\
+  preserves_same_frame (restore_state_gas_to_entry sg) /\
+  preserves_same_frame repay_state_gas_spill /\
+  preserves_same_frame forfeit_remaining_gas /\
+  preserves_same_frame withhold_create_gas /\
+  preserves_same_frame drain_state_gas_reservoir /\
+  preserves_same_frame (restore_child_gas gas reservoir)
+Proof
+  rpt conj_tac
+  >- (rw[get_state_gas_left_def] >> irule preserves_same_frame_bind >> simp[])
+  >- (rw[preserves_same_frame_def] >>
+      Cases_on `s.contexts` >- gvs[] >> PairCases_on `h` >>
+      gvs[charge_state_gas_def, get_current_context_def, bind_def, return_def] >>
+      Cases_on `n <= h0.stateGasLeft`
+      >- gvs[set_current_context_def, return_def, same_frame_rel_def,
+             callee_local_changes_def] >>
+      Cases_on `n <= h0.stateGasLeft + (h0.msgParams.gasLimit - h0.gasUsed)`
+      >- (gvs[set_current_context_def, get_current_context_def, consume_gas_def,
+              bind_def, ignore_bind_def, assert_def, return_def, fail_def,
+              AllCaseEqs()] >>
+          gvs[same_frame_rel_def, callee_local_changes_def]) >>
+      gvs[fail_def, same_frame_rel_refl])
+  >- (rewrite_tac[credit_state_gas_refund_def] >> psf_head_tac)
+  >- (simp[restore_state_gas_same_frame_iff])
+  >- (rewrite_tac[commit_state_gas_def] >> psf_head_tac)
+  >- (rewrite_tac[restore_state_gas_to_entry_def] >> psf_head_tac)
+  >- (rewrite_tac[repay_state_gas_spill_def, repay_state_gas_spill_context_def] >> psf_head_tac)
+  >- (rw[forfeit_remaining_gas_def] >> irule preserves_same_frame_bind >> simp[])
+  >- (rw[withhold_create_gas_def] >> irule preserves_same_frame_bind >> simp[] >>
+      irule preserves_same_frame_ignore_bind >> simp[])
+  >- (rewrite_tac[drain_state_gas_reservoir_def] >> psf_head_tac)
+  >> (rewrite_tac[restore_child_gas_def] >> psf_head_tac)
+QED
+
+(* EIP-8037: the account-creation charge and its refund are the state-gas
+   meter leaf gated by a flag, so they preserve the frame whichever way the
+   flag falls; and the create that aborts before entering its child only
+   pushes the zero and steps the pc. *)
+Theorem preserves_same_frame_new_account_charge[simp]:
+  preserves_same_frame (charge_new_account charged) /\
+  preserves_same_frame (credit_new_account charged)
+Proof
+  Cases_on `charged`
+  >> rw[charge_new_account_def, credit_new_account_def,
+        preserves_same_frame_state_gas_meter]
+QED
+
+Theorem preserves_same_frame_abort_create[simp]:
+  preserves_same_frame abort_create
+Proof
+  rw[abort_create_def]
+QED
+
 (* ================================================================ *)
 (* Pass A: Compound-helper `preserves_same_frame` lemmas.            *)
 (*                                                                   *)
@@ -715,8 +829,14 @@ Theorem preserves_same_frame_step_sstore_gas_consumption[simp]:
   preserves_same_frame (step_sstore_gas_consumption a k v)
 Proof
   rw[step_sstore_gas_consumption_def] >>
-  irule preserves_same_frame_bind >> rw[] >>
-  irule preserves_same_frame_ignore_bind >> rw[]
+  irule preserves_same_frame_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_ignore_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_ignore_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_ignore_bind >> rw[preserves_same_frame_state_gas_meter] >>
+  irule preserves_same_frame_ignore_bind >> rw[preserves_same_frame_state_gas_meter]
 QED
 
 (* `preserves_same_frame (step_sstore transient)` and the SSTORE/TSTORE
@@ -849,6 +969,41 @@ Proof
   rw[step_dup_def]
   \\ rpt (irule preserves_same_frame_bind \\ rw[])
   \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
+QED
+
+Theorem preserves_same_frame_step_dupn[simp]:
+  preserves_same_frame step_dupn
+Proof
+  rw[step_dupn_def]
+  \\ rpt (irule preserves_same_frame_bind \\ rw[])
+  \\ rpt (irule preserves_same_frame_ignore_bind \\ rw[])
+  \\ psf_refl_tac
+QED
+
+Theorem preserves_same_frame_step_swapn[simp]:
+  preserves_same_frame step_swapn
+Proof
+  rw[step_swapn_def]
+  \\ irule preserves_same_frame_ignore_bind >> rw[]
+  \\ rw[preserves_same_frame_def, set_current_context_def, return_def,
+        fail_def, bind_def, ignore_bind_def, assert_def,
+        get_current_context_def, code_byte_def]
+  \\ gvs[AllCaseEqs()]
+  \\ Cases_on `s.contexts` \\ gvs[]
+  \\ rw[same_frame_rel_def, callee_local_changes_def]
+QED
+
+Theorem preserves_same_frame_step_exchange[simp]:
+  preserves_same_frame step_exchange
+Proof
+  rw[step_exchange_def]
+  \\ irule preserves_same_frame_ignore_bind >> rw[]
+  \\ rw[preserves_same_frame_def, set_current_context_def, return_def,
+        fail_def, bind_def, ignore_bind_def, assert_def,
+        get_current_context_def, code_byte_def, exchange_stack_def]
+  \\ gvs[AllCaseEqs()]
+  \\ Cases_on `s.contexts` \\ gvs[]
+  \\ rw[same_frame_rel_def, callee_local_changes_def]
 QED
 
 Theorem preserves_same_frame_step_swap[simp]:
@@ -1314,9 +1469,11 @@ Proof
   \\ qexists_tac `λx s. T`
   \\ simp[] \\ gen_tac
   \\ irule psf_bind_get_callee
-  \\ rw[] >>
+  \\ rw[] >> (
     qmatch_goalsub_abbrev_tac`psf pcont` >>
-    irule psf_ignore_bind >> rw[] >>
+    irule psf_ignore_bind >>
+    reverse conj_tac >- (irule preserves_same_frame_imp_psf >>
+      simp[preserves_same_frame_step_sstore_gas_consumption]) >>
     qexists_tac`pcont` >> (rw[] >-
     metis_tac[psf_preserves_head_callee, preserves_same_frame_imp_psf,
               preserves_same_frame_consume_gas,
@@ -1330,7 +1487,7 @@ Proof
             \\ qexists_tac`K T` >> rw[] )) >>
     rw[Abbr`pcont`] >>
     (irule psf_write_transient_storage ORELSE
-     irule psf_write_storage)
+     irule psf_write_storage))
 QED
 
 Theorem preserves_same_frame_step_sstore[simp]:
@@ -1406,6 +1563,83 @@ QED
 (* ================================================================ *)
 (* Utility: preserves_same_frame / cp imply length preservation.     *)
 (* ================================================================ *)
+
+Definition zero_head_refunds_def:
+  zero_head_refunds s =
+    s with contexts :=
+      (FST (HD s.contexts) with <|addRefund := 0; subRefund := 0|>,
+       SND (HD s.contexts)) :: TL s.contexts
+End
+
+Theorem zero_head_refunds_projections:
+  s.contexts <> [] ==>
+  LENGTH (zero_head_refunds s).contexts = LENGTH s.contexts /\
+  TL (zero_head_refunds s).contexts = TL s.contexts /\
+  SND (HD (zero_head_refunds s).contexts) = SND (HD s.contexts) /\
+  (FST (HD (zero_head_refunds s).contexts)).msgParams =
+    (FST (HD s.contexts)).msgParams /\
+  (FST (HD (zero_head_refunds s).contexts)).logs =
+    (FST (HD s.contexts)).logs /\
+  (FST (HD (zero_head_refunds s).contexts)).gasUsed =
+    (FST (HD s.contexts)).gasUsed /\
+  (zero_head_refunds s).rollback = s.rollback /\
+  (zero_head_refunds s).txParams = s.txParams /\
+  (zero_head_refunds s).originalAccounts = s.originalAccounts /\
+  (zero_head_refunds s).msdomain = s.msdomain
+Proof
+  Cases_on `s.contexts` >> simp[zero_head_refunds_def]
+QED
+
+Theorem zero_head_refunds_idempotent:
+  zero_head_refunds (zero_head_refunds s) = zero_head_refunds s
+Proof
+  simp[zero_head_refunds_def]
+QED
+
+Theorem same_frame_rel_zero_head_refunds_refl:
+  s.contexts <> [] ==> same_frame_rel (zero_head_refunds s) s
+Proof
+  Cases_on `s.contexts` >> simp[zero_head_refunds_def, same_frame_rel_def]
+QED
+
+Theorem same_frame_rel_zero_head_refunds_weaken:
+  same_frame_rel s t ==> same_frame_rel (zero_head_refunds s) t
+Proof
+  strip_tac >> irule same_frame_rel_trans >> qexists `s` >>
+  simp[] >> irule same_frame_rel_zero_head_refunds_refl >>
+  gvs[same_frame_rel_def]
+QED
+
+Theorem same_frame_rel_zero_head_refunds_target:
+  s.contexts <> [] /\ same_frame_rel (zero_head_refunds s) t ==>
+  same_frame_rel (zero_head_refunds s) (zero_head_refunds t)
+Proof
+  Cases_on `s.contexts` >> Cases_on `t.contexts` >>
+  simp[zero_head_refunds_def, same_frame_rel_def]
+QED
+
+Theorem same_frame_rel_zero_head_refunds_trans:
+  s.contexts <> [] /\ same_frame_rel (zero_head_refunds s) t /\
+  same_frame_rel (zero_head_refunds t) u ==>
+  same_frame_rel (zero_head_refunds s) u
+Proof
+  metis_tac[same_frame_rel_zero_head_refunds_target, same_frame_rel_trans]
+QED
+
+Theorem outputTo_consistent_zero_head_refunds:
+  s.contexts <> [] ==>
+  (outputTo_consistent (zero_head_refunds s) <=> outputTo_consistent s)
+Proof
+  Cases_on `s.contexts` >> simp[zero_head_refunds_def, outputTo_consistent_def]
+QED
+
+Theorem same_frame_rel_zero_head_refunds_outputTo_consistent:
+  s.contexts <> [] /\ outputTo_consistent s /\
+  same_frame_rel (zero_head_refunds s) t ==> outputTo_consistent t
+Proof
+  metis_tac[outputTo_consistent_zero_head_refunds,
+            same_frame_rel_preserves_outputTo_consistent]
+QED
 
 Theorem cp_imp_length_contexts_preserved:
   cp m /\ m s = (r,s') /\ s.contexts <> []
@@ -1490,25 +1724,6 @@ Proof
   \\ Cases_on `s.contexts` \\ gvs[]
 QED
 
-(* update_account at the callee with a new account agreeing with the
-   current callee account on storage, code, and nonce. Safe under
-   the weakened relation. *)
-Theorem psf_update_accounts_callee_balance_only:
-  psf (λs. senderAddr = (FST (HD s.contexts)).msgParams.callee ∧
-           newAccount.storage =
-             (lookup_account senderAddr s.rollback.accounts).storage ∧
-           newAccount.code =
-             (lookup_account senderAddr s.rollback.accounts).code ∧
-           newAccount.nonce =
-             (lookup_account senderAddr s.rollback.accounts).nonce)
-      (update_accounts (update_account senderAddr newAccount))
-Proof
-  rw[psf_def, update_accounts_def, return_def]
-  \\ rw[same_frame_rel_def, callee_local_changes_def,
-        lookup_account_def, update_account_def, APPLY_UPDATE_THM]
-  \\ rw[] \\ gvs[lookup_account_def]
-QED
-
 (* ---------------- psf step_self_destruct ----------------------- *)
 
 (* step_self_destruct, line by line:
@@ -1523,8 +1738,6 @@ QED
                                     -- psf_update_accounts_transfer_value
      original <- get_original;
      if account_empty originalContract then
-       update_accounts (update_account senderAddress (sender with balance := 0));
-                                    -- psf_update_accounts_callee_balance_only
        add_to_delete senderAddress  -- psf_add_to_delete
      else return ()                 -- psf_return
      finish                         -- preserves_same_frame *)
@@ -1568,6 +1781,23 @@ Proof
     >> pop_assum mp_tac >> rewrite_tac[cp_def]
     >> disch_then drule >> impl_tac >- rw[] >>
     strip_tac >> gvs[Abbr`acc`,Abbr`rbc`,Abbr`pco`] ) >>
+  (* EIP-8037: the sweep's account-creation charge, between the execution
+     gas above and the static check below; it moves the meter alone, so the
+     frame the predicate pins survives it. *)
+  irule psf_ignore_bind >>
+  simp[] >>
+  qexists_tac`pco` >> simp[] >>
+  conj_tac >- (
+    rpt gen_tac >> strip_tac
+    >> qmatch_asmsub_abbrev_tac`charge_new_account chg`
+    >> `preserves_same_frame (charge_new_account chg)` by simp[]
+    >> pop_assum mp_tac >> rewrite_tac[preserves_same_frame_def]
+    >> disch_then drule
+    >> impl_tac >- gvs[]
+    >> `cp (charge_new_account chg)` by simp[]
+    >> pop_assum mp_tac >> rewrite_tac[cp_def]
+    >> disch_then drule >> impl_tac >- rw[] >>
+    strip_tac >> gvs[Abbr`acc`,Abbr`rbc`,Abbr`pco`] ) >>
   irule psf_ignore_bind >>
   simp[] >>
   qexists_tac`pco` >> simp[] >>
@@ -1590,6 +1820,13 @@ Proof
     >> simp[transfer_value_preserves_storage,
             transfer_value_preserves_code,
             transfer_value_preserves_nonce] ) >>
+  irule psf_ignore_bind >>
+  simp[] >>
+  qexists_tac`pco` >> simp[] >>
+  conj_tac >- (
+    rpt gen_tac >> strip_tac
+    >> gvs[push_logs_def, get_current_context_def, set_current_context_def,
+           bind_def, return_def, fail_def, Abbr`pco`, Abbr`rbc`] ) >>
   irule psf_bind_get_original >>
   qx_gen_tac`original` >>
   simp[] >>
@@ -1598,19 +1835,10 @@ Proof
   TRY (qexists_tac`pco`) >> simp[return_def]
   >- (
     rpt gen_tac >> strip_tac >>
-      gvs[bind_def, ignore_bind_def, update_accounts_def, return_def,
+      gvs[bind_def, ignore_bind_def, return_def,
        add_to_delete_def, Abbr`pco`, Abbr`rbc`, Abbr`acc`,
        lookup_account_def, update_account_def, APPLY_UPDATE_THM]) >>
-  irule psf_ignore_bind >>
-  reverse conj_tac
-  >- (
-    irule psf_mono >>
-    qspecl_then[`callee`,`acc with balance := 0`]
-      mp_tac (GEN_ALL psf_update_accounts_callee_balance_only) >>
-    strip_tac >>
-    goal_assum $ drule_at Any >>
-    simp[Abbr`pco`] ) >>
-  simp[] >>
+  irule psf_mono >>
   qexists_tac`λs. T` >>
   simp[] >>
   irule psf_add_to_delete
@@ -1708,6 +1936,32 @@ QED
 Theorem preserves_same_frame_step_inst_SStore =
   CONJUNCT1 preserves_same_frame_step_inst;
 
+
+(* Amsterdam opcodes: SLOTNUM (EIP-7843), DUPN/SWAPN and EXCHANGE (EIP-8024). *)
+Theorem preserves_same_frame_step_inst_SlotNumber[simp]:
+  preserves_same_frame (step_inst SlotNumber)
+Proof
+  rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_DupN[simp]:
+  preserves_same_frame (step_inst DupN)
+Proof
+  rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_SwapN[simp]:
+  preserves_same_frame (step_inst SwapN)
+Proof
+  rw[step_inst_def]
+QED
+
+Theorem preserves_same_frame_step_inst_Exchange[simp]:
+  preserves_same_frame (step_inst Exchange)
+Proof
+  rw[step_inst_def]
+QED
+
 Theorem preserves_same_frame_step_inst_not_call:
   ¬is_call op ⇒ preserves_same_frame (step_inst op)
 Proof
@@ -1730,8 +1984,13 @@ Proof
   >> gvs[proceed_call_def, bind_def, ignore_bind_def, AllCaseEqs(),
         get_rollback_def, read_memory_def, get_current_context_def,
         get_caller_def, get_value_def, get_static_def,
+        (* EIP-8037: the reader of the accounts that decides this child's
+           creation charge, before the reservoir and the push. *)
+        get_accounts_def,
         update_accounts_def, push_context_def, return_def,
-        fail_def, COND_RATOR]
+        fail_def, COND_RATOR, drain_state_gas_reservoir_def,
+        set_current_context_def]
+  >> Cases_on `s.contexts` >> gvs[]
   >> qmatch_asmsub_abbrev_tac`dispatch_precompiles _ sp = _`
   >> `LENGTH sp.contexts = LENGTH s.contexts + 1` by gvs[Abbr`sp`]
   >> drule_at Any (GEN_ALL psf_imp_length_contexts_preserved)
@@ -1746,9 +2005,13 @@ Proof
   strip_tac
   >> gvs[proceed_create_def, bind_def, ignore_bind_def, AllCaseEqs(),
          get_rollback_def, get_original_def, set_original_def,
+         (* EIP-8037: the reader of the accounts that decides this child's
+            creation charge, before the reservoir and the push. *)
+         get_accounts_def,
          update_accounts_def, push_context_def, return_def,
          fail_def,
-         set_last_accounts_def, LET_THM]
+         set_last_accounts_def, LET_THM, drain_state_gas_reservoir_def,
+         get_current_context_def, set_current_context_def]
   >> Cases_on`s.contexts` >> gvs[]
   >> gvs[listTheory.SNOC_APPEND]
 QED

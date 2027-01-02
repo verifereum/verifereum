@@ -457,6 +457,69 @@ Proof
   simp[Once vfmDecreasesGasTheory.run_tr_def]
 QED
 
+Theorem credit_state_gas_refund_apply[local]:
+  credit_state_gas_refund n s =
+    if s.contexts = [] then fail Impossible s
+    else (INL (), s with contexts :=
+      (FST (HD s.contexts) with
+         <|gasUsed := (FST (HD s.contexts)).gasUsed -
+                       MIN n (FST (HD s.contexts)).stateGasSpilled;
+           stateGasSpilled := (FST (HD s.contexts)).stateGasSpilled -
+                       MIN n (FST (HD s.contexts)).stateGasSpilled;
+           stateGasLeft := (FST (HD s.contexts)).stateGasLeft +
+                       (n - MIN n (FST (HD s.contexts)).stateGasSpilled)|>,
+       SND (HD s.contexts)) :: TL s.contexts)
+Proof
+  Cases_on `s.contexts`
+  >- simp[credit_state_gas_refund_def, bind_def, get_current_context_def,
+          fail_def]
+  >> rename1 `s.contexts = h::ts` >> Cases_on `h` >>
+  rename1 `s.contexts = (c,k)::cs` >>
+  simp[credit_state_gas_refund_def, bind_def,
+    get_current_context_def, set_current_context_def, return_def,
+    vfmContextTheory.context_component_equality,
+    vfmContextTheory.execution_state_component_equality, arithmeticTheory.ADD_COMM]
+QED
+
+Theorem guarded_credit_state_gas_refund_apply[local]:
+  s.contexts <> [] ==>
+  (if n = 0 then return () else credit_state_gas_refund n) s =
+    (INL (), s with contexts :=
+      (FST (HD s.contexts) with
+         <|gasUsed := (FST (HD s.contexts)).gasUsed -
+                       MIN n (FST (HD s.contexts)).stateGasSpilled;
+           stateGasSpilled := (FST (HD s.contexts)).stateGasSpilled -
+                       MIN n (FST (HD s.contexts)).stateGasSpilled;
+           stateGasLeft := (FST (HD s.contexts)).stateGasLeft +
+                       (n - MIN n (FST (HD s.contexts)).stateGasSpilled)|>,
+       SND (HD s.contexts)) :: TL s.contexts)
+Proof
+  strip_tac >> Cases_on `s.contexts` >> gvs[] >>
+  Cases_on `h` >> gvs[] >>
+  Cases_on `n = 0`
+  >- simp[return_def, arithmeticTheory.MIN_DEF,
+          vfmContextTheory.context_component_equality,
+          vfmContextTheory.execution_state_component_equality]
+  >> simp[credit_state_gas_refund_apply]
+QED
+
+Theorem charge_state_gas_no_spill_apply[local]:
+  s.contexts <> [] /\
+  n <= (FST (HD s.contexts)).stateGasLeft ==>
+  charge_state_gas n s =
+    (INL (), s with contexts :=
+      (FST (HD s.contexts) with
+         stateGasLeft := (FST (HD s.contexts)).stateGasLeft - n,
+       SND (HD s.contexts)) :: TL s.contexts)
+Proof
+  strip_tac >> Cases_on `s.contexts` >> gvs[] >>
+  Cases_on `h` >> gvs[] >>
+  simp[charge_state_gas_def, bind_def,
+    get_current_context_def, set_current_context_def, return_def,
+    vfmContextTheory.context_component_equality,
+    vfmContextTheory.execution_state_component_equality]
+QED
+
 Theorem system_sstore_run[local]:
   c.stack = key::value::ss /\ c.jumpDest = NONE /\ ~c.msgParams.static /\
   FLOOKUP c.msgParams.parsed c.pc = SOME SStore /\ s.msdomain = Collect d /\
@@ -464,16 +527,21 @@ Theorem system_sstore_run[local]:
   current = lookup_storage key (lookup_account address s.rollback.accounts).storage /\
   original = lookup_storage key (lookup_account address s.originalAccounts).storage /\
   cost = sstore_base_gas original current value +
-    zero_warm (if fIN (SK address key) s.rollback.accesses.storageKeys
-               then warm_access_cost else cold_sload_cost) /\
+    (if fIN (SK address key) s.rollback.accesses.storageKeys
+     then warm_access_cost else cold_sload_cost) /\
   (ad, su) = sstore_refund_updates original current value /\
+  sgas = sstore_state_gas original current value /\
+  srgas = sstore_state_gas_refund original current value /\
   call_stipend < c.msgParams.gasLimit - c.gasUsed /\
-  c.gasUsed + cost <= c.msgParams.gasLimit ==>
+  c.gasUsed + cost <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  sgas <= c.stateGasLeft + srgas ==>
   run (s with contexts := (c, rb)::cs) =
   run (s with <|
     contexts := (c with <|pc := c.pc + 1; stack := ss;
       gasUsed := c.gasUsed + cost; addRefund := ad + c.addRefund;
-      subRefund := su + c.subRefund|>, rb)::cs;
+      subRefund := su + c.subRefund;
+      stateGasLeft := c.stateGasLeft + srgas - sgas|>, rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account address
         ((lookup_account address s.rollback.accounts) with storage updated_by
@@ -491,28 +559,113 @@ Proof
        consume_gas_def, pop_stack_def, inc_pc_or_jump_def,
        is_call_def, opcode_def, get_current_context_def,
        set_current_context_def, bind_def, ignore_bind_def, return_def,
-       assert_def, handle_def] >>
+       assert_def, handle_def,
+       vfmContextTheory.execution_state_fupdcanon,
+       vfmContextTheory.context_fupdcanon,
+       guarded_credit_state_gas_refund_apply, charge_state_gas_no_spill_apply] >>
   Cases_on `c` >> Cases_on `s.rollback.accesses` >> Cases_on `s.rollback` >>
   gvs[vfmContextTheory.context_fn_updates,
       vfmContextTheory.rollback_state_fn_updates,
       vfmContextTheory.access_sets_fn_updates]
 QED
 
+Theorem sstore_state_gas_le[simp]:
+  sstore_state_gas ov cv v <= storage_set_state_gas
+Proof
+  rw[sstore_state_gas_def]
+QED
+
+Theorem sstore_state_gas_refund_le[simp]:
+  sstore_state_gas_refund ov cv v <= storage_set_state_gas
+Proof
+  rw[sstore_state_gas_refund_def]
+QED
+
+Theorem sstore_state_gas_step_bound:
+  sstore_state_gas ov cv v <= x + sstore_state_gas_refund ov cv v ==>
+  x <= x + sstore_state_gas_refund ov cv v -
+         sstore_state_gas ov cv v + storage_set_state_gas
+Proof
+  strip_tac >>
+  `(x + sstore_state_gas_refund ov cv v -
+      sstore_state_gas ov cv v) + sstore_state_gas ov cv v =
+   x + sstore_state_gas_refund ov cv v` by
+    simp[arithmeticTheory.SUB_ADD] >>
+  `sstore_state_gas ov cv v <= storage_set_state_gas` by simp[] >>
+  `(x + sstore_state_gas_refund ov cv v -
+      sstore_state_gas ov cv v) + sstore_state_gas ov cv v <=
+   (x + sstore_state_gas_refund ov cv v -
+      sstore_state_gas ov cv v) + storage_set_state_gas` by
+    simp[arithmeticTheory.ADD_MONO_LESS_EQ] >>
+  `x + sstore_state_gas_refund ov cv v <=
+   (x + sstore_state_gas_refund ov cv v -
+      sstore_state_gas ov cv v) + storage_set_state_gas` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `(x + sstore_state_gas_refund ov cv v -
+       sstore_state_gas ov cv v) + sstore_state_gas ov cv v` >>
+     simp[arithmeticTheory.ADD_MONO_LESS_EQ]) >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  qexists_tac `x + sstore_state_gas_refund ov cv v` >>
+  simp[arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Theorem sstore_state_gas_le_add[simp]:
+  storage_set_state_gas <= x ==>
+  sstore_state_gas ov cv v <= x + y
+Proof
+  strip_tac >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  qexists_tac `storage_set_state_gas` >>
+  simp[sstore_state_gas_le] >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  qexists_tac `x` >>
+  simp[arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Theorem storage_set_state_gas_le_reservoir[simp]:
+  storage_set_state_gas <= system_state_gas_reservoir
+Proof
+  simp[system_state_gas_reservoir_def, system_max_sstores_per_call_def,
+    storage_set_state_gas_def, state_bytes_per_storage_set_def,
+    cost_per_state_byte_def]
+QED
+
+Theorem four_storage_set_state_gas_le_reservoir[simp]:
+  4 * storage_set_state_gas <= system_state_gas_reservoir
+Proof
+  simp[system_state_gas_reservoir_def, system_max_sstores_per_call_def,
+    storage_set_state_gas_def, state_bytes_per_storage_set_def,
+    cost_per_state_byte_def]
+QED
+
 Theorem system_sstore_bounded_run:
   c.stack = key::value::ss /\ c.jumpDest = NONE /\ ~c.msgParams.static /\
   FLOOKUP c.msgParams.parsed c.pc = SOME SStore /\ s.msdomain = Collect d /\
-  c.gasUsed + 22100 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed + 22100 /\
-  run (s with contexts := (c, rb)::cs) =
-  run (s with <|
-    contexts := (c with <|pc := c.pc + 1; stack := ss; gasUsed := g;
-      addRefund := ad + c.addRefund; subRefund := su + c.subRefund|>, rb)::cs;
-    rollback := s.rollback with <|
-      accounts := update_account c.msgParams.callee
-        ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
-          update_storage key value) s.rollback.accounts;
-      accesses := s.rollback.accesses with storageKeys := keys|>;
-    msdomain := Collect d'|>)
+  c.gasUsed + 22100 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed + 22100 /\
+    sl = c.stateGasLeft +
+      sstore_state_gas_refund
+        (lookup_storage key (lookup_account c.msgParams.callee s.originalAccounts).storage)
+        (lookup_storage key (lookup_account c.msgParams.callee s.rollback.accounts).storage)
+        value -
+      sstore_state_gas
+        (lookup_storage key (lookup_account c.msgParams.callee s.originalAccounts).storage)
+        (lookup_storage key (lookup_account c.msgParams.callee s.rollback.accounts).storage)
+        value /\
+    sl + storage_set_state_gas >= c.stateGasLeft /\
+    run (s with contexts := (c, rb)::cs) =
+    run (s with <|
+      contexts := (c with <|pc := c.pc + 1; stack := ss; gasUsed := g;
+        addRefund := ad + c.addRefund; subRefund := su + c.subRefund;
+        stateGasLeft := sl|>, rb)::cs;
+      rollback := s.rollback with <|
+        accounts := update_account c.msgParams.callee
+          ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
+            update_storage key value) s.rollback.accounts;
+        accesses := s.rollback.accesses with storageKeys := keys|>;
+      msdomain := Collect d'|>)
 Proof
   strip_tac >>
   qabbrev_tac `current = lookup_storage key
@@ -520,24 +673,42 @@ Proof
   qabbrev_tac `original = lookup_storage key
     (lookup_account c.msgParams.callee s.originalAccounts).storage` >>
   qabbrev_tac `cost = sstore_base_gas original current value +
-    zero_warm (if fIN (SK c.msgParams.callee key) s.rollback.accesses.storageKeys
-      then warm_access_cost else cold_sload_cost)` >>
+    (if fIN (SK c.msgParams.callee key) s.rollback.accesses.storageKeys
+     then warm_access_cost else cold_sload_cost)` >>
   `cost <= 22100` by
-    (simp[Abbr `cost`, sstore_base_gas_def, zero_warm_def,
-      storage_set_cost_def, storage_update_cost_def,
+    (simp[Abbr `cost`, sstore_base_gas_def, storage_write_cost_def,
       cold_sload_cost_def, warm_access_cost_def] >>
      rpt IF_CASES_TAC >> simp[]) >>
   Cases_on `sstore_refund_updates original current value` >>
   rename1 `sstore_refund_updates original current value = (ad,su)` >>
   qexistsl [`c.gasUsed + cost`, `ad`, `su`,
     `fINSERT (SK c.msgParams.callee key) s.rollback.accesses.storageKeys`,
-    `d with storageKeys updated_by fINSERT (SK c.msgParams.callee key)`] >>
-  conj_tac >- decide_tac >>
+    `d with storageKeys updated_by fINSERT (SK c.msgParams.callee key)`,
+    `c.stateGasLeft +
+       sstore_state_gas_refund original current value -
+       sstore_state_gas original current value`] >>
+  `c.stateGasLeft <=
+     c.stateGasLeft + sstore_state_gas_refund original current value -
+       sstore_state_gas original current value + storage_set_state_gas` by
+    (irule sstore_state_gas_step_bound >>
+     irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `storage_set_state_gas` >>
+     simp[]) >>
+  simp[] >>
   mp_tac (Q.INST [`address` |-> `c.msgParams.callee`,
     `current` |-> `current`, `original` |-> `original`, `cost` |-> `cost`,
-    `ad` |-> `ad`, `su` |-> `su`] system_sstore_run) >>
+    `ad` |-> `ad`, `su` |-> `su`,
+    `sgas` |-> `sstore_state_gas original current value`,
+    `srgas` |-> `sstore_state_gas_refund original current value`]
+    system_sstore_run) >>
   (impl_tac >- (simp[Abbr `current`, Abbr `original`, Abbr `cost`,
-    call_stipend_def] >> decide_tac)) >>
+    call_stipend_def, sstore_state_gas_le] >>
+    irule arithmeticTheory.LESS_EQ_TRANS >>
+    qexists_tac `c.gasUsed + 22100` >>
+    simp[] >>
+    qpat_x_assum
+      `sstore_base_gas _ _ _ + _ <= 22100` mp_tac >>
+    simp[arithmeticTheory.ADD_COMM])) >>
   Cases_on `s.rollback.accesses` >>
   simp[vfmContextTheory.access_sets_fn_updates]
 QED
@@ -703,8 +874,9 @@ Theorem beacon_roots_run_certificate[local]:
       maxFeePerGas := NONE; authorizationList := []|>,
      initial_rollback accounts <|addresses := fEMPTY; storageKeys := fEMPTY|>,
      <|contexts := [(initial_context beacon_roots_address beacon_roots_code F
-                           empty_return_destination tx, rb)];
-       txParams := initial_tx_params chainId prevHashes blk tx 0;
+                           empty_return_destination F system_state_gas_reservoir tx, rb)];
+       txParams := initial_tx_params chainId prevHashes blk tx 0
+                     system_state_gas_reservoir;
        rollback := rb; originalAccounts := accounts;
        msdomain := Collect (d with addresses updated_by fINSERT beacon_roots_address)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
@@ -753,13 +925,18 @@ Proof
   qabbrev_tac `value = n2w s0.txParams.blockTimeStamp : bytes32` >>
   qabbrev_tac `cur = lookup_storage key
     (lookup_account beacon_roots_address accounts).storage` >>
-  qabbrev_tac `cost = sstore_base_gas cur cur value + zero_warm cold_sload_cost` >>
+  qabbrev_tac `cost = sstore_base_gas cur cur value +
+    (if fIN (SK beacon_roots_address key) s0.rollback.accesses.storageKeys
+     then warm_access_cost else cold_sload_cost)` >>
   Cases_on `sstore_refund_updates cur cur value` >>
   rename1 `sstore_refund_updates cur cur value = (ad, su)` >>
+  qabbrev_tac `sl1 = c86.stateGasLeft +
+    sstore_state_gas_refund cur cur value -
+    sstore_state_gas cur cur value` >>
   qabbrev_tac `s87 = s0 with <|
     contexts := [(c86 with <|pc := c86.pc + 1; stack := [key];
       gasUsed := c86.gasUsed + cost; addRefund := ad + c86.addRefund;
-      subRefund := su + c86.subRefund|>, rb0)];
+      subRefund := su + c86.subRefund; stateGasLeft := sl1|>, rb0)];
     rollback := s0.rollback with <|
       accounts := update_account beacon_roots_address
         ((lookup_account beacon_roots_address s0.rollback.accounts) with
@@ -768,19 +945,39 @@ Proof
         fINSERT (SK beacon_roots_address key)|>;
     msdomain := Collect ((d with addresses updated_by fINSERT beacon_roots_address)
       with storageKeys updated_by fINSERT (SK beacon_roots_address key))|>` >>
+  `c86.stateGasLeft = system_state_gas_reservoir /\
+   c86.stateGasSpilled = 0` by
+    simp[Abbr `c86`, Abbr `c78`, Abbr `c77`, Abbr `c0`, Abbr `s0`,
+      vfmContextTheory.initial_context_def] >>
+  `c86.stateGasLeft <= sl1 + storage_set_state_gas` by
+    (simp[Abbr `sl1`] >> irule sstore_state_gas_step_bound >>
+     simp[]) >>
+  `storage_set_state_gas <= sl1` by
+    (qpat_x_assum `c86.stateGasLeft <= sl1 + storage_set_state_gas` mp_tac >>
+     qpat_x_assum `c86.stateGasLeft = system_state_gas_reservoir` mp_tac >>
+     simp[system_state_gas_reservoir_def, system_max_sstores_per_call_def,
+       storage_set_state_gas_def, state_bytes_per_storage_set_def,
+       cost_per_state_byte_def] >> decide_tac) >>
   `run (s0 with contexts := [(c86, rb0)]) = run s87` by
-    (simp_tac pure_ss [Abbr `s87`] >> irule system_sstore_run >>
+    (simp_tac pure_ss [Abbr `s87`, Abbr `sl1`] >> irule system_sstore_run >>
      rpt (qpat_x_assum `run _ = _` kall_tac) >>
      qpat_x_assum `Abbrev (rb0 = _)` kall_tac >>
      simp[Abbr `c86`, Abbr `c78`, Abbr `c77`, Abbr `c0`, Abbr `s0`,
           vfmContextTheory.initial_context_def,
+          vfmContextTheory.execution_state_accessors,
+          vfmContextTheory.context_accessors,
           vfmContextTheory.initial_msg_params_def,
           vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors,
           GSYM beacon_roots_instruction_def, beacon_roots_parse,
           system_transaction_gas_def, call_stipend_def] >>
-     simp[Abbr `cost`, Abbr `cur`, zero_warm_def, sstore_base_gas_def,
-          warm_access_cost_def, cold_sload_cost_def,
-          storage_set_cost_def, storage_update_cost_def] >>
+     simp[Abbr `cost`, Abbr `cur`,
+          vfmContextTheory.initial_rollback_def,
+          vfmContextTheory.rollback_state_accessors,
+          vfmContextTheory.access_sets_accessors,
+          sstore_base_gas_def,
+          storage_write_cost_def, warm_access_cost_def, cold_sload_cost_def] >>
      rpt IF_CASES_TAC >> simp[]) >>
   asm_rewrite_tac [] >>
   qabbrev_tac `c87 = FST (HD s87.contexts)` >>
@@ -797,9 +994,12 @@ Proof
      simp[Abbr `c87`, Abbr `s87`, Abbr `c86`, Abbr `c78`, Abbr `c77`,
        Abbr `c0`, Abbr `s0`, vfmContextTheory.initial_context_def,
        vfmContextTheory.initial_msg_params_def, system_transaction_gas_def] >>
-     simp[Abbr `cost`, zero_warm_def, sstore_base_gas_def,
-       warm_access_cost_def, cold_sload_cost_def,
-       storage_set_cost_def, storage_update_cost_def] >>
+     simp[Abbr `cost`,
+       vfmContextTheory.initial_rollback_def,
+       vfmContextTheory.rollback_state_accessors,
+       vfmContextTheory.access_sets_accessors,
+       sstore_base_gas_def,
+       storage_write_cost_def, warm_access_cost_def, cold_sload_cost_def] >>
      rpt IF_CASES_TAC >> simp[]) >>
   asm_rewrite_tac [] >>
   qabbrev_tac `key2 = 8191w + key : bytes32` >>
@@ -809,15 +1009,18 @@ Proof
     (lookup_account beacon_roots_address s87.rollback.accounts).storage` >>
   qabbrev_tac `orig2 = lookup_storage key2
     (lookup_account beacon_roots_address s87.originalAccounts).storage` >>
-  qabbrev_tac `cost2 = sstore_base_gas orig2 cur2 root + zero_warm
+  qabbrev_tac `cost2 = sstore_base_gas orig2 cur2 root +
     (if fIN (SK beacon_roots_address key2) s87.rollback.accesses.storageKeys
      then warm_access_cost else cold_sload_cost)` >>
+  qabbrev_tac `sl2 = c95.stateGasLeft +
+    sstore_state_gas_refund orig2 cur2 root -
+    sstore_state_gas orig2 cur2 root` >>
   Cases_on `sstore_refund_updates orig2 cur2 root` >>
   rename1 `sstore_refund_updates orig2 cur2 root = (ad2, su2)` >>
   qabbrev_tac `s96 = s87 with <|
     contexts := [(c95 with <|pc := c95.pc + 1; stack := [];
       gasUsed := c95.gasUsed + cost2; addRefund := ad2 + c95.addRefund;
-      subRefund := su2 + c95.subRefund|>, rb0)];
+      subRefund := su2 + c95.subRefund; stateGasLeft := sl2|>, rb0)];
     rollback := s87.rollback with <|
       accounts := update_account beacon_roots_address
         ((lookup_account beacon_roots_address s87.rollback.accounts) with
@@ -828,19 +1031,24 @@ Proof
       with storageKeys updated_by fINSERT (SK beacon_roots_address key))
       with storageKeys updated_by fINSERT (SK beacon_roots_address key2))|>` >>
   `run (s87 with contexts := [(c95, rb0)]) = run s96` by
-    (simp_tac pure_ss [Abbr `s96`] >> irule system_sstore_run >>
+    (simp_tac pure_ss [Abbr `s96`, Abbr `sl2`] >> irule system_sstore_run >>
      simp[Abbr `cost2`, Abbr `cur2`, Abbr `orig2`] >>
      rpt (qpat_x_assum `run _ = _` kall_tac) >>
      rpt (qpat_x_assum `sstore_refund_updates _ _ _ = _` kall_tac) >>
      qpat_x_assum `Abbrev (rb0 = _)` kall_tac >>
      simp[Abbr `c95`, Abbr `key2`, Abbr `root`, Abbr `c87`, Abbr `s87`,
        Abbr `c86`, Abbr `c78`, Abbr `c77`, Abbr `c0`, Abbr `s0`,
-       vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
+       vfmContextTheory.initial_context_def,
+          vfmContextTheory.execution_state_accessors,
+          vfmContextTheory.context_accessors, vfmContextTheory.initial_msg_params_def,
        GSYM beacon_roots_instruction_def, beacon_roots_parse,
        system_transaction_gas_def, call_stipend_def] >>
-     simp[Abbr `cost`, zero_warm_def, sstore_base_gas_def,
-       warm_access_cost_def, cold_sload_cost_def,
-       storage_set_cost_def, storage_update_cost_def] >>
+     simp[Abbr `cost`, Abbr `cur`,
+       vfmContextTheory.initial_rollback_def,
+       vfmContextTheory.rollback_state_accessors,
+       vfmContextTheory.access_sets_accessors,
+       sstore_base_gas_def,
+       storage_write_cost_def, warm_access_cost_def, cold_sload_cost_def] >>
      rpt IF_CASES_TAC >> simp[]) >>
   asm_rewrite_tac [] >>
   rpt (qpat_x_assum `run _ = _` kall_tac) >>
@@ -864,7 +1072,9 @@ Proof
      `Abbrev (orig2 = _)`, `Abbrev (cost2 = _)`, `Abbrev (cost = _)`,
      `Abbrev (cur = _)`, `Abbrev (rb0 = _)`] >>
   simp[Abbr `s96`, Abbr `s87`, Abbr `s0`,
-    vfmContextTheory.initial_rollback_def, update_beacon_block_def,
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors, update_beacon_block_def,
     update_history_block_def] >>
   simp[Abbr `root`, Abbr `c87`, Abbr `c86`, Abbr `c78`, Abbr `c77`, Abbr `c0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
@@ -1022,8 +1232,9 @@ Theorem history_storage_run_certificate[local]:
       maxFeePerGas := NONE; authorizationList := []|>,
      initial_rollback accounts <|addresses := fEMPTY; storageKeys := fEMPTY|>,
      <|contexts := [(initial_context history_storage_address history_storage_code F
-                           empty_return_destination tx, rb)];
-       txParams := initial_tx_params chainId prevHashes blk tx 0;
+                           empty_return_destination F system_state_gas_reservoir tx, rb)];
+       txParams := initial_tx_params chainId prevHashes blk tx 0
+                     system_state_gas_reservoir;
        rollback := rb; originalAccounts := accounts;
        msdomain := Collect (d with addresses updated_by fINSERT history_storage_address)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
@@ -1070,13 +1281,18 @@ Proof
     stack := [key; root]|>` >>
   qabbrev_tac `cur = lookup_storage key
     (lookup_account history_storage_address accounts).storage` >>
-  qabbrev_tac `cost = sstore_base_gas cur cur root + zero_warm cold_sload_cost` >>
+  qabbrev_tac `cost = sstore_base_gas cur cur root +
+    (if fIN (SK history_storage_address key) s0.rollback.accesses.storageKeys
+     then warm_access_cost else cold_sload_cost)` >>
   Cases_on `sstore_refund_updates cur cur root` >>
   rename1 `sstore_refund_updates cur cur root = (ad, su)` >>
   qabbrev_tac `s82 = s0 with <|
     contexts := [(c81 with <|pc := c81.pc + 1; stack := [];
       gasUsed := c81.gasUsed + cost; addRefund := ad + c81.addRefund;
-      subRefund := su + c81.subRefund|>, rb0)];
+      subRefund := su + c81.subRefund;
+      stateGasLeft := c81.stateGasLeft +
+        sstore_state_gas_refund cur cur root -
+        sstore_state_gas cur cur root|>, rb0)];
     rollback := s0.rollback with <|
       accounts := update_account history_storage_address
         ((lookup_account history_storage_address s0.rollback.accounts) with
@@ -1085,18 +1301,39 @@ Proof
         fINSERT (SK history_storage_address key)|>;
     msdomain := Collect ((d with addresses updated_by fINSERT history_storage_address)
       with storageKeys updated_by fINSERT (SK history_storage_address key))|>` >>
+  `storage_set_state_gas <= c81.stateGasLeft` by
+    (simp[Abbr `c81`, Abbr `c71`, Abbr `c70`, Abbr `c0`, Abbr `s0`,
+       vfmContextTheory.initial_context_def, system_state_gas_reservoir_def,
+       system_max_sstores_per_call_def, storage_set_state_gas_def,
+       state_bytes_per_storage_set_def, cost_per_state_byte_def] >>
+     decide_tac) >>
+  `sstore_state_gas cur cur root <=
+     c81.stateGasLeft + sstore_state_gas_refund cur cur root` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `storage_set_state_gas` >>
+     simp[sstore_state_gas_le] >>
+     irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `c81.stateGasLeft` >>
+     simp[arithmeticTheory.LESS_EQ_ADD]) >>
   `run (s0 with contexts := [(c81, rb0)]) = run s82` by
     (simp_tac pure_ss [Abbr `s82`] >> irule system_sstore_run >>
      rpt (qpat_x_assum `run _ = _` kall_tac) >>
      qpat_x_assum `Abbrev (rb0 = _)` kall_tac >>
      simp[Abbr `c81`, Abbr `c71`, Abbr `c70`,
        Abbr `c0`, Abbr `s0`, vfmContextTheory.initial_context_def,
+          vfmContextTheory.execution_state_accessors,
+          vfmContextTheory.context_accessors,
        vfmContextTheory.initial_msg_params_def, vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors,
        GSYM history_storage_instruction_def, history_storage_parse,
        system_transaction_gas_def, call_stipend_def] >>
-     simp[Abbr `cost`, Abbr `cur`, zero_warm_def, sstore_base_gas_def,
-       warm_access_cost_def, cold_sload_cost_def,
-       storage_set_cost_def, storage_update_cost_def] >>
+     simp[Abbr `cost`, Abbr `cur`,
+       vfmContextTheory.initial_rollback_def,
+       vfmContextTheory.rollback_state_accessors,
+       vfmContextTheory.access_sets_accessors,
+       sstore_base_gas_def,
+       storage_write_cost_def, warm_access_cost_def, cold_sload_cost_def] >>
      rpt IF_CASES_TAC >> simp[]) >>
   asm_rewrite_tac [] >>
   rpt (qpat_x_assum `run _ = _` kall_tac) >>
@@ -1118,6 +1355,8 @@ Proof
     [`Abbrev (cf = _)`, `Abbrev (cost = _)`, `Abbrev (cur = _)`,
      `Abbrev (c81 = _)`, `Abbrev (rb0 = _)`] >>
   simp[Abbr `s82`, Abbr `s0`, vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors,
     update_history_block_def] >>
   simp[Abbr `root`, Abbr `c71`, Abbr `c70`, Abbr `c0`, Abbr `key`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
@@ -1521,11 +1760,15 @@ Theorem system_push1_sstore_run:
   FLOOKUP c.msgParams.parsed (c.pc+2) = SOME SStore /\
   c.stack = value::ss /\ c.jumpDest = NONE /\ ~c.msgParams.static /\
   LENGTH c.stack < stack_limit /\ s.msdomain = Collect d /\
-  c.gasUsed+22103 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22103 /\
+  c.gasUsed+22103 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22103 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := c.pc+3; stack := ss; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -1547,7 +1790,20 @@ Proof
     system_sstore_bounded_run) >>
   (impl_tac >- simp[Abbr `c1`, static_gas_def, opcode_def]) >>
   simp[Abbr `c1`, static_gas_def, opcode_def, vfmContextTheory.context_fupdcanon] >>
-  strip_tac >> qexistsl [`g`, `ad`, `su`, `keys`, `d'`] >> simp[]
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d'`,
+    `c.stateGasLeft +
+       sstore_state_gas_refund
+         (lookup_storage (w2w slot)
+            (lookup_account c.msgParams.callee s.originalAccounts).storage)
+         (lookup_storage (w2w slot)
+            (lookup_account c.msgParams.callee s.rollback.accounts).storage) value -
+       sstore_state_gas
+         (lookup_storage (w2w slot)
+            (lookup_account c.msgParams.callee s.originalAccounts).storage)
+         (lookup_storage (w2w slot)
+            (lookup_account c.msgParams.callee s.rollback.accounts).storage) value`] >>
+  simp[]
 QED
 
 Theorem system_clear_slot_run:
@@ -1556,11 +1812,15 @@ Theorem system_clear_slot_run:
   FLOOKUP c.msgParams.parsed (c.pc+3) = SOME SStore /\
   c.jumpDest = NONE /\ ~c.msgParams.static /\
   LENGTH c.stack+1 < stack_limit /\ s.msdomain = Collect d /\
-  c.gasUsed+22105 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22105 /\
+  c.gasUsed+22105 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22105 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := c.pc+4; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -1581,7 +1841,8 @@ Proof
     byteTheory.word_of_bytes_def, stack_limit_def]) >>
   simp[Abbr `c1`, static_gas_def, opcode_def, byteTheory.word_of_bytes_def,
     vfmContextTheory.context_fupdcanon] >>
-  strip_tac >> qexistsl [`g`, `ad`, `su`, `keys`, `d'`] >> simp[] >>
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`, `sl`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d'`, `sl`] >> gvs[] >>
   Cases_on `c` >> gvs[vfmContextTheory.context_fn_updates]
 QED
 
@@ -1707,7 +1968,7 @@ QED
 Theorem system_binop_run:
   2 <= LENGTH c.stack /\ c.jumpDest = NONE /\ LENGTH c.stack <= stack_limit /\
   FLOOKUP c.msgParams.parsed c.pc = SOME op /\
-  step_inst op = step_binop op f /\ ~is_call op /\ LENGTH (opcode op) = 1 /\
+  step_inst op = step_binop op f /\ ~is_call op /\ inst_length op = 1 /\
   c.gasUsed + static_gas op <= c.msgParams.gasLimit ==>
   run (s with contexts := (c, rb)::cs) = run (s with contexts :=
     (c with <|stack := f (HD c.stack) (HD (TL c.stack)) :: DROP 2 c.stack;
@@ -1724,7 +1985,7 @@ QED
 Theorem system_monop_run:
   c.stack <> [] /\ c.jumpDest = NONE /\ LENGTH c.stack <= stack_limit /\
   FLOOKUP c.msgParams.parsed c.pc = SOME op /\
-  step_inst op = step_monop op f /\ ~is_call op /\ LENGTH (opcode op) = 1 /\
+  step_inst op = step_monop op f /\ ~is_call op /\ inst_length op = 1 /\
   c.gasUsed+static_gas op <= c.msgParams.gasLimit ==>
   run (s with contexts := (c,rb)::cs) = run (s with contexts :=
     (c with <|stack := f (HD c.stack)::TL c.stack;
@@ -1973,7 +2234,7 @@ Theorem system_mstore_run:
      3 + memory_expansion_cost (buffer_length c.memory) mx) ==>
   (op = MStore \/ op = MStore8) /\
   FLOOKUP c.msgParams.parsed c.pc = SOME op /\ c.jumpDest = NONE /\
-  2 <= LENGTH c.stack /\ 
+  2 <= LENGTH c.stack /\
   c.gasUsed + cost <= c.msgParams.gasLimit ==>
   run (s with contexts := (c, rb)::cs) = run (s with contexts :=
     (c with <|stack := DROP 2 c.stack; gasUsed := c.gasUsed + cost;
@@ -4065,11 +4326,15 @@ Theorem withdrawal_pointer_advance_run[local]:
   c.pc = 397 /\ c.stack = [cnt;newhead] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY withdrawal_request_code /\
-  416 < LENGTH c.msgParams.code /\ c.gasUsed + 22117 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22117 /\
+  416 < LENGTH c.msgParams.code /\ c.gasUsed + 22117 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22117 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 416; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4094,14 +4359,16 @@ Proof
     `value` |-> `newhead`, `ss` |-> `[cnt]`] system_sstore_bounded_run) >>
   (impl_tac >- (simp[Abbr `c1`, GSYM withdrawal_instruction_def,
     withdrawal_pointer_parse] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-  qexistsl [`g1+11`, `ad`, `su`, `keys`, `d1`] >>
+  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+  qexistsl [`g1+11`, `ad`, `su`, `keys`, `d1`, `sl`] >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
+  conj_tac >- gvs[Abbr `c1`] >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` (once_rewrite_tac o single) >>
   qpat_x_assum `run (s with contexts := (c1,rb)::cs) = _` (once_rewrite_tac o single) >>
   `g1+11 <= c.msgParams.gasLimit` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c with <|pc := 401; stack := [cnt]; gasUsed := g1;
-    addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>`,
+    addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+    stateGasLeft := sl|>`,
     `s` |-> `s with <|rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4133,11 +4400,15 @@ Theorem withdrawal_pointer_reset_run[local]:
   c.pc = 405 /\ c.stack = [cnt;tail] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY withdrawal_request_code /\
-  c.gasUsed+44216 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+44216 /\
+  c.gasUsed+44216 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+44216 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 416; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4151,11 +4422,12 @@ Proof
   disch_then (qspecl_then [`s`, `rb`, `cs`] mp_tac) >> strip_tac >>
   qabbrev_tac `c1 = c with <|pc := 408; stack := [cnt]; gasUsed := c.gasUsed+6|>` >>
   mp_tac (Q.INST [`c` |-> `c1`, `slot` |-> `2w:byte`] system_clear_slot_run) >>
-  (impl_tac >- simp[Abbr `c1`, GSYM withdrawal_instruction_def,
-    withdrawal_pointer_parse, stack_limit_def]) >>
-  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`] strip_assume_tac) >>
+  (impl_tac >- (simp[Abbr `c1`, GSYM withdrawal_instruction_def,
+    withdrawal_pointer_parse, stack_limit_def] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`, `sl1`] strip_assume_tac) >>
   qabbrev_tac `c2 = c1 with <|pc := 412; gasUsed := g1;
-    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund|>` >>
+    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund;
+    stateGasLeft := sl1|>` >>
   qabbrev_tac `s2 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4166,8 +4438,9 @@ Proof
     `slot` |-> `3w:byte`] system_clear_slot_run) >>
   (impl_tac >- (simp[Abbr `c2`, Abbr `c1`, Abbr `s2`, GSYM withdrawal_instruction_def,
     withdrawal_pointer_parse, stack_limit_def] >> gvs[] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
-  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`] >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
+  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`, `sl2`] >>
+  conj_tac >- (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` (once_rewrite_tac o single) >>
   qpat_x_assum `run (s with contexts := (c1,rb)::cs) = _` (once_rewrite_tac o single) >>
@@ -4187,11 +4460,15 @@ Theorem withdrawal_pointer_run[local]:
   c.pc = 387 /\ c.stack = [cnt;cnt;head;tail] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY withdrawal_request_code /\
-  416 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+44245 /\
+  416 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+44245 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 416; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4209,16 +4486,18 @@ Proof
   Cases_on `head+cnt = tail`
   >- (mp_tac (Q.INST [`c` |-> `c1`, `tail` |-> `tail`]
         withdrawal_pointer_reset_run) >>
-      (impl_tac >- simp[Abbr `c1`]) >>
-      disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-      qexistsl [`g`, `ad`, `su`, `keys`, `d1`] >>
+      (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
+      disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+      qexistsl [`g`, `ad`, `su`, `keys`, `d1`, `sl`] >>
+      conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
       conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
       gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]) >>
   mp_tac (Q.INST [`c` |-> `c1`, `newhead` |-> `head+cnt`]
     withdrawal_pointer_advance_run) >>
-  (impl_tac >- simp[Abbr `c1`]) >>
-  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-  qexistsl [`g`, `ad`, `su`, `keys`, `d1`] >>
+  (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d1`, `sl`] >>
+  conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]
 QED
@@ -4499,11 +4778,15 @@ Theorem withdrawal_excess_store_run[local]:
   c.pc = 488 /\ c.stack = [value;cnt] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY withdrawal_request_code /\
-  c.gasUsed+22103 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22103 /\
+  c.gasUsed+22103 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22103 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 491; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4524,8 +4807,9 @@ Proof
     system_sstore_bounded_run) >>
   (impl_tac >- simp[Abbr `c1`, GSYM withdrawal_instruction_def,
     withdrawal_excess_parse, stack_limit_def]) >>
-  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`] strip_assume_tac) >>
-  qexistsl [`g`, `ad`, `su`, `keys`, `d'`] >>
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`, `sl`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d'`, `sl`] >>
+  conj_tac >- gvs[Abbr `c1`] >>
   conj_tac >- gvs[Abbr `c1`] >>
   gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]
 QED
@@ -4584,11 +4868,15 @@ Theorem withdrawal_counter_clear_run[local]:
   c.pc = 491 /\ c.stack = [cnt] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY withdrawal_request_code /\
-  c.gasUsed+22105 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22105 /\
+  c.gasUsed+22105 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22105 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 495; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4611,11 +4899,15 @@ Theorem withdrawal_excess_bookkeeping_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   value = (if 2 < w2n (added+excess) then added+excess-2w else 0w) /\
-  c.gasUsed+48489 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+48489 /\
+  c.gasUsed+48489 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+48489 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 495; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4631,20 +4923,24 @@ Proof
   qabbrev_tac `c1 = c with <|pc := 488; stack := [value;cnt]; gasUsed := g1|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with accesses :=
     s.rollback.accesses with storageKeys := keys1; msdomain := Collect d1|>` >>
+  `storage_set_state_gas <= c1.stateGasLeft` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`, `d` |-> `d1`] withdrawal_excess_store_run) >>
   (impl_tac >- (simp[Abbr `c1`, Abbr `s1`] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
   qabbrev_tac `c2 = c with <|pc := 491; stack := [cnt]; gasUsed := g2;
-    addRefund := ad2+c.addRefund; subRefund := su2+c.subRefund|>` >>
+    addRefund := ad2+c.addRefund; subRefund := su2+c.subRefund;
+    stateGasLeft := sl2|>` >>
   qabbrev_tac `s2 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
         update_storage 0w value) s.rollback.accounts;
     accesses := s.rollback.accesses with storageKeys := keys2|>; msdomain := Collect d2|>` >>
+  `storage_set_state_gas <= c2.stateGasLeft` by (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c2`, `s` |-> `s2`, `d` |-> `d2`] withdrawal_counter_clear_run) >>
   (impl_tac >- (simp[Abbr `c2`, Abbr `s2`] >> gvs[Abbr `c1`] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g3`, `ad3`, `su3`, `keys3`, `d3`] strip_assume_tac) >>
-  qexistsl [`g3`, `ad3+ad2`, `su3+su2`, `keys3`, `d3`] >>
+  disch_then (qx_choosel_then [`g3`, `ad3`, `su3`, `keys3`, `d3`, `sl3`] strip_assume_tac) >>
+  qexistsl [`g3`, `ad3+ad2`, `su3+su2`, `keys3`, `d3`, `sl3`] >>
+  conj_tac >- (gvs[Abbr `c1`, Abbr `c2`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`, Abbr `c2`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` mp_tac >>
   qpat_x_assum `run (s1 with contexts := _) = _` mp_tac >>
@@ -4690,11 +4986,15 @@ Theorem withdrawal_bookkeeping_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   w2n added+w2n excess < dimword (:256) /\
-  c.gasUsed+92734 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+92734 /\
+  c.gasUsed+92734 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  4 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+92734 /\
+  sl + 4 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 495; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4706,17 +5006,20 @@ Theorem withdrawal_bookkeeping_run[local]:
 Proof
   strip_tac >>
   `416 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit` by decide_tac >>
+  `2 * storage_set_state_gas <= c.stateGasLeft` by decide_tac >>
   drule_all withdrawal_pointer_run >>
   disch_then (qspecl_then [`rb`, `cs`] mp_tac) >>
-  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`, `sl1`] strip_assume_tac) >>
   qabbrev_tac `c1 = c with <|pc := 416; stack := [cnt]; gasUsed := g1;
-    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund|>` >>
+    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund;
+    stateGasLeft := sl1|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
         (if head+cnt = tail then update_storage 3w 0w o update_storage 2w 0w
          else update_storage 2w (head+cnt))) s.rollback.accounts;
     accesses := s.rollback.accesses with storageKeys := keys1|>; msdomain := Collect d1|>` >>
+  `2 * storage_set_state_gas <= c1.stateGasLeft` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`, `d` |-> `d1`,
     `value` |-> `n2w (w2n added+w2n excess-2):bytes32`] withdrawal_excess_bookkeeping_run) >>
   (impl_tac >- (simp[Abbr `c1`, Abbr `s1`] >>
@@ -4731,8 +5034,9 @@ Proof
     mp_tac (Q.INST [`a` |-> `added:bytes32`, `b` |-> `excess:bytes32`,
       `target` |-> `2`] queue_excess_word) >>
     (impl_tac >- simp[wordsTheory.dimword_def]) >> simp[])) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
-  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`] >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
+  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`, `sl2`] >>
+  conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` mp_tac >>
   qpat_x_assum `run (s1 with contexts := _) = _` mp_tac >>
@@ -4810,12 +5114,16 @@ Theorem withdrawal_suffix_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   w2n added+w2n excess < dimword (:256) /\
-  c.gasUsed+92744 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+92744 /\
+  c.gasUsed+92744 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  4 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+92744 /\
+  sl + 4 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := [(c,rb)]) = SOME (INR NONE, s with <|
     contexts := [(c with <|pc := 499; stack := []; gasUsed := g;
       returnData := buffer_take 0 (76*n) c.memory;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)];
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)];
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4829,9 +5137,10 @@ Proof
   `c.gasUsed+92734 <= c.msgParams.gasLimit` by decide_tac >>
   drule_all withdrawal_bookkeeping_run >>
   disch_then (qspecl_then [`rb`, `[]`] mp_tac) >>
-  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
   qabbrev_tac `c1 = c with <|pc := 495; stack := [n2w n]; gasUsed := g1;
-    addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>` >>
+    addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+    stateGasLeft := sl|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -4841,8 +5150,9 @@ Proof
     accesses := s.rollback.accesses with storageKeys := keys|>; msdomain := Collect d1|>` >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`] withdrawal_return_run) >>
   (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
-  strip_tac >> qexistsl [`g1+10`, `ad`, `su`, `keys`, `d1`] >>
+  strip_tac >> qexistsl [`g1+10`, `ad`, `su`, `keys`, `d1`, `sl`] >>
   conj_tac >- decide_tac >>
+  conj_tac >- gvs[Abbr `c1`] >>
   gvs[Abbr `c1`, Abbr `s1`, vfmContextTheory.context_fupdcanon]
 QED
 
@@ -4972,11 +5282,15 @@ Theorem consolidation_pointer_advance_run[local]:
   c.pc = 307 /\ c.stack = [cnt;newhead] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY consolidation_request_code /\
-  326 < LENGTH c.msgParams.code /\ c.gasUsed+22117 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22117 /\
+  326 < LENGTH c.msgParams.code /\ c.gasUsed+22117 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22117 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 326; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5001,14 +5315,16 @@ Proof
     `value` |-> `newhead`, `ss` |-> `[cnt]`] system_sstore_bounded_run) >>
   (impl_tac >- (simp[Abbr `c1`, GSYM consolidation_instruction_def,
     consolidation_suffix_parse] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-  qexistsl [`g1+11`, `ad`, `su`, `keys`, `d1`] >>
+  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+  qexistsl [`g1+11`, `ad`, `su`, `keys`, `d1`, `sl`] >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
+  conj_tac >- gvs[Abbr `c1`] >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` (once_rewrite_tac o single) >>
   qpat_x_assum `run (s with contexts := (c1,rb)::cs) = _` (once_rewrite_tac o single) >>
   `g1+11 <= c.msgParams.gasLimit` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c with <|pc := 311; stack := [cnt]; gasUsed := g1;
-    addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>`,
+    addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+    stateGasLeft := sl|>`,
     `s` |-> `s with <|rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5040,11 +5356,15 @@ Theorem consolidation_pointer_reset_run[local]:
   c.pc = 315 /\ c.stack = [cnt;tail] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY consolidation_request_code /\
-  c.gasUsed+44216 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+44216 /\
+  c.gasUsed+44216 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+44216 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 326; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5058,11 +5378,12 @@ Proof
   disch_then (qspecl_then [`s`, `rb`, `cs`] mp_tac) >> strip_tac >>
   qabbrev_tac `c1 = c with <|pc := 318; stack := [cnt]; gasUsed := c.gasUsed+6|>` >>
   mp_tac (Q.INST [`c` |-> `c1`, `slot` |-> `2w:byte`] system_clear_slot_run) >>
-  (impl_tac >- simp[Abbr `c1`, GSYM consolidation_instruction_def,
-    consolidation_suffix_parse, stack_limit_def]) >>
-  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`] strip_assume_tac) >>
+  (impl_tac >- (simp[Abbr `c1`, GSYM consolidation_instruction_def,
+    consolidation_suffix_parse, stack_limit_def] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`, `sl1`] strip_assume_tac) >>
   qabbrev_tac `c2 = c1 with <|pc := 322; gasUsed := g1;
-    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund|>` >>
+    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund;
+    stateGasLeft := sl1|>` >>
   qabbrev_tac `s2 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5073,8 +5394,9 @@ Proof
     `slot` |-> `3w:byte`] system_clear_slot_run) >>
   (impl_tac >- (simp[Abbr `c2`, Abbr `c1`, Abbr `s2`, GSYM consolidation_instruction_def,
     consolidation_suffix_parse, stack_limit_def] >> gvs[] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
-  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`] >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
+  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`, `sl2`] >>
+  conj_tac >- (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` (once_rewrite_tac o single) >>
   qpat_x_assum `run (s with contexts := (c1,rb)::cs) = _` (once_rewrite_tac o single) >>
@@ -5094,11 +5416,15 @@ Theorem consolidation_pointer_run[local]:
   c.pc = 297 /\ c.stack = [cnt;cnt;head;tail] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY consolidation_request_code /\
-  326 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+44245 /\
+  326 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+44245 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 326; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5116,16 +5442,18 @@ Proof
   Cases_on `head+cnt = tail`
   >- (mp_tac (Q.INST [`c` |-> `c1`, `tail` |-> `tail`]
         consolidation_pointer_reset_run) >>
-      (impl_tac >- simp[Abbr `c1`]) >>
-      disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-      qexistsl [`g`, `ad`, `su`, `keys`, `d1`] >>
+      (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
+      disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+      qexistsl [`g`, `ad`, `su`, `keys`, `d1`, `sl`] >>
+      conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
       conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
       gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]) >>
   mp_tac (Q.INST [`c` |-> `c1`, `newhead` |-> `head+cnt`]
     consolidation_pointer_advance_run) >>
-  (impl_tac >- simp[Abbr `c1`]) >>
-  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
-  qexistsl [`g`, `ad`, `su`, `keys`, `d1`] >>
+  (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d1`, `sl`] >>
+  conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]
 QED
@@ -5352,11 +5680,15 @@ Theorem consolidation_excess_store_run[local]:
   c.pc = 398 /\ c.stack = [value;cnt] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY consolidation_request_code /\
-  c.gasUsed+22103 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22103 /\
+  c.gasUsed+22103 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22103 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 401; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5377,8 +5709,9 @@ Proof
     system_sstore_bounded_run) >>
   (impl_tac >- simp[Abbr `c1`, GSYM consolidation_instruction_def,
     consolidation_suffix_parse, stack_limit_def]) >>
-  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`] strip_assume_tac) >>
-  qexistsl [`g`, `ad`, `su`, `keys`, `d'`] >>
+  disch_then (qx_choosel_then [`g`, `ad`, `su`, `keys`, `d'`, `sl`] strip_assume_tac) >>
+  qexistsl [`g`, `ad`, `su`, `keys`, `d'`, `sl`] >>
+  conj_tac >- gvs[Abbr `c1`] >>
   conj_tac >- gvs[Abbr `c1`] >>
   gvs[Abbr `c1`, vfmContextTheory.context_fupdcanon]
 QED
@@ -5424,11 +5757,15 @@ Theorem consolidation_counter_clear_run[local]:
   c.pc = 401 /\ c.stack = [cnt] /\ c.jumpDest = NONE /\
   ~c.msgParams.static /\ s.msdomain = Collect d /\
   c.msgParams.parsed = parse_code 0 FEMPTY consolidation_request_code /\
-  c.gasUsed+22105 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+22105 /\
+  c.gasUsed+22105 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+22105 /\
+  sl + storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 405; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5451,11 +5788,15 @@ Theorem consolidation_excess_bookkeeping_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   value = (if 1 < w2n (added+excess) then added+excess-1w else 0w) /\
-  c.gasUsed+48489 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+48489 /\
+  c.gasUsed+48489 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  2 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+48489 /\
+  sl + 2 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 405; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5471,20 +5812,24 @@ Proof
   qabbrev_tac `c1 = c with <|pc := 398; stack := [value;cnt]; gasUsed := g1|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with accesses :=
     s.rollback.accesses with storageKeys := keys1; msdomain := Collect d1|>` >>
+  `storage_set_state_gas <= c1.stateGasLeft` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`, `d` |-> `d1`] consolidation_excess_store_run) >>
   (impl_tac >- (simp[Abbr `c1`, Abbr `s1`] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
   qabbrev_tac `c2 = c with <|pc := 401; stack := [cnt]; gasUsed := g2;
-    addRefund := ad2+c.addRefund; subRefund := su2+c.subRefund|>` >>
+    addRefund := ad2+c.addRefund; subRefund := su2+c.subRefund;
+    stateGasLeft := sl2|>` >>
   qabbrev_tac `s2 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
         update_storage 0w value) s.rollback.accounts;
     accesses := s.rollback.accesses with storageKeys := keys2|>; msdomain := Collect d2|>` >>
+  `storage_set_state_gas <= c2.stateGasLeft` by (gvs[Abbr `c2`, Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c2`, `s` |-> `s2`, `d` |-> `d2`] consolidation_counter_clear_run) >>
   (impl_tac >- (simp[Abbr `c2`, Abbr `s2`] >> gvs[Abbr `c1`] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g3`, `ad3`, `su3`, `keys3`, `d3`] strip_assume_tac) >>
-  qexistsl [`g3`, `ad3+ad2`, `su3+su2`, `keys3`, `d3`] >>
+  disch_then (qx_choosel_then [`g3`, `ad3`, `su3`, `keys3`, `d3`, `sl3`] strip_assume_tac) >>
+  qexistsl [`g3`, `ad3+ad2`, `su3+su2`, `keys3`, `d3`, `sl3`] >>
+  conj_tac >- (gvs[Abbr `c1`, Abbr `c2`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`, Abbr `c2`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` mp_tac >>
   qpat_x_assum `run (s1 with contexts := _) = _` mp_tac >>
@@ -5510,11 +5855,15 @@ Theorem consolidation_bookkeeping_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   w2n added+w2n excess < dimword (:256) /\
-  c.gasUsed+92734 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+92734 /\
+  c.gasUsed+92734 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  4 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+92734 /\
+  sl + 4 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := (c,rb)::cs) = run (s with <|
     contexts := (c with <|pc := 405; stack := [cnt]; gasUsed := g;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)::cs;
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)::cs;
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5526,17 +5875,20 @@ Theorem consolidation_bookkeeping_run[local]:
 Proof
   strip_tac >>
   `326 < LENGTH c.msgParams.code /\ c.gasUsed+44245 <= c.msgParams.gasLimit` by decide_tac >>
+  `2 * storage_set_state_gas <= c.stateGasLeft` by decide_tac >>
   drule_all consolidation_pointer_run >>
   disch_then (qspecl_then [`rb`, `cs`] mp_tac) >>
-  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g1`, `ad1`, `su1`, `keys1`, `d1`, `sl1`] strip_assume_tac) >>
   qabbrev_tac `c1 = c with <|pc := 326; stack := [cnt]; gasUsed := g1;
-    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund|>` >>
+    addRefund := ad1+c.addRefund; subRefund := su1+c.subRefund;
+    stateGasLeft := sl1|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
         (if head+cnt = tail then update_storage 3w 0w o update_storage 2w 0w
          else update_storage 2w (head+cnt))) s.rollback.accounts;
     accesses := s.rollback.accesses with storageKeys := keys1|>; msdomain := Collect d1|>` >>
+  `2 * storage_set_state_gas <= c1.stateGasLeft` by (gvs[Abbr `c1`] >> decide_tac) >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`, `d` |-> `d1`,
     `value` |-> `n2w (w2n added+w2n excess-1):bytes32`] consolidation_excess_bookkeeping_run) >>
   (impl_tac >- (simp[Abbr `c1`, Abbr `s1`] >>
@@ -5551,8 +5903,9 @@ Proof
     mp_tac (Q.INST [`a` |-> `added:bytes32`, `b` |-> `excess:bytes32`,
       `target` |-> `1`] queue_excess_word) >>
     (impl_tac >- simp[wordsTheory.dimword_def]) >> simp[])) >>
-  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`] strip_assume_tac) >>
-  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`] >>
+  disch_then (qx_choosel_then [`g2`, `ad2`, `su2`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
+  qexistsl [`g2`, `ad2+ad1`, `su2+su1`, `keys2`, `d2`, `sl2`] >>
+  conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   conj_tac >- (gvs[Abbr `c1`] >> decide_tac) >>
   qpat_x_assum `run (s with contexts := (c,rb)::cs) = _` mp_tac >>
   qpat_x_assum `run (s1 with contexts := _) = _` mp_tac >>
@@ -5630,12 +5983,16 @@ Theorem consolidation_suffix_run[local]:
     then 0w else lookup_storage 0w (lookup_account c.msgParams.callee s.rollback.accounts).storage) /\
   added = lookup_storage 1w (lookup_account c.msgParams.callee s.rollback.accounts).storage /\
   w2n added+w2n excess < dimword (:256) /\
-  c.gasUsed+92744 <= c.msgParams.gasLimit ==>
-  ?g ad su keys d'. g <= c.gasUsed+92744 /\
+  c.gasUsed+92744 <= c.msgParams.gasLimit /\
+  c.stateGasSpilled = 0 /\
+  4 * storage_set_state_gas <= c.stateGasLeft ==>
+  ?g ad su keys d' sl. g <= c.gasUsed+92744 /\
+  sl + 4 * storage_set_state_gas >= c.stateGasLeft /\
   run (s with contexts := [(c,rb)]) = SOME (INR NONE, s with <|
     contexts := [(c with <|pc := 409; stack := []; gasUsed := g;
       returnData := buffer_take 0 (116*n) c.memory;
-      addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>,rb)];
+      addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+      stateGasLeft := sl|>,rb)];
     rollback := s.rollback with <|
       accounts := update_account c.msgParams.callee
         ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5649,9 +6006,10 @@ Proof
   `c.gasUsed+92734 <= c.msgParams.gasLimit` by decide_tac >>
   drule_all consolidation_bookkeeping_run >>
   disch_then (qspecl_then [`rb`, `[]`] mp_tac) >>
-  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g1`, `ad`, `su`, `keys`, `d1`, `sl`] strip_assume_tac) >>
   qabbrev_tac `c1 = c with <|pc := 405; stack := [n2w n]; gasUsed := g1;
-    addRefund := ad+c.addRefund; subRefund := su+c.subRefund|>` >>
+    addRefund := ad+c.addRefund; subRefund := su+c.subRefund;
+    stateGasLeft := sl|>` >>
   qabbrev_tac `s1 = s with <|rollback := s.rollback with <|
     accounts := update_account c.msgParams.callee
       ((lookup_account c.msgParams.callee s.rollback.accounts) with storage updated_by
@@ -5661,8 +6019,9 @@ Proof
     accesses := s.rollback.accesses with storageKeys := keys|>; msdomain := Collect d1|>` >>
   mp_tac (Q.INST [`c` |-> `c1`, `s` |-> `s1`] consolidation_return_run) >>
   (impl_tac >- (simp[Abbr `c1`] >> decide_tac)) >>
-  strip_tac >> qexistsl [`g1+10`, `ad`, `su`, `keys`, `d1`] >>
+  strip_tac >> qexistsl [`g1+10`, `ad`, `su`, `keys`, `d1`, `sl`] >>
   conj_tac >- decide_tac >>
+  conj_tac >- gvs[Abbr `c1`] >>
   gvs[Abbr `c1`, Abbr `s1`, vfmContextTheory.context_fupdcanon]
 QED
 
@@ -5715,8 +6074,9 @@ Theorem withdrawal_run_certificate[local]:
       maxFeePerGas := NONE; authorizationList := []|>,
      initial_rollback accounts <|addresses := fEMPTY; storageKeys := fEMPTY|>,
      <|contexts := [(initial_context withdrawal_request_contract withdrawal_request_code F
-                           empty_return_destination tx, rb)];
-       txParams := initial_tx_params chainId prevHashes blk tx 0;
+                           empty_return_destination F system_state_gas_reservoir tx, rb)];
+       txParams := initial_tx_params chainId prevHashes blk tx 0
+                     system_state_gas_reservoir;
        rollback := rb; originalAccounts := accounts;
        msdomain := Collect (d with addresses updated_by fINSERT withdrawal_request_contract)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
@@ -5744,7 +6104,9 @@ Proof
     `rb` |-> `rb0`, `cs` |-> `[]`] withdrawal_copy_run) >>
   (impl_tac >- (simp[Abbr `c203`, Abbr `c0`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def, system_transaction_gas_def,
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors, system_transaction_gas_def,
     Abbr `head`, Abbr `tail`] >> decide_tac)) >>
   disch_then (qx_choosel_then [`g1`, `keys1`, `d1`, `m1`] strip_assume_tac) >>
   qabbrev_tac `n = MIN 16 (w2n tail-w2n head)` >>
@@ -5767,9 +6129,13 @@ Proof
     `rb` |-> `rb0`] withdrawal_suffix_run) >>
   (impl_tac >- (simp[Abbr `c387`, Abbr `c203`, Abbr `c0`, Abbr `s1`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def, system_transaction_gas_def,
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors, system_transaction_gas_def,
+    vfmContextTheory.execution_state_accessors,
+    vfmContextTheory.context_accessors,
     Abbr `excess`, Abbr `added`, wordsTheory.dimword_def] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad`, `su`, `keys2`, `d2`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g2`, `ad`, `su`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
   asm_rewrite_tac [] >> simp[] >>
   rpt (qpat_x_assum `run _ = _` kall_tac) >>
   simp[Abbr `c387`, Abbr `s1`] >>
@@ -5784,7 +6150,9 @@ Proof
      simp[wordsTheory.w2n_n2w, Excl "w2n_11"]) >>
   simp[Abbr `c203`, Abbr `c0`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def] >>
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors] >>
   simp[dequeue_withdrawal_requests_def, dequeue_requests_def,
     max_withdrawal_requests_per_block_def, target_withdrawal_requests_per_block_def,
     GSYM wordsTheory.word_T_def, combinTheory.o_DEF] >>
@@ -5883,8 +6251,9 @@ Theorem consolidation_run_certificate[local]:
       maxFeePerGas := NONE; authorizationList := []|>,
      initial_rollback accounts <|addresses := fEMPTY; storageKeys := fEMPTY|>,
      <|contexts := [(initial_context consolidation_request_contract consolidation_request_code F
-                           empty_return_destination tx, rb)];
-       txParams := initial_tx_params chainId prevHashes blk tx 0;
+                           empty_return_destination F system_state_gas_reservoir tx, rb)];
+       txParams := initial_tx_params chainId prevHashes blk tx 0
+                     system_state_gas_reservoir;
        rollback := rb; originalAccounts := accounts;
        msdomain := Collect (d with addresses updated_by fINSERT consolidation_request_contract)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
@@ -5912,7 +6281,9 @@ Proof
     `rb` |-> `rb0`, `cs` |-> `[]`] consolidation_copy_run) >>
   (impl_tac >- (simp[Abbr `c211`, Abbr `c0`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def, system_transaction_gas_def,
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors, system_transaction_gas_def,
     Abbr `head`, Abbr `tail`] >> decide_tac)) >>
   disch_then (qx_choosel_then [`g1`, `keys1`, `d1`, `m1`] strip_assume_tac) >>
   qabbrev_tac `n = MIN 2 (w2n tail-w2n head)` >>
@@ -5935,9 +6306,13 @@ Proof
     `rb` |-> `rb0`] consolidation_suffix_run) >>
   (impl_tac >- (simp[Abbr `c297`, Abbr `c211`, Abbr `c0`, Abbr `s1`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def, system_transaction_gas_def,
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors, system_transaction_gas_def,
+    vfmContextTheory.execution_state_accessors,
+    vfmContextTheory.context_accessors,
     Abbr `excess`, Abbr `added`, wordsTheory.dimword_def] >> decide_tac)) >>
-  disch_then (qx_choosel_then [`g2`, `ad`, `su`, `keys2`, `d2`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`g2`, `ad`, `su`, `keys2`, `d2`, `sl2`] strip_assume_tac) >>
   asm_rewrite_tac [] >> simp[] >>
   rpt (qpat_x_assum `run _ = _` kall_tac) >>
   simp[Abbr `c297`, Abbr `s1`] >>
@@ -5952,7 +6327,9 @@ Proof
      simp[wordsTheory.w2n_n2w, Excl "w2n_11"]) >>
   simp[Abbr `c211`, Abbr `c0`, Abbr `s0`,
     vfmContextTheory.initial_context_def, vfmContextTheory.initial_msg_params_def,
-    vfmContextTheory.initial_rollback_def] >>
+    vfmContextTheory.initial_rollback_def,
+    vfmContextTheory.rollback_state_accessors,
+    vfmContextTheory.access_sets_accessors] >>
   simp[dequeue_consolidation_requests_def, dequeue_requests_def,
     max_consolidation_requests_per_block_def, target_consolidation_requests_per_block_def,
     GSYM wordsTheory.word_T_def, combinTheory.o_DEF] >>

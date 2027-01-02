@@ -1,5 +1,5 @@
 Theory vfmTestDefs2217[no_sig_docs]
 Libs vfmTestAuxLib vfmTestDefLib
-val () = holbuild_extra_deps ["../fixtures/blockchain_tests/for_osaka/prague/eip7623_increase_calldata_cost/block_gas_limit/tx_gas_limit_after_refunded_floor_bound_tx.json"];
-val tests = json_path_to_tests (vfmTestAuxLib.fixtures_path "blockchain_tests/for_osaka/prague/eip7623_increase_calldata_cost/block_gas_limit/tx_gas_limit_after_refunded_floor_bound_tx.json");
+val () = holbuild_extra_deps ["../fixtures/blockchain_tests/for_amsterdam/ported_static/stRandom2/random_statetest569/random_statetest569.json"];
+val tests = json_path_to_tests (vfmTestAuxLib.fixtures_path "blockchain_tests/for_amsterdam/ported_static/stRandom2/random_statetest569/random_statetest569.json");
 val defs = mapi (define_test "2217") tests;

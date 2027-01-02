@@ -3,7 +3,7 @@ Ancestors
   arithmetic combin finite_map finite_set list option pair pred_set
   vfmTypes vfmBuffer vfmConstants vfmState vfmContext vfmExecution vfmExecutionProp
   vfmContextLength vfmDecreasesGas vfmDomainCollection vfmRunCall vfmRunWithinFrame
-  vfmStepLength vfmWfState
+  vfmStepLength vfmWfState vfmCalldataBound
 
 Theorem step_collect_not_outside:
   s.msdomain = Collect dd /\ step s = (r,s') ==>
@@ -237,6 +237,17 @@ Proof
   simp[call_exn_safe_get_current_context, call_exn_safe_stack]
 QED
 
+Theorem call_exn_safe_drain_state_gas_reservoir[local]:
+  call_exn_safe (\s. s.contexts <> []) drain_state_gas_reservoir
+    (\s. s.contexts <> [])
+Proof
+  rewrite_tac[drain_state_gas_reservoir_def, ignore_bind_def] >>
+  irule call_exn_safe_bind_invariant >>
+  reverse conj_tac >- simp[call_exn_safe_get_current_context] >>
+  gen_tac >> simp[] >> irule call_exn_safe_bind_invariant >>
+  simp[call_exn_safe_set_current_context, call_exn_safe_return]
+QED
+
 Theorem call_exn_safe_step_txParams[local]:
   call_exn_safe (\s. s.contexts <> []) (step_txParams op f) (\s. s.contexts <> [])
 Proof
@@ -245,6 +256,39 @@ Proof
   reverse conj_tac >- simp[call_exn_safe_consume_gas] >>
   gen_tac >> simp[] >> irule call_exn_safe_bind_invariant >>
   simp[call_exn_safe_state_readers, call_exn_safe_stack]
+QED
+
+Theorem call_exn_safe_step_dupn[local]:
+  call_exn_safe (\s. s.contexts <> []) step_dupn (\s. s.contexts <> [])
+Proof
+  rewrite_tac[step_dupn_def, ignore_bind_def] >>
+  rpt (irule call_exn_safe_bind_invariant >>
+       reverse conj_tac >- simp[call_exn_safe_consume_gas,
+         call_exn_safe_get_current_context, call_exn_safe_assert] >>
+       gen_tac >> simp[]) >>
+  simp[call_exn_safe_stack]
+QED
+
+Theorem call_exn_safe_step_swapn[local]:
+  call_exn_safe (\s. s.contexts <> []) step_swapn (\s. s.contexts <> [])
+Proof
+  rewrite_tac[step_swapn_def, ignore_bind_def] >>
+  rpt (irule call_exn_safe_bind_invariant >>
+       reverse conj_tac >- simp[call_exn_safe_consume_gas,
+         call_exn_safe_get_current_context, call_exn_safe_assert] >>
+       gen_tac >> simp[]) >>
+  simp[call_exn_safe_set_current_context]
+QED
+
+Theorem call_exn_safe_step_exchange[local]:
+  call_exn_safe (\s. s.contexts <> []) step_exchange (\s. s.contexts <> [])
+Proof
+  rewrite_tac[step_exchange_def, ignore_bind_def] >>
+  rpt (irule call_exn_safe_bind_invariant >>
+       reverse conj_tac >- simp[call_exn_safe_consume_gas,
+         call_exn_safe_get_current_context, call_exn_safe_assert] >>
+       gen_tac >> simp[]) >>
+  simp[call_exn_safe_set_current_context]
 QED
 
 Theorem call_exn_safe_domain_check[local]:
@@ -319,6 +363,60 @@ Proof
   Cases_on `deltas` >> rewrite_tac[update_gas_refund_def] >>
   irule call_exn_safe_bind_invariant >>
   simp[call_exn_safe_get_current_context, call_exn_safe_set_current_context]
+QED
+
+Theorem call_exn_safe_credit_state_gas_refund[local]:
+  call_exn_safe (\s. s.contexts <> []) (credit_state_gas_refund n)
+    (\s. s.contexts <> [])
+Proof
+  rewrite_tac[credit_state_gas_refund_def, LET_THM] >> BETA_TAC >>
+  irule call_exn_safe_bind_invariant >>
+  reverse conj_tac >- simp[call_exn_safe_get_current_context] >>
+  gen_tac >> simp[call_exn_safe_set_current_context]
+QED
+
+Theorem call_exn_safe_charge_state_gas[local]:
+  call_exn_safe (\s. s.contexts <> []) (charge_state_gas n)
+    (\s. s.contexts <> [])
+Proof
+  rewrite_tac[charge_state_gas_def] >>
+  irule call_exn_safe_bind_invariant >>
+  reverse conj_tac >- simp[call_exn_safe_get_current_context] >>
+  gen_tac >> simp[] >>
+  IF_CASES_TAC >- simp[call_exn_safe_set_current_context] >>
+  IF_CASES_TAC
+  >- (simp[ignore_bind_def, LET_THM] >>
+      rpt (irule call_exn_safe_bind_invariant >>
+           reverse conj_tac >- simp[call_exn_safe_set_current_context,
+             call_exn_safe_get_current_context, call_exn_safe_consume_gas] >>
+           gen_tac >> simp[]) >>
+      simp[call_exn_safe_set_current_context]) >>
+  simp[call_exn_safe_fail]
+QED
+
+Theorem call_exn_safe_state_gas_refund_branch[local]:
+  call_exn_safe (\s. s.contexts <> [])
+    (if c = 0 then return () else credit_state_gas_refund c)
+    (\s. s.contexts <> [])
+Proof
+  Cases_on `c = 0` >> simp[call_exn_safe_return,
+    call_exn_safe_credit_state_gas_refund]
+QED
+
+Theorem call_exn_safe_charge_new_account[local]:
+  call_exn_safe (\s. s.contexts <> []) (charge_new_account b)
+    (\s. s.contexts <> [])
+Proof
+  Cases_on `b` >> simp[charge_new_account_def, call_exn_safe_return,
+    call_exn_safe_charge_state_gas]
+QED
+
+Theorem call_exn_safe_credit_new_account[local]:
+  call_exn_safe (\s. s.contexts <> []) (credit_new_account b)
+    (\s. s.contexts <> [])
+Proof
+  Cases_on `b` >> simp[credit_new_account_def, call_exn_safe_return,
+    call_exn_safe_credit_state_gas_refund]
 QED
 
 Theorem call_exn_safe_assert_not_static[local]:
@@ -442,8 +540,9 @@ Proof
   rpt (irule call_exn_safe_bind_invariant >>
        reverse conj_tac >- simp[call_exn_safe_context_readers, call_exn_safe_assert,
          call_exn_safe_state_readers, call_exn_safe_original, call_exn_safe_access,
-         call_exn_safe_update_gas_refund] >> gen_tac >> simp[]) >>
-  simp[call_exn_safe_consume_gas]
+         call_exn_safe_update_gas_refund, call_exn_safe_state_gas_refund_branch,
+         call_exn_safe_consume_gas] >> gen_tac >> simp[]) >>
+  simp[call_exn_safe_charge_state_gas]
 QED
 
 Theorem call_exn_safe_step_sstore[local]:
@@ -477,11 +576,10 @@ Proof
          call_exn_safe_context_readers, call_exn_safe_context_updates,
          call_exn_safe_state_readers, call_exn_safe_consume_gas,
          call_exn_safe_assert_not_static, call_exn_safe_state_updates,
-         call_exn_safe_original] >> gen_tac >> simp[]) >>
+         call_exn_safe_original, call_exn_safe_charge_new_account] >>
+       gen_tac >> simp[]) >>
   irule call_exn_safe_bind_invariant >> reverse conj_tac
-  >- (IF_CASES_TAC >> simp[call_exn_safe_return] >>
-      irule call_exn_safe_bind_invariant >>
-      simp[call_exn_safe_state_updates]) >>
+  >- (IF_CASES_TAC >> simp[call_exn_safe_return, call_exn_safe_state_updates]) >>
   simp[call_exn_safe_finish]
 QED
 
@@ -495,6 +593,7 @@ Proof
     call_exn_safe_environment_memory_stack, call_exn_safe_step_return,
     call_exn_safe_step_return_data_copy, call_exn_safe_step_ext_code_copy,
     call_exn_safe_step_sstore, call_exn_safe_step_sload, call_exn_safe_step_self_destruct,
+    call_exn_safe_step_dupn, call_exn_safe_step_swapn, call_exn_safe_step_exchange,
     call_exn_safe_fail, call_exn_safe_consume_gas] >>
   rpt strip_tac
   >- (rewrite_tac[ignore_bind_def] >> irule call_exn_safe_bind_invariant >>
@@ -544,6 +643,26 @@ Proof
        gen_tac >> simp[]) >> simp[call_exn_safe_inc_pc]
 QED
 
+Theorem call_exn_safe_abort_create[local]:
+  call_exn_safe (\s. s.contexts <> []) abort_create (\s. s.contexts <> [])
+Proof
+  rewrite_tac[abort_create_def, ignore_bind_def] >>
+  irule call_exn_safe_bind_invariant >>
+  simp[call_exn_safe_stack, call_exn_safe_inc_pc]
+QED
+
+Theorem call_exn_safe_withhold_create_gas[local]:
+  call_exn_safe (\s. s.contexts <> []) withhold_create_gas
+    (\s. s.contexts <> [])
+Proof
+  rewrite_tac[withhold_create_gas_def, ignore_bind_def] >>
+  rpt (irule call_exn_safe_bind_invariant >>
+       reverse conj_tac >- simp[call_exn_safe_context_readers,
+         call_exn_safe_consume_gas, call_exn_safe_return] >>
+       gen_tac >> simp[]) >>
+  simp[call_exn_safe_return]
+QED
+
 Theorem call_exn_safe_proceed_create[local]:
   call_exn_safe (\s. s.contexts <> []) (proceed_create sender addr value code gas)
     (\s. s.contexts <> [])
@@ -551,7 +670,8 @@ Proof
   rewrite_tac[proceed_create_def, ignore_bind_def] >>
   rpt (irule call_exn_safe_bind_invariant >>
        reverse conj_tac >- simp[call_exn_safe_state_updates, call_exn_safe_state_readers,
-         call_exn_safe_original] >> gen_tac >> simp[]) >>
+         call_exn_safe_original, call_exn_safe_drain_state_gas_reservoir] >>
+       gen_tac >> simp[]) >>
   simp[call_exn_safe_push_context]
 QED
 
@@ -582,7 +702,8 @@ Theorem call_exn_safe_proceed_call[local]:
 Proof
   rewrite_tac[proceed_call_def, ignore_bind_def] >>
   rpt (irule call_exn_safe_bind_invariant >>
-       reverse conj_tac >- simp[call_exn_safe_state_readers, call_exn_safe_memory] >>
+       reverse conj_tac >- simp[call_exn_safe_state_readers, call_exn_safe_memory,
+         call_exn_safe_drain_state_gas_reservoir] >>
        gen_tac >> simp[]) >>
   irule call_exn_safe_bind_invariant >> reverse conj_tac
   >- (IF_CASES_TAC >> simp[call_exn_safe_state_updates, call_exn_safe_return]) >>
@@ -632,148 +753,457 @@ Proof
     get_current_context_def, set_current_context_def, return_def, AllCaseEqs()]
 QED
 
+Theorem call_exn_safe_backed_get_current_context[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    get_current_context
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rw[call_exn_safe_def, get_current_context_def, return_def] >> gvs[]
+QED
+
+Theorem call_exn_safe_backed_get_accounts[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    get_accounts
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rw[call_exn_safe_def, get_accounts_def, return_def]
+QED
+
+Theorem call_exn_safe_backed_memory_expansion_info[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (memory_expansion_info offset sz)
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rw[call_exn_safe_def, memory_expansion_info_def, get_current_context_def,
+     bind_def, ignore_bind_def, return_def] >> gvs[]
+QED
+
+Theorem call_exn_safe_backed_access_address[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (access_address a)
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rw[call_exn_safe_def] >> Cases_on `s.msdomain` >>
+  gvs[access_address_def, domain_check_def, fail_def, ignore_bind_def, bind_def,
+      set_domain_def, return_def, LET_THM, AllCaseEqs()]
+QED
+
+Theorem call_exn_safe_backed_pop_stack[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (pop_stack n)
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rw[call_exn_safe_def, pop_stack_def, get_current_context_def, bind_def,
+     ignore_bind_def, assert_def, set_current_context_def, return_def,
+     AllCaseEqs()] >> gvs[]
+QED
+
+Definition call_spill_backed_def[local]:
+  call_spill_backed k s <=>
+    s.contexts <> [] /\
+    k + (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed
+End
+
 Theorem call_success_safe_credit_readers[local]:
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    get_accounts (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed) /\
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    get_num_contexts (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-Proof
-  conj_tac >> ho_match_mp_tac call_success_safe_lift >> simp[call_exn_safe_state_readers]
-QED
-
-Theorem call_success_safe_credit_return[local]:
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    (return v) (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-Proof
-  ho_match_mp_tac call_success_safe_lift >> simp[call_exn_safe_return]
-QED
-
-Theorem call_success_safe_credit_context_effects[local]:
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    assert_not_static (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed) /\
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    (expand_memory amount) (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed) /\
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    (read_memory off sz) (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed) /\
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    get_callee (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed) /\
-  call_success_safe (\s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
-    (set_return_data rd) (\x s. s.contexts <> [] /\ n <= (FST (HD s.contexts)).gasUsed)
+  call_success_safe (\s. call_spill_backed n s) get_accounts (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) get_num_contexts (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) get_gas_left (\x s. call_spill_backed n s)
 Proof
   rpt conj_tac >> ho_match_mp_tac call_success_safe_lift >>
   (conj_tac >- (rw[call_exn_safe_def] >>
-    gvs[assert_not_static_def, get_static_def, expand_memory_def, read_memory_def,
-      get_callee_def, set_return_data_def, bind_def, ignore_bind_def,
-      get_current_context_def, set_current_context_def, assert_def,
-      return_def, AllCaseEqs()]) >> simp[])
+    gvs[call_spill_backed_def, get_accounts_def, get_num_contexts_def,
+        get_gas_left_def, bind_def, get_current_context_def, return_def,
+        AllCaseEqs()]) >> simp[call_spill_backed_def])
+QED
+
+Theorem call_success_safe_credit_return[local]:
+  call_success_safe (\s. call_spill_backed n s) (return v) (\x s. call_spill_backed n s)
+Proof
+  rewrite_tac[call_success_safe_def] >>
+  conj_tac >- simp[call_exn_safe_def, return_def, call_spill_backed_def] >>
+  simp[return_def, call_spill_backed_def]
+QED
+
+Theorem call_success_safe_credit_context_effects[local]:
+  call_success_safe (\s. call_spill_backed n s) assert_not_static (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) (expand_memory amount) (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) (read_memory off sz) (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) get_callee (\x s. call_spill_backed n s) /\
+  call_success_safe (\s. call_spill_backed n s) (set_return_data rd) (\x s. call_spill_backed n s)
+Proof
+  rpt conj_tac >> ho_match_mp_tac call_success_safe_lift >>
+  (conj_tac >- (rw[call_exn_safe_def] >>
+    gvs[call_spill_backed_def, assert_not_static_def, get_static_def,
+        expand_memory_def, read_memory_def, get_callee_def,
+        set_return_data_def, bind_def, ignore_bind_def,
+        get_current_context_def, set_current_context_def, assert_def,
+        return_def, AllCaseEqs()]) >> simp[call_spill_backed_def])
+QED
+
+Theorem call_success_safe_consume_gas_gain[local]:
+  k <= n ==>
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (consume_gas n) (\x s. call_spill_backed k s)
+Proof
+  strip_tac >> rewrite_tac[call_success_safe_def] >>
+  conj_tac >- (irule call_exn_safe_consequence >>
+    qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
+    simp[call_exn_safe_consume_gas]) >>
+  rpt strip_tac >>
+  qpat_x_assum `consume_gas n s = _` mp_tac >>
+  simp[call_spill_backed_def, consume_gas_def, get_current_context_def,
+       bind_def, ignore_bind_def, assert_def, set_current_context_def,
+       return_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[call_spill_backed_def] >> decide_tac
+QED
+
+Theorem call_success_safe_consume_gas_stipend[local]:
+  call_success_safe (\s. call_spill_backed k s) (consume_gas n)
+    (\x s. call_spill_backed (n + k) s)
+Proof
+  rewrite_tac[call_success_safe_def] >>
+  conj_tac >- (irule call_exn_safe_consequence >>
+    qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
+    simp[call_exn_safe_consume_gas, call_spill_backed_def]) >>
+  rpt strip_tac >>
+  qpat_x_assum `consume_gas n s = _` mp_tac >>
+  simp[call_spill_backed_def, consume_gas_def, get_current_context_def,
+       bind_def, ignore_bind_def, assert_def, set_current_context_def,
+       return_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[call_spill_backed_def] >> decide_tac
+QED
+
+Theorem call_success_safe_diff_charge_state_gas[local]:
+  call_success_safe (\s. call_spill_backed k s) (charge_state_gas n) (\x s. call_spill_backed k s)
+Proof
+  rewrite_tac[call_success_safe_def] >>
+  conj_tac >- (irule call_exn_safe_consequence >>
+    qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
+    simp[call_exn_safe_charge_state_gas, call_spill_backed_def]) >>
+  rw[call_spill_backed_def, charge_state_gas_def, bind_def, ignore_bind_def,
+     get_current_context_def, set_current_context_def, consume_gas_def,
+     assert_def, return_def, fail_def, COND_RATOR, LET_THM, AllCaseEqs()] >>
+  rpt IF_CASES_TAC >>
+  gvs[AllCaseEqs()] >>
+  decide_tac
+QED
+
+Theorem call_success_safe_diff_credit_state_gas_refund[local]:
+  call_success_safe (\s. call_spill_backed k s) (credit_state_gas_refund n) (\x s. call_spill_backed k s)
+Proof
+  rewrite_tac[call_success_safe_def] >>
+  conj_tac >- (irule call_exn_safe_consequence >>
+    qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
+    simp[call_exn_safe_credit_state_gas_refund, call_spill_backed_def]) >>
+  rw[] >> qpat_x_assum `credit_state_gas_refund n s = _` mp_tac >>
+  simp[call_spill_backed_def, credit_state_gas_refund_def, LET_THM,
+       get_current_context_def, bind_def, set_current_context_def,
+       return_def, MIN_DEF] >>
+  rpt strip_tac >> gvs[call_spill_backed_def] >> decide_tac
+QED
+
+Theorem call_success_safe_diff_charge_new_account[local]:
+  call_success_safe (\s. call_spill_backed k s) (charge_new_account b) (\x s. call_spill_backed k s)
+Proof
+  Cases_on `b`
+  >- simp[charge_new_account_def, call_success_safe_diff_charge_state_gas] >>
+  simp[charge_new_account_def, call_success_safe_credit_return]
+QED
+
+Theorem call_success_safe_diff_credit_new_account[local]:
+  call_success_safe (\s. call_spill_backed k s) (credit_new_account b) (\x s. call_spill_backed k s)
+Proof
+  Cases_on `b`
+  >- simp[credit_new_account_def, call_success_safe_diff_credit_state_gas_refund] >>
+  simp[credit_new_account_def, call_success_safe_credit_return]
+QED
+
+Theorem call_success_safe_backed_pop_stack[local]:
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (pop_stack n)
+    (\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  ho_match_mp_tac call_success_safe_lift >>
+  simp[call_exn_safe_backed_pop_stack]
+QED
+
+Theorem call_success_safe_backed_memory_expansion_info[local]:
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (memory_expansion_info off sz)
+    (\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  ho_match_mp_tac call_success_safe_lift >>
+  simp[call_exn_safe_backed_memory_expansion_info]
+QED
+
+Theorem call_success_safe_backed_access_address[local]:
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (access_address a)
+    (\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  ho_match_mp_tac call_success_safe_lift >>
+  simp[call_exn_safe_backed_access_address]
+QED
+
+Theorem call_success_safe_backed_get_accounts[local]:
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    get_accounts
+    (\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  ho_match_mp_tac call_success_safe_lift >>
+  simp[call_exn_safe_backed_get_accounts]
+QED
+
+Theorem call_success_safe_bind_gen[local]:
+  call_success_safe P m R /\ (!x. call_success_safe (R x) (f x) Q) ==>
+  call_success_safe P (bind m f) Q
+Proof
+  rw[call_success_safe_def, call_exn_safe_def, bind_def] >>
+  Cases_on `m s` >> Cases_on `q` >> gvs[] >> metis_tac[]
+QED
+
+Theorem call_success_safe_backed_delegate_resolution[local]:
+  !accounts code.
+  call_success_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (case get_delegate code of
+       NONE => return (code, 0)
+     | SOME delegate => do
+         cost <- access_address delegate;
+         return ((lookup_account delegate accounts).code, cost)
+       od)
+    (\x s. s.contexts <> [] /\
+           (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+Proof
+  rpt gen_tac >>
+  Cases_on `get_delegate code` >|
+  [ (simp[] >> ho_match_mp_tac call_success_safe_lift >>
+     simp[call_exn_safe_return]),
+    (simp[] >>
+     irule call_success_safe_bind_gen >>
+     qexists_tac `\x s. s.contexts <> [] /\
+       (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed` >>
+     reverse conj_tac >- simp[call_success_safe_backed_access_address] >>
+     gen_tac >> ho_match_mp_tac call_success_safe_lift >>
+     simp[call_exn_safe_return]) ]
+QED
+
+Theorem call_gas_zero_costs[local]:
+  call_gas value gas gasLeft 0 0 = (callGas, stipend) ==>
+  stipend = callGas + (if 0 < value then call_stipend else 0)
+Proof
+  simp[call_gas_def] >> rpt strip_tac >>
+  Cases_on `value = 0` >> gvs[call_stipend_def] >> decide_tac
+QED
+
+Theorem call_exn_safe_step_call[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (step_call op) (\s. s.contexts <> [])
+Proof
+  rewrite_tac[step_call_def, ignore_bind_def] >> simp[] >>
+  rpt (irule call_success_safe_bind_exn >>
+       qexists_tac `\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed` >>
+       reverse conj_tac >- simp[call_success_safe_backed_pop_stack,
+         call_success_safe_backed_memory_expansion_info,
+         call_success_safe_backed_access_address,
+         call_success_safe_backed_get_accounts] >>
+       gen_tac >> simp[]) >>
+  pairarg_tac >> simp[] >>
+  rpt (irule call_success_safe_bind_exn >>
+       qexists_tac `\x s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed` >>
+       reverse conj_tac >- simp[call_success_safe_backed_pop_stack,
+         call_success_safe_backed_memory_expansion_info,
+         call_success_safe_backed_access_address,
+         call_success_safe_backed_get_accounts] >>
+       gen_tac >> simp[]) >>
+  pop_assum kall_tac >>
+  irule call_success_safe_bind_exn >>
+  qexists_tac `\x s. s.contexts <> [] /\
+    (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed` >>
+  reverse conj_tac >- irule call_success_safe_backed_delegate_resolution >>
+  qx_gen_tac `code_cost` >> PairCases_on `code_cost` >> simp[] >>
+  qmatch_goalsub_abbrev_tac `if 0 < value then call_value_cost else 0` >>
+  qmatch_goalsub_abbrev_tac `consume_gas charge` >>
+  `(if 0 < value then call_stipend else 0) <= charge` by
+    (simp[Abbr `charge`, Abbr `value`, call_stipend_def, call_value_cost_def] >>
+     IF_CASES_TAC >> simp[] >> decide_tac) >>
+  irule call_success_safe_bind_exn >>
+  qexists_tac `\x s. call_spill_backed
+    (if 0 < value then call_stipend else 0) s` >>
+  reverse conj_tac >- (irule call_success_safe_consume_gas_gain >> simp[]) >>
+  gen_tac >> simp[] >>
+  irule call_success_safe_bind_exn >>
+  qexists_tac `\x s. call_spill_backed
+    (if 0 < value then call_stipend else 0) s` >>
+  reverse conj_tac >- simp[call_success_safe_diff_charge_new_account] >>
+  gen_tac >> simp[] >>
+  irule call_success_safe_bind_exn >>
+  qexists_tac `\x s. call_spill_backed
+    (if 0 < value then call_stipend else 0) s` >>
+  reverse conj_tac
+  >- (Cases_on `op = Call ∧ 0 < value` >>
+      simp[call_success_safe_credit_context_effects,
+           call_success_safe_credit_return]) >>
+  gen_tac >> simp[] >>
+  rpt (irule call_success_safe_bind_exn >>
+       qexists_tac `\x s. call_spill_backed
+         (if 0 < value then call_stipend else 0) s` >>
+       reverse conj_tac >- simp[call_success_safe_credit_context_effects,
+         call_success_safe_credit_readers] >>
+       gen_tac >> simp[]) >>
+  pairarg_tac >> simp[] >>
+  `callGas + (if 0 < value then call_stipend else 0) = stipend` by
+    (`stipend = callGas + (if 0 < value then call_stipend else 0)` by
+       (irule call_gas_zero_costs >> goal_assum (drule_at Any)) >>
+     pop_assum (fn th => rw[GSYM th])) >>
+  irule call_success_safe_bind_exn >>
+  qexists_tac `\x s. call_spill_backed stipend s` >>
+  reverse conj_tac
+  >- (irule call_success_safe_consequence >>
+      qexistsl_tac [`\s. call_spill_backed
+          (if 0 < value then call_stipend else 0) s`,
+        `\x s. call_spill_backed
+          (callGas + (if 0 < value then call_stipend else 0)) s`] >>
+      simp[call_success_safe_consume_gas_stipend] >>
+      rpt strip_tac >> gvs[call_spill_backed_def] >> decide_tac) >>
+  gen_tac >> simp[] >>
+  rpt (irule call_success_safe_bind_exn >>
+       qexists_tac `\x s. call_spill_backed stipend s` >>
+       reverse conj_tac >- simp[call_success_safe_credit_context_effects] >>
+       gen_tac >> simp[]) >>
+  IF_CASES_TAC
+  >- (irule call_success_safe_bind_exn >>
+      qexists_tac `\x s. call_spill_backed stipend s` >>
+      reverse conj_tac >- simp[call_success_safe_diff_credit_new_account] >>
+      gen_tac >> simp[] >>
+      irule call_exn_safe_consequence >>
+      qexistsl_tac [`\s. s.contexts <> [] /\
+          stipend <= (FST (HD s.contexts)).gasUsed`,
+        `\s. s.contexts <> []`] >>
+      simp[call_exn_safe_abort_call_value, call_spill_backed_def] >>
+      rpt strip_tac >> decide_tac) >>
+  rpt (irule call_success_safe_bind_exn >>
+       qexists_tac `\x s. call_spill_backed stipend s` >>
+       reverse conj_tac >- simp[call_success_safe_credit_context_effects,
+         call_success_safe_credit_readers] >>
+       gen_tac >> simp[]) >>
+  IF_CASES_TAC
+  >- (irule call_success_safe_bind_exn >>
+      qexists_tac `\x s. call_spill_backed stipend s` >>
+      reverse conj_tac >- simp[call_success_safe_diff_credit_new_account] >>
+      gen_tac >> simp[] >>
+      irule call_exn_safe_consequence >>
+      qexistsl_tac [`\s. s.contexts <> [] /\
+          stipend <= (FST (HD s.contexts)).gasUsed`,
+        `\s. s.contexts <> []`] >>
+      simp[call_exn_safe_abort_unuse, call_spill_backed_def] >>
+      rpt strip_tac >> decide_tac) >>
+  irule call_exn_safe_consequence >>
+  qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
+  simp[call_exn_safe_proceed_call, call_spill_backed_def]
 QED
 
 Theorem call_exn_safe_step_create[local]:
   call_exn_safe (\s. s.contexts <> []) (step_create two) (\s. s.contexts <> [])
 Proof
   rewrite_tac[step_create_def, ignore_bind_def] >> simp[] >>
-  ntac 9 (irule call_exn_safe_bind_invariant >>
+  rpt (irule call_exn_safe_bind_invariant >>
        reverse conj_tac >- simp[call_exn_safe_stack, call_exn_safe_memory,
          call_exn_safe_consume_gas, call_exn_safe_context_readers,
-         call_exn_safe_state_readers, call_exn_safe_assert] >> gen_tac >> simp[]) >>
-  qmatch_goalsub_abbrev_tac `consume_gas credit` >>
-  irule call_success_safe_bind_exn >>
-  qexists_tac `\x s. s.contexts <> [] /\ credit <= (FST (HD s.contexts)).gasUsed` >>
-  reverse conj_tac >- irule call_success_safe_consume_gas >>
-  gen_tac >> simp[] >>
-  rpt (irule call_success_safe_bind_exn >>
-       qexists_tac `\x s. s.contexts <> [] /\ credit <= (FST (HD s.contexts)).gasUsed` >>
-       reverse conj_tac >- simp[call_success_safe_credit_context_effects,
-         call_success_safe_credit_readers] >> gen_tac >> simp[]) >>
-  IF_CASES_TAC >- simp[call_exn_safe_abort_unuse] >>
-  irule call_exn_safe_consequence >>
-  qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
-  simp[] >>
+         call_exn_safe_state_readers, call_exn_safe_assert,
+         call_exn_safe_assert_not_static, call_exn_safe_context_updates] >>
+       gen_tac >> simp[]) >>
+  IF_CASES_TAC >- simp[call_exn_safe_abort_create] >>
   rpt (irule call_exn_safe_bind_invariant >>
-       reverse conj_tac >- simp[call_exn_safe_access] >> gen_tac >> simp[]) >>
-  IF_CASES_TAC >> simp[call_exn_safe_abort_create_exists, call_exn_safe_proceed_create]
+       reverse conj_tac >- simp[call_exn_safe_access,
+         call_exn_safe_charge_new_account, call_exn_safe_withhold_create_gas] >>
+       gen_tac >> simp[]) >>
+  IF_CASES_TAC >> simp[call_exn_safe_abort_create_exists,
+    call_exn_safe_proceed_create]
 QED
 
-Theorem call_exn_safe_step_call[local]:
-  call_exn_safe (\s. s.contexts <> []) (step_call op) (\s. s.contexts <> [])
+Theorem call_exn_safe_backed_step_create[local]:
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (step_create two) (\s. s.contexts <> [])
 Proof
-  rewrite_tac[step_call_def, ignore_bind_def] >> simp[] >>
-  rpt (irule call_exn_safe_bind_invariant >>
-       reverse conj_tac >- simp[call_exn_safe_stack, call_exn_safe_memory,
-         call_exn_safe_access, call_exn_safe_context_readers,
-         call_exn_safe_state_readers] >> gen_tac >> simp[]) >>
-  pairarg_tac >> simp[] >>
-  rpt (irule call_exn_safe_bind_invariant >>
-       reverse conj_tac >- simp[call_exn_safe_memory, call_exn_safe_access,
-         call_exn_safe_state_readers] >> gen_tac >> simp[]) >>
-  pop_assum kall_tac >>
-  irule call_exn_safe_bind_invariant >> reverse conj_tac
-  >- (BasicProvers.TOP_CASE_TAC >> simp[call_exn_safe_return] >>
-      irule call_exn_safe_bind_invariant >>
-      simp[call_exn_safe_access, call_exn_safe_return]) >>
-  qx_gen_tac `code_cost` >> PairCases_on `code_cost` >> simp[] >>
-  irule call_exn_safe_bind_invariant >> reverse conj_tac
-  >- simp[call_exn_safe_context_readers] >>
-  gen_tac >> simp[] >> pairarg_tac >> simp[] >>
-  qmatch_asmsub_abbrev_tac `call_gas value gas available mem_cost costs` >>
-  qmatch_goalsub_abbrev_tac `consume_gas charge` >>
-  `stipend <= charge` by
-    (`stipend <= dynamicGas + mem_cost` suffices_by simp[Abbr `charge`] >>
-     irule call_gas_stipend_le_consumed >>
-     goal_assum (drule_at Any) >>
-     Cases_on `0 < value` >>
-     simp[Abbr `costs`, call_stipend_def, call_value_cost_def] >>
-     IF_CASES_TAC >> simp[] >> decide_tac) >>
-  irule call_success_safe_bind_exn >>
-  qexists_tac `\x s. s.contexts <> [] /\ stipend <= (FST (HD s.contexts)).gasUsed` >>
-  reverse conj_tac
-  >- (irule call_success_safe_consequence >>
-      qexistsl_tac [`\s. s.contexts <> []`,
-        `\x s. s.contexts <> [] /\ charge <= (FST (HD s.contexts)).gasUsed`] >>
-      simp[call_success_safe_consume_gas] >> rpt strip_tac >> decide_tac) >>
-  gen_tac >> simp[] >>
-  irule call_success_safe_bind_exn >>
-  qexists_tac `\x s. s.contexts <> [] /\ stipend <= (FST (HD s.contexts)).gasUsed` >>
-  reverse conj_tac
-  >- (IF_CASES_TAC >> simp[call_success_safe_credit_context_effects,
-         call_success_safe_credit_return]) >>
-  gen_tac >> simp[] >>
-  rpt (irule call_success_safe_bind_exn >>
-       qexists_tac `\x s. s.contexts <> [] /\ stipend <= (FST (HD s.contexts)).gasUsed` >>
-       reverse conj_tac >- simp[call_success_safe_credit_context_effects,
-         call_success_safe_credit_readers] >> gen_tac >> simp[]) >>
-  IF_CASES_TAC >- simp[call_exn_safe_abort_call_value] >>
-  rpt (irule call_success_safe_bind_exn >>
-       qexists_tac `\x s. s.contexts <> [] /\ stipend <= (FST (HD s.contexts)).gasUsed` >>
-       reverse conj_tac >- simp[call_success_safe_credit_context_effects,
-         call_success_safe_credit_readers] >> gen_tac >> simp[]) >>
-  IF_CASES_TAC >- simp[call_exn_safe_abort_unuse] >>
   irule call_exn_safe_consequence >>
   qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
-  simp[call_exn_safe_proceed_call]
+  simp[call_exn_safe_step_create]
 QED
 
 Theorem call_exn_safe_step_inst[local]:
-  call_exn_safe (\s. s.contexts <> []) (step_inst op) (\s. s.contexts <> [])
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    (step_inst op) (\s. s.contexts <> [])
 Proof
-  Cases_on `is_call op` >- (Cases_on `op` >>
-    gvs[is_call_def, step_inst_def, call_exn_safe_step_call, call_exn_safe_step_create]) >>
+  Cases_on `is_call op`
+  >- (Cases_on `op` >>
+      gvs[is_call_def, step_inst_def, call_exn_safe_step_call,
+        call_exn_safe_backed_step_create]) >>
+  irule call_exn_safe_consequence >>
+  qexistsl_tac [`\s. s.contexts <> []`, `\s. s.contexts <> []`] >>
   simp[call_exn_safe_step_inst_noncall]
 QED
 
 Theorem call_exn_safe_step_inner[local]:
-  call_exn_safe (\s. s.contexts <> []) step_inner (\s. s.contexts <> [])
+  call_exn_safe
+    (\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed)
+    step_inner (\s. s.contexts <> [])
 Proof
-  rewrite_tac[step_inner_def] >> irule call_exn_safe_bind_invariant >>
-  reverse conj_tac >- simp[call_exn_safe_get_current_context] >>
-  gen_tac >> simp[] >> BasicProvers.TOP_CASE_TAC
+  rewrite_tac[step_inner_def] >>
+  irule call_exn_safe_bind >>
+  qexists_tac `\s. s.contexts <> [] /\
+         (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed` >>
+  simp[call_exn_safe_backed_get_current_context] >>
+  qx_gen_tac `ctx` >> simp[] >> BasicProvers.TOP_CASE_TAC
   >- (IF_CASES_TAC >> simp[call_exn_safe_step_inst]) >>
-  rewrite_tac[ignore_bind_def] >> irule call_exn_safe_bind_invariant >>
+  rewrite_tac[ignore_bind_def] >> irule call_exn_safe_bind >>
+  qexists_tac `\s. s.contexts <> []` >>
   simp[call_exn_safe_step_inst, call_exn_safe_inc_pc_or_jump]
 QED
 
 Theorem step_inner_not_impossible_unimplemented:
-  s.contexts <> [] /\ step_inner s = (INR e,t) ==>
+  s.contexts <> [] /\
+  (FST (HD s.contexts)).stateGasSpilled <= (FST (HD s.contexts)).gasUsed /\
+  step_inner s = (INR e,t) ==>
   e <> SOME Impossible /\ e <> SOME Unimplemented
 Proof
   mp_tac call_exn_safe_step_inner >> simp[call_exn_safe_def] >> metis_tac[]
@@ -797,11 +1227,14 @@ Proof
 QED
 
 Theorem step_collect_ge2_inl:
-  wf_state s /\ s.msdomain = Collect dd /\ 2 <= LENGTH s.contexts /\
-  step s = (r,t) ==> ISL r
+  wf_state s /\ calldata_bounded s /\ s.msdomain = Collect dd /\
+  2 <= LENGTH s.contexts /\ step s = (r,t) ==> ISL r
 Proof
   strip_tac >>
   `s.contexts <> []` by (strip_tac >> gvs[]) >>
+  `(FST (HD s.contexts)).stateGasSpilled <=
+     (FST (HD s.contexts)).gasUsed` by
+    (Cases_on `s.contexts` >> gvs[calldata_bounded_def, EVERY_DEF]) >>
   `!x. r <> INR (SOME (OutsideDomain x))` by
     metis_tac[step_collect_not_outside] >>
   qpat_x_assum `step s = _` mp_tac >>
@@ -820,11 +1253,11 @@ Proof
 QED
 
 Theorem run_call_collect_inl:
-  wf_state es /\ es.msdomain = Collect dd /\ 2 <= LENGTH es.contexts /\
-  run_call es = SOME (r,t) ==> ISL r
+  wf_state es /\ calldata_bounded es /\ es.msdomain = Collect dd /\
+  2 <= LENGTH es.contexts /\ run_call es = SOME (r,t) ==> ISL r
 Proof
   strip_tac >>
-  `(\p. ISL (FST p) /\ wf_state (SND p) /\
+  `(\p. ISL (FST p) /\ wf_state (SND p) /\ calldata_bounded (SND p) /\
       ?d. (SND p).msdomain = Collect d) (r,t)` suffices_by simp[] >>
   irule (MP_CANON WhileTheory.OWHILE_INV_IND) >>
   qexists_tac `\(r,s). ISL r /\ LENGTH es.contexts <= LENGTH s.contexts` >>
@@ -836,11 +1269,13 @@ Proof
   `2 <= LENGTH st1.contexts` by decide_tac >>
   conj_tac >- metis_tac[step_collect_ge2_inl] >>
   conj_tac >- (drule step_preserves_wf_state >> simp[]) >>
+  conj_tac >- (drule_all step_calldata_bounded >> simp[]) >>
   irule step_preserves_collect >> metis_tac[]
 QED
 
 Theorem run_call_collect_returns:
-  wf_state es /\ es.msdomain = Collect dd /\ 2 <= LENGTH es.contexts ==>
+  wf_state es /\ calldata_bounded es /\ es.msdomain = Collect dd /\
+  2 <= LENGTH es.contexts ==>
   ?es' dd'. run_call es = SOME (INL (),es') /\
     LENGTH es'.contexts + 1 = LENGTH es.contexts /\ es'.msdomain = Collect dd'
 Proof

@@ -324,6 +324,18 @@ Theorem suffix_context_operations[local,simp]:
   preserves_caller_suffix (SUC n) (SUC n) (update_gas_refund (refundAdd, refundSub)) ∧
   preserves_caller_suffix (SUC n) (SUC n) (consume_gas gas) ∧
   preserves_caller_suffix (SUC n) (SUC n) (unuse_gas gas) ∧
+  preserves_caller_suffix (SUC n) (SUC n) repay_state_gas_spill ∧
+  preserves_caller_suffix (SUC n) (SUC n) (credit_new_account b) ∧
+  preserves_caller_suffix (SUC n) (SUC n) (charge_state_gas amount) ∧
+  preserves_caller_suffix (SUC n) (SUC n) (credit_state_gas_refund refund) ∧
+  preserves_caller_suffix (SUC n) (SUC n) restore_state_gas ∧
+  preserves_caller_suffix (SUC n) (SUC n) commit_state_gas ∧
+  preserves_caller_suffix (SUC n) (SUC n) (restore_state_gas_to_entry sg) ∧
+  preserves_caller_suffix (SUC n) (SUC n) forfeit_remaining_gas ∧
+  preserves_caller_suffix (SUC n) (SUC n) withhold_create_gas ∧
+  preserves_caller_suffix (SUC n) (SUC n) drain_state_gas_reservoir ∧
+  preserves_caller_suffix (SUC n) (SUC n) (restore_child_gas gas reservoir) ∧
+  preserves_caller_suffix (SUC n) (SUC n) (charge_new_account charged) ∧
   preserves_caller_suffix (SUC n) (SUC n) (pop_stack amount) ∧
   preserves_caller_suffix (SUC n) (SUC n) (push_stack word) ∧
   preserves_caller_suffix (SUC n) (SUC n) (memory_expansion_info off len) ∧
@@ -337,7 +349,13 @@ Proof
     get_output_to_def, get_return_data_def, set_return_data_def,
     get_static_def, get_code_def, get_current_code_def, get_call_data_def,
     set_jump_dest_def, push_logs_def, update_gas_refund_def, consume_gas_def,
-    unuse_gas_def, pop_stack_def, push_stack_def, memory_expansion_info_def,
+    unuse_gas_def, repay_state_gas_spill_def, repay_state_gas_spill_context_def,
+    credit_new_account_def, credit_state_gas_refund_def,
+    charge_state_gas_def, restore_state_gas_def, commit_state_gas_def,
+    restore_state_gas_to_entry_def, forfeit_remaining_gas_def,
+    withhold_create_gas_def, drain_state_gas_reservoir_def,
+    restore_child_gas_def, charge_new_account_def,
+    pop_stack_def, push_stack_def, memory_expansion_info_def,
     expand_memory_def, read_memory_def, write_memory_def, inc_pc_def] >>
   suffix_compose
 QED
@@ -356,6 +374,14 @@ Theorem suffix_before_pop[local]:
   preserves_caller_suffix (SUC n) n (bind f g)
 Proof
   metis_tac[suffix_bind, DECIDE “n ≤ SUC n”]
+QED
+
+Theorem suffix_pop_bind[local]:
+  preserves_caller_suffix (SUC (SUC n)) (SUC n) f ∧
+  (∀x. preserves_caller_suffix (SUC n) (SUC n) (g x)) ⇒
+  preserves_caller_suffix (SUC (SUC n)) (SUC n) (bind f g)
+Proof
+  metis_tac[suffix_bind, LESS_EQ_REFL]
 QED
 
 Theorem suffix_pop_and_incorporate[local,simp]:
@@ -390,19 +416,23 @@ Proof
   simp[get_num_contexts_def, return_def, bind_def, append_callers_def]
 QED
 
+val suffix_prefix_step =
+  irule suffix_before_pop >> conj_tac >> simp[] >> rpt gen_tac;
+
+val suffix_settle_tac =
+  (irule suffix_before_pop >> conj_tac >> simp[] >> rpt gen_tac) >>
+  (irule suffix_before_pop >> conj_tac >> simp[] >> rpt gen_tac) >>
+  (irule suffix_pop_bind >> conj_tac >> simp[] >> rpt gen_tac) >>
+  suffix_compose;
+
 Theorem suffix_handle_exception[local,simp]:
   preserves_caller_suffix (SUC (SUC n)) (SUC n) (handle_exception e)
 Proof
-  simp[handle_exception_def, ignore_bind_def] >>
-  irule suffix_before_pop >> simp[] >> reverse conj_tac
-  >- suffix_compose >>
-  irule suffix_inner_depth >>
-  irule suffix_before_pop >> simp[] >> gen_tac >>
-  irule suffix_before_pop >> simp[] >> gen_tac >>
-  irule suffix_bind_pop >> simp[] >>
-  irule suffix_same_bind >> simp[] >>
-  rename1 `preserves_caller_suffix _ _ (return_destination_CASE destination _ _)` >>
-  Cases_on `destination` >> simp[] >> suffix_compose
+  simp[handle_exception_def, ignore_bind_def] >> suffix_compose
+  >- (irule suffix_inner_depth >> suffix_settle_tac)
+  >- (suffix_prefix_step >> suffix_prefix_step >> suffix_prefix_step >>
+      irule suffix_inner_depth >> suffix_settle_tac)
+  >- (suffix_prefix_step >> irule suffix_inner_depth >> suffix_settle_tac)
 QED
 
 Theorem suffix_domain_check[local]:
@@ -442,12 +472,13 @@ Theorem suffix_operations[local,simp]:
   preserves_caller_suffix (SUC n) (SUC n) (write_transient_storage a key value) ∧
   preserves_caller_suffix (SUC n) (SUC n) (abort_unuse gas) ∧
   preserves_caller_suffix (SUC n) (SUC n) (abort_call_value gas) ∧
+  preserves_caller_suffix (SUC n) (SUC n) abort_create ∧
   preserves_caller_suffix (SUC n) (SUC n) (abort_create_exists a)
 Proof
   rpt conj_tac >>
   simp[assert_not_static_def, get_return_data_check_def,
        write_storage_def, write_transient_storage_def, abort_unuse_def,
-       abort_call_value_def, abort_create_exists_def] >>
+       abort_call_value_def, abort_create_def, abort_create_exists_def] >>
   suffix_compose
 QED
 
@@ -680,13 +711,9 @@ Proof
   irule suffix_prefix_bind >> simp[] >> gen_tac >>
   irule suffix_prefix_bind >> simp[] >> gen_tac >>
   pairarg_tac >> gvs[] >>
-  irule suffix_prefix_bind >> simp[] >> gen_tac >>
-  pairarg_tac >> gvs[] >>
   irule suffix_charge >>
   conj_tac
-  >- (drule call_gas_charged_ge_other >>
-      qmatch_goalsub_abbrev_tac `cost + extra ≤ dynamicGas` >>
-      qpat_x_assum `warm_access_cost ≤ _` mp_tac >> decide_tac) >>
+  >- (qpat_x_assum `warm_access_cost ≤ _` mp_tac >> strip_tac >> decide_tac) >>
   suffix_prefix >> gvs[]
 QED
 
@@ -721,7 +748,8 @@ Proof
        step_ext_code_hash_def, step_block_hash_def, step_blob_hash_def,
        step_self_balance_def, step_mload_def, step_mstore_def, step_jump_def,
        step_jumpi_def, step_push_def, step_pop_def, step_dup_def,
-       step_swap_def, step_log_def, step_return_def, step_self_destruct_def] >>
+       step_swap_def, step_dupn_def, step_swapn_def, step_exchange_def,
+       step_log_def, step_return_def, step_self_destruct_def] >>
   suffix_compose
 QED
 
@@ -902,10 +930,18 @@ Proof
   rename1 `s.contexts = (ctxt,rb)::rest` >>
   Cases_on `ctxt.msgParams.outputTo` >> Cases_on `e` >>
   simp[handle_create_def, get_return_data_def, get_output_to_def,
-       consume_gas_def, get_current_context_def, set_current_context_def,
-       update_accounts_def, reraise_def, assert_def, fail_def, return_def,
-       bind_def, ignore_bind_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
+       consume_gas_def, charge_state_gas_def, get_current_context_def,
+       set_current_context_def, update_accounts_def, reraise_def, assert_def,
+       fail_def, return_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
+  rpt strip_tac >>
+  gvs[handle_create_def, get_return_data_def, get_output_to_def,
+      consume_gas_def, charge_state_gas_def, get_current_context_def,
+      set_current_context_def, update_accounts_def, reraise_def, assert_def,
+      fail_def, return_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
+  every_case_tac >>
+  gvs[charge_state_gas_def, consume_gas_def, get_current_context_def,
+      set_current_context_def, update_accounts_def, reraise_def, assert_def,
+      fail_def, return_def, bind_def, ignore_bind_def]
 QED
 
 Theorem step_with_frame_abort_eq_step[local]:

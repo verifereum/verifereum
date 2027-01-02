@@ -28,17 +28,35 @@ Ancestors
 Libs
   BasicProvers wordsLib
 
+(* Truncated subtraction is outside Presburger arithmetic; eliminate it
+   with SUB_ELIM_THM before deciding the linear goal. *)
+val paid_arith_tac =
+  rpt (W (fn (_, w) =>
+    let val sub = find_term (can numSyntax.dest_minus) w in
+      CONV_TAC (UNBETA_CONV sub THENC REWR_CONV SUB_ELIM_THM) >>
+      BETA_TAC >> rpt gen_tac
+    end)) >>
+  numLib.ARITH_TAC;
+
 (* -------------------------------------------------------------------------
  * The invariant.
  * ------------------------------------------------------------------------- *)
+
+(* Each frame's execution gas: the gas it has used less the state gas it
+   spilled, which the branch's rollback and refund rules move between
+   `gasUsed` and the spill without paying for anything. *)
+Definition frame_gas_used_def:
+  frame_gas_used (c: context) =
+    c.gasUsed - c.stateGasSpilled
+End
 
 (* Each frame has used the cost of its memory plus n plus the gas the
    frames above it have not used. *)
 Definition frames_paid_def:
   frames_paid n [] = T ∧
   frames_paid n (c::cs) =
-    (memory_cost (buffer_length c.memory) + n ≤ c.gasUsed ∧
-     frames_paid (n + (c.msgParams.gasLimit - c.gasUsed)) cs)
+    (memory_cost (buffer_length c.memory) + n ≤ frame_gas_used c ∧
+     frames_paid (n + (c.msgParams.gasLimit - frame_gas_used c)) cs)
 End
 
 Definition output_fits_def:
@@ -61,7 +79,8 @@ End
 Definition calldata_bounded_def:
   calldata_bounded s ⇔
     EVERY (λc. buffer_length c.msgParams.data < 2 ** 64 ∧
-               c.msgParams.gasLimit < 2 ** 64) (MAP FST s.contexts) ∧
+               c.msgParams.gasLimit < 2 ** 64 ∧
+               c.stateGasSpilled ≤ c.gasUsed) (MAP FST s.contexts) ∧
     memory_paid s
 End
 
@@ -135,7 +154,9 @@ Definition paid_inv_def:
     s.contexts ≠ [] ∧
     EVERY (λc. buffer_length c.msgParams.data < 2 ** 64 ∧
                c.msgParams.gasLimit < 2 ** 64 ∧
-               c.gasUsed ≤ c.msgParams.gasLimit) (MAP FST s.contexts) ∧
+               c.gasUsed ≤ c.msgParams.gasLimit ∧
+               c.stateGasSpilled ≤ c.gasUsed)
+      (MAP FST s.contexts) ∧
     frames_paid n (MAP FST s.contexts) ∧
     outputs_fit (MAP FST s.contexts)
 End
@@ -157,7 +178,7 @@ Theorem frames_paid_mono:
   ∀cs n m. frames_paid n cs ∧ m ≤ n ⇒ frames_paid m cs
 Proof
   Induct \\ rw[frames_paid_def] \\ first_x_assum irule
-  \\ qexists_tac `n + (h.msgParams.gasLimit − h.gasUsed)` \\ simp[]
+  \\ qexists_tac `n + (h.msgParams.gasLimit − frame_gas_used h)` \\ simp[]
 QED
 
 Theorem paid_inv_mono[local]:
@@ -177,27 +198,46 @@ Theorem paid_inv_HD[local]:
   s.contexts ≠ [] ∧
   (FST (HD s.contexts)).gasUsed ≤ (FST (HD s.contexts)).msgParams.gasLimit ∧
   (FST (HD s.contexts)).msgParams.gasLimit < 2 ** 64 ∧
+  (FST (HD s.contexts)).stateGasSpilled ≤ (FST (HD s.contexts)).gasUsed ∧
+  frame_gas_used (FST (HD s.contexts)) ≤
+    (FST (HD s.contexts)).msgParams.gasLimit ∧
+  frame_gas_used (FST (HD s.contexts)) +
+    (FST (HD s.contexts)).stateGasSpilled =
+    (FST (HD s.contexts)).gasUsed ∧
   memory_cost (buffer_length (FST (HD s.contexts)).memory) + n ≤
-    (FST (HD s.contexts)).gasUsed
+    frame_gas_used (FST (HD s.contexts))
 Proof
-  rw[paid_inv_def] \\ Cases_on `s.contexts` \\ gvs[frames_paid_def]
+  strip_tac \\ Cases_on `s.contexts`
+  \\ gvs[paid_inv_def, frames_paid_def, EVERY_MAP, frame_gas_used_def]
+  \\ rw[] \\ decide_tac
 QED
 
 (* Replacing the current frame by one with the same parameters. *)
 Theorem paid_inv_top_update[local]:
   paid_inv n s ∧ s'.contexts ≠ [] ∧ TL s'.contexts = TL s.contexts ∧
   (FST (HD s'.contexts)).msgParams = (FST (HD s.contexts)).msgParams ∧
+  buffer_length (FST (HD s.contexts)).memory ≤
+    buffer_length (FST (HD s'.contexts)).memory ∧
   (FST (HD s'.contexts)).gasUsed ≤ (FST (HD s'.contexts)).msgParams.gasLimit ∧
+  (FST (HD s'.contexts)).stateGasSpilled ≤ (FST (HD s'.contexts)).gasUsed ∧
   memory_cost (buffer_length (FST (HD s'.contexts)).memory) + n' ≤
-    (FST (HD s'.contexts)).gasUsed ∧
-  n' + (FST (HD s.contexts)).gasUsed ≤ n + (FST (HD s'.contexts)).gasUsed ⇒
+    frame_gas_used (FST (HD s'.contexts)) ∧
+  n' + frame_gas_used (FST (HD s.contexts)) ≤
+    n + frame_gas_used (FST (HD s'.contexts)) ⇒
   paid_inv n' s'
 Proof
   rw[paid_inv_def]
   \\ Cases_on `s.contexts` \\ Cases_on `s'.contexts` \\ gvs[]
-  >- (gvs[frames_paid_def] \\ irule frames_paid_mono
-      \\ first_assum (irule_at Any) \\ simp[])
+  >- (simp[frames_paid_def]
+      \\ irule frames_paid_mono
+      \\ qexists_tac `n + ((FST h).msgParams.gasLimit − frame_gas_used (FST h))`
+      \\ `frames_paid (n + ((FST h).msgParams.gasLimit − frame_gas_used (FST h)))
+            (MAP FST t)` by
+           (qpat_x_assum `frames_paid n (FST h :: MAP FST t)`
+              (mp_tac o REWRITE_RULE[frames_paid_def]) \\ simp[])
+      \\ gvs[frame_gas_used_def] \\ paid_arith_tac)
   \\ Cases_on `t` \\ gvs[outputs_fit_def, output_fits_def]
+  \\ rw[] \\ paid_arith_tac
 QED
 
 Theorem hoare_bind[local]:
@@ -230,7 +270,8 @@ QED
 
 (* -------------------------------------------------------------------------
  * Operations that keep the current frame's memory and parameters, keep the
- * frames below, and do not decrease the gas the current frame has used.
+ * frames below, and do not decrease the execution gas the current frame has
+ * used.
  * ------------------------------------------------------------------------- *)
 
 Definition frame_rel_def:
@@ -239,11 +280,16 @@ Definition frame_rel_def:
       s'.contexts ≠ [] ∧ TL s'.contexts = TL s.contexts ∧
       (FST (HD s'.contexts)).memory = (FST (HD s.contexts)).memory ∧
       (FST (HD s'.contexts)).msgParams = (FST (HD s.contexts)).msgParams ∧
-      (FST (HD s.contexts)).gasUsed ≤ (FST (HD s'.contexts)).gasUsed ∧
+      frame_gas_used (FST (HD s.contexts)) ≤
+        frame_gas_used (FST (HD s'.contexts)) ∧
       ((FST (HD s.contexts)).gasUsed ≤
          (FST (HD s.contexts)).msgParams.gasLimit ⇒
        (FST (HD s'.contexts)).gasUsed ≤
-         (FST (HD s'.contexts)).msgParams.gasLimit)
+         (FST (HD s'.contexts)).msgParams.gasLimit) ∧
+      ((FST (HD s.contexts)).stateGasSpilled ≤
+         (FST (HD s.contexts)).gasUsed ⇒
+       (FST (HD s'.contexts)).stateGasSpilled ≤
+         (FST (HD s'.contexts)).gasUsed)
 End
 
 Overload plain[local] = “preserves frame_rel”
@@ -265,6 +311,7 @@ Theorem frame_rel_paid_at[local]:
 Proof
   rw[paid_at_def] \\ imp_res_tac paid_inv_HD \\ gvs[frame_rel_def]
   \\ drule paid_inv_top_update \\ disch_then irule \\ simp[]
+  \\ gvs[frame_gas_used_def]
 QED
 
 Theorem plain_bind[local,simp]:
@@ -381,7 +428,7 @@ Proof
   \\ rw[preserves_def, set_return_data_def, set_jump_dest_def, push_logs_def,
         update_gas_refund_def, inc_pc_def, bind_def, get_current_context_def,
         set_current_context_def, return_def, fail_def]
-  \\ gvs[AllCaseEqs(), frame_rel_def]
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def]
 QED
 
 Theorem plain_stack_ops[local,simp]:
@@ -392,7 +439,33 @@ Proof
   rw[preserves_def, pop_stack_def, push_stack_def, consume_gas_def,
      bind_def, ignore_bind_def, get_current_context_def,
      set_current_context_def, assert_def, return_def, fail_def]
-  \\ gvs[AllCaseEqs(), frame_rel_def]
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def]
+  \\ decide_tac
+QED
+
+Theorem plain_state_gas[local,simp]:
+  plain (charge_state_gas n) ∧
+  plain (credit_state_gas_refund n) ∧
+  plain (charge_new_account b) ∧
+  plain (credit_new_account b) ∧
+  plain restore_state_gas ∧
+  plain forfeit_remaining_gas ∧
+  plain withhold_create_gas ∧
+  plain drain_state_gas_reservoir
+Proof
+  rpt conj_tac
+  \\ rw[preserves_def, charge_state_gas_def, credit_state_gas_refund_def,
+        charge_new_account_def, credit_new_account_def,
+        restore_state_gas_def, forfeit_remaining_gas_def,
+        withhold_create_gas_def, drain_state_gas_reservoir_def,
+        bind_def, ignore_bind_def, get_current_context_def,
+        set_current_context_def, get_gas_left_def, consume_gas_def,
+        assert_def, return_def, fail_def, LET_THM, MIN_DEF, COND_RATOR]
+  \\ rpt IF_CASES_TAC
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def, bind_def,
+         ignore_bind_def, get_current_context_def, set_current_context_def,
+         assert_def, return_def, fail_def]
+  \\ decide_tac
 QED
 
 (* -------------------------------------------------------------------------
@@ -446,7 +519,8 @@ Proof
   \\ gvs[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
          set_current_context_def, assert_def, return_def, fail_def]
   \\ IF_CASES_TAC \\ gvs[]
-  >- (drule paid_inv_top_update \\ disch_then irule \\ simp[])
+  >- (drule paid_inv_top_update \\ disch_then irule
+      \\ simp[frame_gas_used_def] \\ decide_tac)
   \\ irule paid_inv_mono \\ first_assum (irule_at Any) \\ simp[]
 QED
 
@@ -464,7 +538,8 @@ Proof
   \\ Cases_on `s.contexts` \\ gvs[]
   \\ gvs[unuse_gas_def, bind_def, ignore_bind_def, get_current_context_def,
          set_current_context_def, assert_def, return_def, fail_def]
-  \\ drule paid_inv_top_update \\ disch_then irule \\ simp[]
+  \\ drule paid_inv_top_update \\ disch_then irule
+  \\ simp[frame_gas_used_def] \\ decide_tac
 QED
 
 Theorem hib_unuse[local]:
@@ -472,6 +547,28 @@ Theorem hib_unuse[local]:
   hoare (paid_at n l) (ignore_bind (unuse_gas k) f) Q
 Proof
   rw[] \\ irule hoare_ignore_bind \\ irule_at Any hoare_unuse_gas \\ simp[]
+QED
+
+Theorem hoare_withhold_create_gas[local]:
+  hoare (paid_at n l) withhold_create_gas (λx. paid_at (n + x) l)
+Proof
+  rw[hoare_def, paid_at_def] \\ imp_res_tac paid_inv_HD
+  \\ Cases_on `s.contexts` \\ gvs[]
+  \\ gvs[withhold_create_gas_def, get_gas_left_def, consume_gas_def,
+         bind_def, ignore_bind_def, get_current_context_def,
+         set_current_context_def, assert_def, return_def, fail_def]
+  \\ gvs[AllCaseEqs()]
+  \\ drule paid_inv_top_update \\ disch_then irule
+  \\ simp[frame_gas_used_def] \\ decide_tac
+QED
+
+Theorem hb_withhold_create_gas[local]:
+  (∀k. hoare (paid_at (n + k) l) (f k) Q) ⇒
+  hoare (paid_at n l) (bind withhold_create_gas f) Q
+Proof
+  rw[] \\ irule hoare_bind \\ qexists_tac `λx. paid_at (n + x) l`
+  \\ irule_at Any hoare_withhold_create_gas
+  \\ rw[] \\ first_x_assum (qspec_then `x` mp_tac) \\ simp[ADD_COMM]
 QED
 
 Theorem hb_memory_expansion_info[local]:
@@ -497,7 +594,7 @@ Proof
   \\ gvs[expand_memory_def, bind_def, get_current_context_def,
          set_current_context_def, return_def]
   \\ drule paid_inv_top_update \\ disch_then irule
-  \\ gvs[memory_expansion_cost_def]
+  \\ gvs[memory_expansion_cost_def, frame_gas_used_def]
   \\ `memory_cost (buffer_length (FST h).memory) ≤
       memory_cost (MAX (buffer_length (FST h).memory) m)`
        by (irule memory_cost_mono \\ simp[])
@@ -522,7 +619,8 @@ Proof
   \\ gvs[write_memory_def, bind_def, get_current_context_def,
          set_current_context_def, return_def]
   >- gvs[paid_inv_def]
-  \\ conj_tac >- (drule paid_inv_top_update \\ disch_then irule \\ rw[MAX_DEF])
+  \\ conj_tac >- (drule paid_inv_top_update \\ disch_then irule
+                  \\ rw[MAX_DEF, frame_gas_used_def])
   \\ rw[MAX_DEF]
 QED
 
@@ -558,7 +656,8 @@ QED
    paid from the credit and whose call data and output region are inside
    the caller's memory. *)
 Theorem hoare_push_context[local]:
-  c.gasUsed = 0 ∧ buffer_length c.memory = 0 ∧ c.msgParams.gasLimit ≤ n ∧
+  c.gasUsed = 0 ∧ c.stateGasSpilled = 0 ∧ buffer_length c.memory = 0 ∧
+  c.msgParams.gasLimit ≤ n ∧
   buffer_length c.msgParams.data ≤ l ∧
   (∀r. c.msgParams.outputTo = Memory r ∧ 0 < r.size ⇒ r.offset + r.size ≤ l) ⇒
   hoare (paid_at n l) (push_context (c, rb)) (λx. paid_at 0 0)
@@ -569,12 +668,14 @@ Proof
        by (irule memory_cost_le_lt_2_64
            \\ qexists_tac `(FST (HD s.contexts)).msgParams.gasLimit` \\ gvs[])
   \\ Cases_on `s.contexts` \\ gvs[paid_inv_def, frames_paid_def,
-                                  outputs_fit_def, output_fits_def]
+                                  outputs_fit_def, output_fits_def,
+                                  frame_gas_used_def]
   \\ irule frames_paid_mono \\ first_assum (irule_at Any) \\ simp[]
 QED
 
 Theorem hib_push_context[local]:
-  c.gasUsed = 0 ∧ buffer_length c.memory = 0 ∧ c.msgParams.gasLimit ≤ n ∧
+  c.gasUsed = 0 ∧ c.stateGasSpilled = 0 ∧ buffer_length c.memory = 0 ∧
+  c.msgParams.gasLimit ≤ n ∧
   buffer_length c.msgParams.data ≤ l ∧
   (∀r. c.msgParams.outputTo = Memory r ∧ 0 < r.size ⇒ r.offset + r.size ≤ l) ∧
   hoare (paid_at 0 0) f Q ⇒
@@ -585,7 +686,8 @@ Proof
 QED
 
 Theorem ht_push_context[local]:
-  c.gasUsed = 0 ∧ buffer_length c.memory = 0 ∧ c.msgParams.gasLimit ≤ n ∧
+  c.gasUsed = 0 ∧ c.stateGasSpilled = 0 ∧ buffer_length c.memory = 0 ∧
+  c.msgParams.gasLimit ≤ n ∧
   buffer_length c.msgParams.data ≤ l ∧
   (∀r. c.msgParams.outputTo = Memory r ∧ 0 < r.size ⇒ r.offset + r.size ≤ l) ⇒
   hoare (paid_at n l) (push_context (c, rb)) (λx. paid_inv 0)
@@ -611,6 +713,7 @@ fun hoare_step_with ths simps =
           irule hb_read_memory,
           irule hib_consume,
           irule hib_unuse,
+          irule hb_withhold_create_gas,
           irule hib_expand,
           irule hib_write,
           irule hib_push_context,
@@ -664,9 +767,20 @@ Proof
      bind_def, ignore_bind_def, get_current_context_def,
      set_current_context_def, assert_def, return_def, fail_def]
   \\ every_case_tac
-  \\ gvs[AllCaseEqs(), frame_rel_def, bind_def, ignore_bind_def,
-         get_current_context_def, set_current_context_def, assert_def,
-         return_def, fail_def]
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def, bind_def,
+         ignore_bind_def, get_current_context_def, set_current_context_def,
+         assert_def, return_def, fail_def]
+  \\ decide_tac
+QED
+
+Theorem plain_swapn_exchange[local,simp]:
+  plain step_swapn ∧ plain step_exchange
+Proof
+  rw[preserves_def, step_swapn_def, step_exchange_def, consume_gas_def,
+     bind_def, ignore_bind_def, get_current_context_def,
+     set_current_context_def, assert_def, return_def, fail_def, LET_THM]
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def]
+  \\ decide_tac
 QED
 
 Theorem plain_steps[local,simp]:
@@ -692,6 +806,9 @@ Theorem plain_steps[local,simp]:
   plain (step_push n ws) ∧
   plain step_pop ∧
   plain (step_dup n) ∧
+  plain step_dupn ∧
+  plain step_swapn ∧
+  plain step_exchange ∧
   plain step_self_destruct
 Proof
   rw[step_binop_def, step_monop_def, step_modop_def, step_context_def,
@@ -700,8 +817,8 @@ Proof
      step_call_data_load_def, step_ext_code_size_def,
      step_ext_code_hash_def, step_block_hash_def, step_blob_hash_def,
      step_self_balance_def, step_jump_def, step_jumpi_def, step_push_def,
-     step_pop_def, step_dup_def, step_self_destruct_def, write_storage_def,
-     write_transient_storage_def]
+     step_pop_def, step_dup_def, step_dupn_def, step_self_destruct_def,
+     write_storage_def, write_transient_storage_def]
   \\ plain_tac []
 QED
 
@@ -731,7 +848,8 @@ Theorem plain_expand_memory_0[local,simp]:
 Proof
   rw[preserves_def, expand_memory_def, bind_def, get_current_context_def,
      set_current_context_def, return_def, fail_def]
-  \\ gvs[AllCaseEqs(), frame_rel_def]
+  \\ gvs[AllCaseEqs(), frame_rel_def, frame_gas_used_def]
+  \\ decide_tac
 QED
 
 (* -------------------------------------------------------------------------
@@ -791,9 +909,15 @@ QED
  * ------------------------------------------------------------------------- *)
 
 Theorem call_gas_stipend_le[local]:
-  call_gas v g gl m e = (q, r) ∧ (0 < v ⇒ call_stipend ≤ e) ⇒ r ≤ q
+  call_gas v g gl 0 0 = (q, r) ⇒ r ≤ q + call_stipend
 Proof
-  rw[call_gas_def] \\ gvs[] \\ Cases_on `v` \\ gvs[]
+  rw[call_gas_def, LET_THM] \\ gvs[] \\ Cases_on `v = 0` \\ gvs[]
+QED
+
+Theorem call_gas_zero[local]:
+  call_gas 0 g gl 0 0 = (q, r) ⇒ r = q
+Proof
+  rw[call_gas_def, LET_THM]
 QED
 
 val call_simps = [initial_context_def, initial_msg_params_def];
@@ -841,9 +965,22 @@ Proof
   \\ hoare_steps call_rules 3
   \\ hoare_steps call_rules 3
   \\ hoare_steps call_rules 3
+  \\ hoare_steps call_rules 3
+  \\ hoare_steps call_rules 3
+  \\ hoare_steps call_rules 3
+  \\ hoare_steps call_rules 3
+  \\ hoare_steps call_rules 3
   \\ gvs[] \\ imp_res_tac max_expansion_range_le
   \\ imp_res_tac call_gas_stipend_le
+  \\ imp_res_tac call_gas_zero
   \\ gvs[call_value_cost_def, call_stipend_def]
+  \\ decide_tac
+QED
+
+Theorem plain_abort_create[local,simp]:
+  plain abort_create
+Proof
+  rw[abort_create_def]
 QED
 
 Theorem plain_abort_create_exists[local,simp]:
@@ -865,6 +1002,11 @@ Theorem hoare_step_create[local]:
   hoare (paid_at n l) (step_create two) (λx. paid_inv 0)
 Proof
   rw[step_create_def]
+  \\ hoare_steps create_rules 3
+  \\ hoare_steps create_rules 3
+  \\ hoare_steps create_rules 3
+  \\ hoare_steps create_rules 3
+  \\ hoare_steps create_rules 3
   \\ hoare_steps create_rules 3
   \\ hoare_steps create_rules 3
   \\ hoare_steps create_rules 3
@@ -898,17 +1040,23 @@ Theorem pop_and_incorporate_paid[local]:
   output_fits c (FST (HD s'.contexts))
 Proof
   strip_tac
-  \\ `c.msgParams.gasLimit − c.gasUsed ≤ p.gasUsed ∧
-      p.gasUsed ≤ p.msgParams.gasLimit`
-       by gvs[paid_inv_def, frames_paid_def]
+  \\ `c.msgParams.gasLimit − frame_gas_used c ≤ p.gasUsed ∧
+      p.gasUsed ≤ p.msgParams.gasLimit ∧
+      c.stateGasSpilled ≤ c.gasUsed ∧ p.stateGasSpilled ≤ p.gasUsed`
+       by gvs[paid_inv_def, frames_paid_def, frame_gas_used_def]
   \\ Cases_on `b`
   \\ gvs[pop_and_incorporate_context_def, get_gas_left_def, pop_context_def,
          unuse_gas_def, push_logs_def, update_gas_refund_def,
          set_rollback_def, bind_def, ignore_bind_def,
          get_current_context_def, set_current_context_def, assert_def,
-         return_def, fail_def]
-  \\ gvs[paid_at_def, paid_inv_def, frames_paid_def]
+         return_def, fail_def, repay_state_gas_spill_def,
+         repay_state_gas_spill_context_def, credit_new_account_def,
+         credit_state_gas_refund_def, absorb_state_gas_def,
+         MIN_DEF, LET_THM, COND_RATOR, AllCaseEqs()]
+  \\ gvs[paid_at_def, paid_inv_def, frames_paid_def, frame_gas_used_def,
+         EVERY_MAP, frame_gas_used_def]
   \\ Cases_on `rest` \\ gvs[outputs_fit_def, output_fits_def]
+  \\ paid_arith_tac
 QED
 
 Theorem hoare_reraise[local]:
@@ -972,7 +1120,12 @@ Proof
   \\ irule hoare_ignore_bind \\ qexists_tac `λx. paid_inv 0`
   \\ reverse conj_tac
   >- (irule hoare_paid_inv \\ rw[] \\ irule ht_plain \\ rw[])
-  \\ rw[] \\ irule hb_get_num_contexts \\ rw[]
+  \\ gen_tac \\ BETA_TAC
+  \\ irule hoare_ignore_bind \\ qexists_tac `λx. paid_inv 0`
+  \\ reverse conj_tac
+  >- (irule hoare_paid_inv \\ rw[] \\ irule ht_plain \\ rw[])
+  \\ gen_tac \\ BETA_TAC
+  \\ irule hb_get_num_contexts \\ rw[]
   >- (irule hoare_reraise \\ rw[])
   \\ match_mp_tac hb_get_return_data \\ conj_tac
   >- (rw[] \\ gvs[paid_inv_def])
@@ -1023,12 +1176,6 @@ Proof
   \\ first_x_assum drule \\ Cases_on `step s` \\ Cases_on `q` \\ rw[]
 QED
 
-Theorem pre_transaction_updates_gas_limit[local]:
-  pre_transaction_updates accs b t = SOME accs' ⇒ t.gasLimit ≤ 2 ** 24
-Proof
-  rw[pre_transaction_updates_def, CaseEq"bool"]
-QED
-
 Theorem initial_state_calldata_bounded:
   initial_state dom static chainId prevHashes blk accs tx = SOME s ⇒
   calldata_bounded s
@@ -1036,10 +1183,9 @@ Proof
   strip_tac \\ gvs[initial_state_def, AllCaseEqs()]
   \\ rpt (pairarg_tac \\ gvs[])
   \\ imp_res_tac pre_transaction_updates_data_length
-  \\ imp_res_tac pre_transaction_updates_gas_limit
   \\ gvs[apply_intrinsic_cost_def, AllCaseEqs(), calldata_bounded_def,
          memory_paid_def, initial_context_def, initial_msg_params_def,
-         frames_paid_def, outputs_fit_def]
+         frames_paid_def, frame_gas_used_def, outputs_fit_def, MIN_DEF]
   \\ rw[]
 QED
 
@@ -1057,7 +1203,7 @@ QED
 
 Theorem frames_paid_MEM[local]:
   ∀cs n c. frames_paid n cs ∧ MEM c cs ⇒
-           memory_cost (buffer_length c.memory) ≤ c.gasUsed
+           memory_cost (buffer_length c.memory) ≤ frame_gas_used c
 Proof
   Induct \\ rw[frames_paid_def] \\ res_tac \\ simp[]
 QED
@@ -1068,7 +1214,10 @@ Theorem calldata_bounded_memory:
 Proof
   strip_tac \\ drule_all calldata_bounded_paid_inv
   \\ rw[paid_inv_def] \\ drule_all frames_paid_MEM \\ strip_tac
-  \\ gvs[EVERY_MEM] \\ first_x_assum drule \\ strip_tac
+  \\ gvs[EVERY_MEM, frame_gas_used_def]
+  \\ first_x_assum drule \\ strip_tac
+  \\ `memory_cost (buffer_length c.memory) ≤ c.msgParams.gasLimit`
+       by decide_tac
   \\ mp_tac (Q.INST [`n` |-> `buffer_length c.memory`,
                     `g` |-> `c.msgParams.gasLimit`] memory_cost_le_lt_2_64)
   \\ simp[]
@@ -1084,7 +1233,10 @@ Theorem proceed_call_data_length:
   buffer_length (FST (HD s'.contexts)).msgParams.data ≤ az
 Proof
   strip_tac \\ Cases_on `op ≠ CallCode ∧ 0 < value`
+  (* EIP-8037: the branch's call reads the accounts for the creation charge and
+     drains the parent's state gas reservoir before it pushes the frame. *)
   \\ gvs[proceed_call_def, bind_def, ignore_bind_def,
+         get_accounts_def, drain_state_gas_reservoir_def, set_current_context_def,
          get_rollback_def, read_memory_def, get_current_context_def,
          get_caller_def, get_value_def, get_static_def,
          push_context_def, update_accounts_def, return_def, fail_def,
@@ -1102,7 +1254,11 @@ Theorem proceed_create_data_length:
   buffer_length (FST (HD s'.contexts)).msgParams.data = 0
 Proof
   strip_tac
+  (* EIP-8037: as in the call, the create reads the accounts and drains the
+     reservoir before it pushes the frame. *)
   \\ gvs[proceed_create_def, bind_def, ignore_bind_def,
+         get_accounts_def, drain_state_gas_reservoir_def, set_current_context_def,
+         get_current_context_def,
          get_rollback_def, get_original_def, set_original_def,
          update_accounts_def, push_context_def, return_def, fail_def,
          AllCaseEqs()]

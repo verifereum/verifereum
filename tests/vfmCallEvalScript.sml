@@ -23,7 +23,7 @@ Definition nested_call_state_def:
       update_account 0x200w (empty_account_state with code := code) $
       settlement_accounts 1000000 in
     let tx = settlement_tx with gasLimit := 100000 in
-    let ctx = initial_context 0x200w code F empty_return_destination tx in
+    let ctx = initial_context 0x200w code F empty_return_destination F 0 tx in
     let rb = initial_rollback accounts
       <| addresses := fUNION (fset_ABS [0x100w; 0x200w; 0x500w])
                                   precompile_addresses;

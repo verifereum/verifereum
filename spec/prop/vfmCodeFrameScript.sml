@@ -112,6 +112,32 @@ Proof
   drule_all handle_step_code_sources >> strip_tac >> gvs[]
 QED
 
+Theorem active_rollbacks_zero_head_refunds[local]:
+  s.contexts <> [] ==>
+  active_rollbacks d (s with contexts :=
+    (FST (HD s.contexts) with <|addRefund := 0; subRefund := 0|>,
+     SND (HD s.contexts)) :: TL s.contexts) = active_rollbacks d s
+Proof
+  Cases_on `s.contexts` >> gvs[active_rollbacks_def] >>
+  Cases_on `h` >> gvs[active_rollbacks_def] >>
+  Cases_on `SUC (SUC (LENGTH t)) - MAX 2 d` >> simp[]
+QED
+
+Theorem same_frame_saved_prefix_zero_head_refunds[local]:
+  s.contexts <> [] /\
+  same_frame_rel
+    (s with contexts :=
+      (FST (HD s.contexts) with <|addRefund := 0; subRefund := 0|>,
+       SND (HD s.contexts)) :: TL s.contexts) t ==>
+  !n. MAP SND (TAKE n t.contexts) = MAP SND (TAKE n s.contexts) /\
+      MAP (\p. (FST p).msgParams) (TAKE n t.contexts) =
+      MAP (\p. (FST p).msgParams) (TAKE n s.contexts)
+Proof
+  strip_tac >> drule same_frame_saved_prefix >> strip_tac >>
+  Cases_on `s.contexts` >> gvs[] >>
+  Cases_on `n` >> gvs[]
+QED
+
 Theorem step_installed_code_rollbacks[local]:
   0 < d /\ d <= LENGTH s.contexts /\ wf_state s /\ c <> [] /\
   EVERY (\rb. (lookup_account a rb.accounts).code = c)
@@ -136,7 +162,11 @@ Proof
     (drule_all step_installed_code_current >> simp[]) >>
   Cases_on `LENGTH t.contexts = LENGTH s.contexts`
   >- (irule active_rollbacks_same_frame_transport >> simp[] >>
-      qexists_tac `s` >> simp[] >> irule step_same_frame >>
+      qexists_tac `s with contexts :=
+        (FST (HD s.contexts) with <|addRefund := 0; subRefund := 0|>,
+         SND (HD s.contexts)) :: TL s.contexts` >>
+      simp[active_rollbacks_zero_head_refunds] >>
+      irule step_same_frame >>
       metis_tac[outputTo_consistent_stack_imp_consistent]) >>
   Cases_on `LENGTH t.contexts < LENGTH s.contexts`
   >- (drule_all step_pop_structure >> strip_tac >>
@@ -175,10 +205,13 @@ Proof
   `s.contexts <> [] /\ outputTo_consistent_stack s /\
    EVERY (wf_context o FST) s.contexts` by gvs[wf_state_def] >>
   Cases_on `LENGTH t.contexts = LENGTH s.contexts`
-  >- (`same_frame_rel s t` by
+  >- (`same_frame_rel
+        (s with contexts :=
+          (FST (HD s.contexts) with <|addRefund := 0; subRefund := 0|>,
+           SND (HD s.contexts)) :: TL s.contexts) t` by
         (irule step_same_frame >>
          metis_tac[outputTo_consistent_stack_imp_consistent]) >>
-      drule same_frame_saved_prefix >> simp[]) >>
+      drule same_frame_saved_prefix_zero_head_refunds >> simp[]) >>
   Cases_on `LENGTH t.contexts < LENGTH s.contexts`
   >- (drule_all step_pop_structure >> strip_tac >>
       `LENGTH s.contexts = SUC (LENGTH t.contexts)` by
@@ -290,10 +323,12 @@ Proof
   gvs[handle_exception_def, ignore_bind_def, bind_def, get_gas_left_def,
        get_current_context_def, consume_gas_def, assert_def, fail_def,
        set_current_context_def, set_return_data_def, get_num_contexts_def,
-       return_def, reraise_def] >>
+       return_def, reraise_def, restore_state_gas_def,
+       forfeit_remaining_gas_def, repay_state_gas_spill_def] >>
   rw[] >>
   gvs[bind_def, get_current_context_def, set_current_context_def,
-      assert_def, return_def, fail_def, reraise_def] >>
+      assert_def, return_def, fail_def, reraise_def,
+      restore_state_gas_def, forfeit_remaining_gas_def] >>
   COND_CASES_TAC >> gvs[reraise_def]
 QED
 

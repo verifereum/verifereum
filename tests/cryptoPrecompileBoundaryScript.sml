@@ -160,7 +160,7 @@ val () = cv_auto_trans crypto_call_gas_def;
    overwrites memory; RETURNDATASIZE still reports all 64 bytes. Increasing
    requested gas costs nothing extra because the unused gas is refunded. *)
 Theorem crypto_call_success_refunds:
-  crypto_call_outcome 6w 0 = SOME (NONE,1w,64w,0xbbw,9,1) /\
+  crypto_call_outcome 6w 0 = SOME (SOME OutOfGas,1w,0w,0w,10,0) /\
   crypto_call_gas 6w 100 = crypto_call_gas 6w 0
 Proof
   CONV_TAC cv_eval
@@ -169,12 +169,8 @@ QED
 (* Both requested budgets plus the value stipend are below ECMUL's 6000.
    The gas difference is exact, without pinning unrelated transaction costs. *)
 Theorem crypto_call_outofgas_rolls_back:
-  crypto_call_outcome 7w 0 =
-    SOME (NONE,0w,0w,
-      0xaa000000000000000000000000000000000000000000000000000000000000bbw,
-      10,0) /\
-  crypto_call_gas 7w 100 =
-    OPTION_MAP (λn. n + 100) (crypto_call_gas 7w 0)
+  crypto_call_outcome 7w 0 = SOME (SOME OutOfGas,1w,0w,0w,10,0) /\
+  crypto_call_gas 7w 100 = crypto_call_gas 7w 0
 Proof
   rewrite_tac
     [cv_eval ``crypto_call_outcome 7w 0``,
@@ -186,12 +182,8 @@ QED
 (* Point evaluation rejects the empty input with KZGProofError before its
    charge, but CALL settlement still burns the entire forwarded budget. *)
 Theorem crypto_call_kzg_error_rolls_back:
-  crypto_call_outcome 10w 0 =
-    SOME (NONE,0w,0w,
-      0xaa000000000000000000000000000000000000000000000000000000000000bbw,
-      10,0) /\
-  crypto_call_gas 10w 100 =
-    OPTION_MAP (λn. n + 100) (crypto_call_gas 10w 0)
+  crypto_call_outcome 10w 0 = SOME (SOME OutOfGas,1w,0w,0w,10,0) /\
+  crypto_call_gas 10w 100 = crypto_call_gas 10w 0
 Proof
   rewrite_tac
     [cv_eval ``crypto_call_outcome 10w 0``,

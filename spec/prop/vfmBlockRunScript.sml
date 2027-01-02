@@ -92,7 +92,9 @@ Definition system_code_ok_def:
     (lookup_account withdrawal_request_contract accs).code =
       withdrawal_request_code /\
     (lookup_account consolidation_request_contract accs).code =
-      consolidation_request_code
+      consolidation_request_code /\
+    (lookup_account builder_deposit_request_contract accs).code = [0w] /\
+    (lookup_account builder_exit_request_contract accs).code = [0w]
 End
 
 (* The ether the withdrawals of the blocks bs add, in wei. *)
@@ -105,7 +107,9 @@ Theorem run_transactions_snoc[local]:
   run_transactions d F chainId h b a [] (SNOC tx ts) =
   OPTION_BIND (run_transactions d F chainId h b a [] ts)
     (λ(rs, a', d').
-      if tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.gasUsed) rs) \/
+      if MIN tx_max_gas_limit tx.gasLimit >
+           b.gasLimit - SUM (MAP (λr. r.executionGasUsed) rs) \/
+         tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) rs) \/
          (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice) <
            b.baseFeePerGas
       then NONE
@@ -124,7 +128,9 @@ Theorem run_transactions_snoc_some[local]:
   run_transactions d F chainId h b a [] (SNOC tx ts) = SOME (rs', a', d') <=>
   ?rs a0 d0 r.
     run_transactions d F chainId h b a [] ts = SOME (rs, a0, d0) /\
-    tx.gasLimit <= b.gasLimit - SUM (MAP (λr. r.gasUsed) rs) /\
+    MIN tx_max_gas_limit tx.gasLimit <=
+      b.gasLimit - SUM (MAP (λr. r.executionGasUsed) rs) /\
+    tx.gasLimit <= b.gasLimit - SUM (MAP (λr. r.stateGasUsed) rs) /\
     b.baseFeePerGas <=
       (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice) /\
     run_transaction d0 F chainId h b a0 tx = SOME (r, a') /\
@@ -168,13 +174,16 @@ Proof
   ho_match_mp_tac SNOC_INDUCT >>
   conj_tac >- simp[run_transactions_def] >>
   rpt gen_tac >> strip_tac >>
-  simp[run_transactions_snoc_some] >>
+  simp[run_transactions_snoc_some, Excl "MIN_LE"] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum drule >> strip_tac >>
   simp[LENGTH_SNOC] >>
   rpt strip_tac >>
   Cases_on `k <= LENGTH ts` >-
-    (res_tac >> gvs[TAKE_SNOC]) >>
+    (qpat_x_assum `∀k. k ≤ LENGTH ts ⇒ _`
+       (qspec_then `k` assume_tac) >>
+     `k <= LENGTH rs'` by fs[] >>
+     gvs[TAKE_SNOC]) >>
   `k = SUC (LENGTH ts)` by decide_tac >>
   gvs[run_transactions_snoc_some, TAKE_LENGTH_TOO_LONG] >>
   metis_tac[]
@@ -274,7 +283,7 @@ QED
 Theorem run_blocks_to_tx_block_end[local]:
   run_blocks dom chainId ph parent accs (TAKE j bs) = SOME (rss, h, p, a, d) /\
   run_block d chainId h p a (EL j bs) = SOME (rs, a', d') ==>
-  ?a0 d0 a1 d1 aw dw deposits withdrawals ar dr consolidations.
+  ?a0 d0 a1 d1 aw dw deposits requests.
     run_blocks_to_tx dom chainId ph parent accs bs j 0 = SOME (h, a0, d0) /\
     run_transactions d0 F chainId h (EL j bs) a0 [] (EL j bs).transactions =
       SOME (rs, a1, d1) /\
@@ -282,11 +291,11 @@ Theorem run_blocks_to_tx_block_end[local]:
       SOME (h, a1, d1) /\
     process_withdrawals (EL j bs).withdrawals (a1, d1) = SOME (aw, dw) /\
     extract_deposit_requests (FLAT (MAP (λr. r.logs) rs)) = SOME deposits /\
-    run_system_transaction T dw chainId h (EL j bs) aw withdrawal_request_contract [] =
-      SOME (withdrawals, ar, dr) /\
-    run_system_transaction T dr chainId h (EL j bs) ar consolidation_request_contract [] =
-      SOME (consolidations, a', d') /\
-    ~block_invalid rs deposits [withdrawals] [consolidations] (EL j bs)
+    run_general_purpose_requests dw chainId h (EL j bs) aw general_purpose_requests =
+      SOME (a', requests, d') /\
+    ~block_invalid rs
+       (if NULL deposits then requests
+        else (0x00w :: FLAT deposits) :: requests) (EL j bs)
 Proof
   simp[run_block_system_eq, AllCaseEqs(), EXISTS_PROD] >>
   rpt strip_tac >>
@@ -324,21 +333,20 @@ QED
 Theorem run_blocks_to_tx_next_block:
   SUC j < LENGTH bs /\
   run_blocks_to_tx dom chainId ph parent accs bs (SUC j) 0 = SOME (h', a', d') ==>
-  ?h a d rs aw dw deposits withdrawals ar dr consolidations ab db
-   beacon_result ah dh history_result.
+  ?h a d rs aw dw deposits requests a1 d1 beacon_result ah dh history_result.
     run_blocks_to_tx dom chainId ph parent accs bs j (LENGTH (EL j bs).transactions) =
       SOME (h, a, d) /\
     process_withdrawals (EL j bs).withdrawals (a, d) = SOME (aw, dw) /\
     extract_deposit_requests (FLAT (MAP (λr. r.logs) rs)) = SOME deposits /\
-    run_system_transaction T dw chainId h (EL j bs) aw withdrawal_request_contract [] =
-      SOME (withdrawals, ar, dr) /\
-    run_system_transaction T dr chainId h (EL j bs) ar consolidation_request_contract [] =
-      SOME (consolidations, ab, db) /\
-    ~block_invalid rs deposits [withdrawals] [consolidations] (EL j bs) /\
+    run_general_purpose_requests dw chainId h (EL j bs) aw general_purpose_requests =
+      SOME (a1, requests, d1) /\
+    ~block_invalid rs
+       (if NULL deposits then requests
+        else (0x00w :: FLAT deposits) :: requests) (EL j bs) /\
     h' = (EL j bs).hash::h /\
     (EL (SUC j) bs).rlpSize <= max_rlp_block_size /\
     ~header_invalid (EL j bs) (EL (SUC j) bs) /\
-    run_system_transaction F db chainId h' (EL (SUC j) bs) ab beacon_roots_address
+    run_system_transaction F d1 chainId h' (EL (SUC j) bs) a1 beacon_roots_address
       (word_to_bytes (EL (SUC j) bs).parentBeaconBlockRoot T) =
         SOME (beacon_result, ah, dh) /\
     run_system_transaction F dh chainId h' (EL (SUC j) bs) ah history_storage_address
@@ -352,6 +360,14 @@ Proof
        EXISTS_PROD, TAKE_SUC_BY_TAKE, run_blocks_snoc_some, NOT_GREATER] >>
   rpt strip_tac >>
   drule_all run_blocks_to_tx_block_end >> strip_tac >>
+  rename1 `run_general_purpose_requests dw chainId h _ aw general_purpose_requests =
+             SOME (ga, requests, gd)` >>
+  rename1 `run_system_transaction F gd chainId _ _ ga beacon_roots_address _ =
+             SOME (beacon_result, ah, dh)` >>
+  rename1 `run_system_transaction F dh chainId _ _ ah history_storage_address _ =
+             SOME (history_result, a', d')` >>
+  qexistsl_tac [`h`, `a1`, `d1`, `rs`, `aw`, `dw`, `deposits`, `requests`,
+                `ga`, `gd`, `beacon_result`, `ah`, `dh`, `history_result`] >>
   metis_tac[]
 QED
 
@@ -720,9 +736,11 @@ val system_call_rollback = “λaccounts.
    stored code has no delegate. *)
 val system_call_start = “λd chainId prevHashes blk accounts target data.
   <| contexts := [(initial_context target (lookup_account target accounts).code
-         F empty_return_destination (^system_call_tx blk target data),
+         F empty_return_destination F system_state_gas_reservoir
+         (^system_call_tx blk target data),
        ^system_call_rollback accounts)];
-     txParams := initial_tx_params chainId prevHashes blk (^system_call_tx blk target data) 0;
+     txParams := initial_tx_params chainId prevHashes blk
+                   (^system_call_tx blk target data) 0 system_state_gas_reservoir;
      rollback := ^system_call_rollback accounts; originalAccounts := accounts;
      msdomain := Collect (d with addresses updated_by fINSERT target) |>”;
 
@@ -946,7 +964,9 @@ Theorem run_transaction_collect:
   run_transaction (Collect d) static chainId ph blk accs tx = SOME (r,accs') ⇒
   ∃d'. r.domain = Collect d'
 Proof
-  strip_tac >> gvs[run_transaction_def, run_create_def, AllCaseEqs()] >>
+  strip_tac >>
+  Cases_on `authorization_and_delegation_charges chainId blk accs tx` >>
+  gvs[run_transaction_def, run_create_def, AllCaseEqs()] >>
   drule initial_state_domain >> strip_tac >>
   drule post_transaction_accounting_domain >> strip_tac >> gvs[]
   >~ [‘handle (dispatch_precompiles _) handle_step _ = _’]
@@ -1104,26 +1124,89 @@ Proof
   Cases_on ‘is_delegation code’ >> simp[get_delegate_def]
 QED
 
+Triviality builder_stop_no_call_or_delete[local]:
+  ^no_call_or_delete (parse_code 0 FEMPTY [0w])
+Proof
+  EVAL_TAC >> rpt strip_tac >> Cases_on `0 = pc` >> gvs[is_call_def]
+QED
+
+Triviality builder_not_precompile[local]:
+  ¬fIN builder_deposit_request_contract precompile_addresses ∧
+  ¬fIN builder_exit_request_contract precompile_addresses
+Proof
+  EVAL_TAC >> wordsLib.WORD_DECIDE_TAC
+QED
+
+Triviality builder_address_distinct[local]:
+  builder_deposit_request_contract ≠ beacon_roots_address ∧
+  builder_deposit_request_contract ≠ history_storage_address ∧
+  builder_deposit_request_contract ≠ withdrawal_request_contract ∧
+  builder_deposit_request_contract ≠ consolidation_request_contract ∧
+  builder_exit_request_contract ≠ beacon_roots_address ∧
+  builder_exit_request_contract ≠ history_storage_address ∧
+  builder_exit_request_contract ≠ withdrawal_request_contract ∧
+  builder_exit_request_contract ≠ consolidation_request_contract ∧
+  builder_deposit_request_contract ≠ builder_exit_request_contract
+Proof
+  EVAL_TAC >> wordsLib.WORD_DECIDE_TAC
+QED
+
+Triviality builder_system_transaction_invariant[local]:
+  run_system_transaction checked (Collect d) chainId ph blk accs target data =
+    SOME (ret,accs',dom') ∧
+  system_code_ok accs ∧ wf_accounts accs ∧
+  (lookup_account target accs).code = [0w] ∧
+  ¬fIN target precompile_addresses ⇒
+  system_code_ok accs' ∧ wf_accounts accs' ∧ total_balance accs' ≤ total_balance accs ∧
+  (∃d'. dom' = Collect d') ∧
+  (∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
+       (a ≠ target ⇒ (lookup_account a accs').storage = (lookup_account a accs).storage))
+Proof
+  strip_tac >>
+  ‘(lookup_account target accs).code ≠ []’ by fs[] >>
+  ‘get_delegate (lookup_account target accs).code = NONE’ by
+    simp[get_delegate_def, is_delegation_def] >>
+  ‘^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accs).code)’ by
+    (qpat_x_assum ‘(lookup_account target accs).code = [0w]’ SUBST_ALL_TAC >>
+     ACCEPT_TAC builder_stop_no_call_or_delete) >>
+  drule_all run_system_transaction_storage_frame >> strip_tac >>
+  ‘∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
+       (a ≠ target ⇒ (lookup_account a accs').storage = (lookup_account a accs).storage)’ by
+    (qpat_assum ‘accs' = update_account _ _ _’ (fn eq =>
+       PURE_ONCE_REWRITE_TAC [eq]) >>
+     rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]) >>
+  ‘system_code_ok accs'’ by
+    (fs[system_code_ok_def] >> metis_tac[]) >>
+  simp[] >> metis_tac[]
+QED
+
 Triviality canonical_system_transaction_invariant:
   run_system_transaction checked dom chainId ph blk accs target data =
     SOME (ret,accs',dom') ∧
   system_code_ok accs ∧ wf_accounts accs ∧ (∃d. dom = Collect d) ∧
   MEM target [beacon_roots_address; history_storage_address;
-              withdrawal_request_contract; consolidation_request_contract] ⇒
+              withdrawal_request_contract; consolidation_request_contract;
+              builder_deposit_request_contract; builder_exit_request_contract] ⇒
   system_code_ok accs' ∧ wf_accounts accs' ∧ total_balance accs' ≤ total_balance accs ∧
   (∃d'. dom' = Collect d') ∧
   (∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
        (a ≠ target ⇒ (lookup_account a accs').storage = (lookup_account a accs).storage))
 Proof
   strip_tac >> qpat_x_assum ‘dom = Collect _’ SUBST_ALL_TAC >>
-  drule_all system_code_ok_lookup >> strip_tac >>
-  drule_all run_canonical_system_transaction_frame >> strip_tac >>
-  ‘∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
-    (a ≠ target ⇒ (lookup_account a accs').storage = (lookup_account a accs).storage)’ by
-    (qpat_assum ‘accs' = update_account _ _ _’ (fn eq =>
-       PURE_ONCE_REWRITE_TAC [eq]) >>
-     rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]) >>
-  simp[system_code_ok_def] >> fs[system_code_ok_def]
+  Cases_on ‘MEM target [beacon_roots_address; history_storage_address;
+                        withdrawal_request_contract; consolidation_request_contract]’
+  >- (
+    drule_all system_code_ok_lookup >> strip_tac >>
+    drule_all run_canonical_system_transaction_frame >> strip_tac >>
+    ‘∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
+      (a ≠ target ⇒ (lookup_account a accs').storage = (lookup_account a accs).storage)’ by
+      (qpat_assum ‘accs' = update_account _ _ _’ (fn eq =>
+         PURE_ONCE_REWRITE_TAC [eq]) >>
+       rw[lookup_account_def, update_account_def, APPLY_UPDATE_THM]) >>
+    simp[system_code_ok_def] >> fs[system_code_ok_def]) >>
+  ‘(lookup_account target accs).code = [0w] ∧ ¬fIN target precompile_addresses’ by
+    fs[system_code_ok_def, builder_not_precompile] >>
+  drule_all builder_system_transaction_invariant >> simp[]
 QED
 
 Triviality process_withdrawals_invariant:
@@ -1166,16 +1249,22 @@ Theorem run_blocks_to_tx_boundary_frame:
   total_balance a' ≤
     total_balance a + SUM (MAP (λw. w.withdrawalAmount * 10 ** 9) (EL j bs).withdrawals) ∧
   (∀addr. ¬MEM addr [beacon_roots_address; history_storage_address;
-                      withdrawal_request_contract; consolidation_request_contract] ⇒
+                      withdrawal_request_contract; consolidation_request_contract;
+                      builder_deposit_request_contract; builder_exit_request_contract] ⇒
    (lookup_account addr a').code = (lookup_account addr a).code ∧
    (lookup_account addr a').storage = (lookup_account addr a).storage)
 Proof
   disch_then assume_conjuncts >> drule_all run_blocks_to_tx_next_block >> strip_tac >> gvs[] >>
+  gvs[run_general_purpose_requests_def, general_purpose_requests_def, AllCaseEqs()] >>
   drule_all_then assume_conjuncts process_withdrawals_invariant >>
   drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []
     (Q.INST [‘target’ |-> ‘withdrawal_request_contract’] canonical_system_transaction_invariant)) >>
   drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []
     (Q.INST [‘target’ |-> ‘consolidation_request_contract’] canonical_system_transaction_invariant)) >>
+  drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []
+    (Q.INST [‘target’ |-> ‘builder_deposit_request_contract’] canonical_system_transaction_invariant)) >>
+  drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []
+    (Q.INST [‘target’ |-> ‘builder_exit_request_contract’] canonical_system_transaction_invariant)) >>
   drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []
     (Q.INST [‘target’ |-> ‘beacon_roots_address’] canonical_system_transaction_invariant)) >>
   drule_all_then assume_conjuncts (SIMP_RULE (srw_ss()) []

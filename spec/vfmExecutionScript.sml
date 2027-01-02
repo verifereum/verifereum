@@ -2,7 +2,7 @@ Theory vfmExecution
 Ancestors
   arithmetic byte expMod While
   blake2f bn254 bls12381 sha2 ripemd160[ignore_grammar] secp256k1 secp256r1
-  vfmTypes vfmRoot vfmContext
+  vfmTypes vfmRoot vfmContext vfmBlockAccessList
 Libs
   monadsyntax cv_transLib
 
@@ -438,6 +438,280 @@ Definition unuse_gas_def:
   od
 End
 
+(* ================================================================ *)
+(* EIP-8037's state gas meter operations.                            *)
+(*                                                                   *)
+(* State gas comes out of the head frame's reservoir first and        *)
+(* spills into its execution gas once that is empty; a credit gives   *)
+(* the pools back in the reverse order, so the two never drift.  The  *)
+(* reservoir is a per-transaction grant that rides down into a child  *)
+(* frame's meter and back out of it; only the top frame commits any   *)
+(* of it as non-refillable.                                          *)
+(*                                                                   *)
+(* Two invariants the arithmetic relies on, which EIP-8037 states as  *)
+(* assertions: the spill never exceeds the execution gas `gasUsed`    *)
+(* accounts for (`spill ≤ gasUsed`), and a commit only ever lowers    *)
+(* the baseline (`stateGasLeft ≤ stateGasBaseline` after a credit).   *)
+(* ================================================================ *)
+
+Definition get_state_gas_left_def:
+  get_state_gas_left = do
+    context <- get_current_context;
+    return context.stateGasLeft
+  od
+End
+
+(* Draw `n` state gas: the reservoir first, then execution gas, recording
+   what spilled.  Neither pool covering it is an out-of-gas.  The spill
+   is taken through `consume_gas`, so it carries the same guard as every
+   other execution-gas charge -- EELS's `gas_left` cannot go below zero,
+   and the frame's grant is where that shows here. *)
+Definition charge_state_gas_def:
+  charge_state_gas n = do
+    context <- get_current_context;
+    if n ≤ context.stateGasLeft
+    then set_current_context $
+           context with stateGasLeft := context.stateGasLeft - n
+    else if n ≤ context.stateGasLeft +
+                (context.msgParams.gasLimit - context.gasUsed)
+    then do
+      spilled <<- n - context.stateGasLeft;
+      set_current_context $ context with stateGasLeft := 0;
+      consume_gas spilled;
+      context' <- get_current_context;
+      set_current_context $
+        context' with stateGasSpilled updated_by ($+ spilled)
+    od
+    else fail OutOfGas
+  od
+End
+
+(* Credit `n` state gas back to the pools it was drawn from, last-charged
+   first: execution gas up to the spill, then the reservoir.  A credit can
+   land in a different frame than the charge it undoes, so the excess
+   above this frame's spill goes to the reservoir even though the charge
+   it undoes may have drawn on execution gas; `repay_state_gas_spill`
+   squares that up once a successful child's meter is merged. *)
+Definition credit_state_gas_refund_def:
+  credit_state_gas_refund n = do
+    context <- get_current_context;
+    let fromGasLeft = MIN n context.stateGasSpilled in
+    set_current_context $ context with <|
+      gasUsed := context.gasUsed - fromGasLeft;
+      stateGasSpilled := context.stateGasSpilled - fromGasLeft;
+      stateGasLeft updated_by ($+ (n - fromGasLeft)) |>
+  od
+End
+
+(* A frame's rollback, on a revert or an exceptional halt: the state gas
+   the frame spent is given back, the spill to execution gas first and
+   then the reservoir to the baseline the frame started at, and the
+   refunds accrued on the undone changes are discarded with them.  State
+   gas a commit marked non-refillable stays charged. *)
+(* EIP-8037: a call or a create charges the account it creates, when it
+   creates one; `charged` is EELS's `new_account_charged`. *)
+Definition charge_new_account_def:
+  charge_new_account charged =
+    if charged then charge_state_gas new_account_state_gas else return ()
+End
+
+(* EIP-8037: and gives it back when the child it was charged for did not
+   make the change, either because it failed or because it was never
+   entered. *)
+Definition credit_new_account_def:
+  credit_new_account charged =
+    if charged then credit_state_gas_refund new_account_state_gas else return ()
+End
+
+Definition restore_state_gas_def:
+  restore_state_gas = do
+    context <- get_current_context;
+    set_current_context $ context with <|
+      gasUsed := context.gasUsed - context.stateGasSpilled;
+      stateGasSpilled := 0;
+      stateGasLeft := context.stateGasBaseline;
+      addRefund := 0;
+      subRefund := 0 |>
+  od
+End
+
+(* Mark the state gas spent so far as non-refillable: the reservoir level
+   becomes the frame's new baseline and the spill so far is committed. *)
+Definition commit_state_gas_context_def:
+  commit_state_gas_context ctxt =
+    ctxt with <|
+      stateGasCommitted updated_by ($+ ctxt.stateGasSpilled);
+      stateGasBaseline := ctxt.stateGasLeft;
+      stateGasSpilled := 0 |>
+End
+
+Definition commit_state_gas_via_context_def:
+  commit_state_gas = do
+    context <- get_current_context;
+    set_current_context (commit_state_gas_context context)
+  od
+End
+
+Theorem commit_state_gas_def =
+  REWRITE_RULE[commit_state_gas_context_def] commit_state_gas_via_context_def;
+
+(* Undo a commit: used when the state a commit protected is rolled back
+   too, so every state charge refills, committed or not. *)
+Definition restore_state_gas_to_entry_def:
+  restore_state_gas_to_entry sg = do
+    context <- get_current_context;
+    set_current_context $ context with <|
+      gasUsed := context.gasUsed - context.stateGasSpilled -
+                 context.stateGasCommitted;
+      stateGasSpilled := 0;
+      stateGasCommitted := 0;
+      stateGasLeft := sg;
+      stateGasBaseline := sg |>
+  od
+End
+
+(* A child's meter joins its parent's: the pools add up and the gas the
+   child left goes back to the parent's execution gas.  A pure move
+   between the two pools, so no usage counter moves.  Spelled out as a
+   context function as well as a step, because a frame rule has to name
+   the merged meter in its postcondition. *)
+Definition absorb_state_gas_def:
+  absorb_state_gas ctxt sg sp sc = <|
+      stack      := ctxt.stack;
+      memory     := ctxt.memory;
+      pc         := ctxt.pc;
+      jumpDest   := ctxt.jumpDest;
+      returnData := ctxt.returnData;
+      gasUsed    := ctxt.gasUsed;
+      addRefund  := ctxt.addRefund;
+      subRefund  := ctxt.subRefund;
+      stateGasLeft      := ctxt.stateGasLeft + sg;
+      stateGasSpilled   := ctxt.stateGasSpilled + sp;
+      stateGasBaseline  := ctxt.stateGasBaseline;
+      stateGasCommitted := ctxt.stateGasCommitted + sc;
+      logs       := ctxt.logs;
+      msgParams  := ctxt.msgParams |>
+End
+
+(* Once a successful child's meter is merged into the parent's, the
+   reservoir repays execution gas up to the spill still outstanding: gas
+   only crosses back between the two pools it drifted across, so no state
+   creation is undone and the usage counters do not move. *)
+Definition repay_state_gas_spill_context_def:
+  repay_state_gas_spill_context ctxt = <|
+      stack      := ctxt.stack;
+      memory     := ctxt.memory;
+      pc         := ctxt.pc;
+      jumpDest   := ctxt.jumpDest;
+      returnData := ctxt.returnData;
+      gasUsed    := ctxt.gasUsed -
+                    MIN ctxt.stateGasLeft ctxt.stateGasSpilled;
+      addRefund  := ctxt.addRefund;
+      subRefund  := ctxt.subRefund;
+      stateGasLeft    := ctxt.stateGasLeft -
+                         MIN ctxt.stateGasLeft ctxt.stateGasSpilled;
+      stateGasSpilled := ctxt.stateGasSpilled -
+                         MIN ctxt.stateGasLeft ctxt.stateGasSpilled;
+      stateGasBaseline  := ctxt.stateGasBaseline;
+      stateGasCommitted := ctxt.stateGasCommitted;
+      logs       := ctxt.logs;
+      msgParams  := ctxt.msgParams |>
+End
+
+Definition repay_state_gas_spill_def:
+  repay_state_gas_spill = do
+    context <- get_current_context;
+    set_current_context (repay_state_gas_spill_context context)
+  od
+End
+
+(* An exceptional halt forfeits the frame's whole execution grant.  A
+   rollback has already credited the spill back, so there is none left to
+   account for. *)
+Definition forfeit_remaining_gas_def:
+  forfeit_remaining_gas = do
+    gasLeft <- get_gas_left;
+    consume_gas gasLeft
+  od
+End
+
+(* Withhold all but one 64th of the execution gas as a CREATE child's
+   grant, and return it.  EIP-8037 has no such rule for state gas: a
+   child's whole reservoir is drained, below. *)
+Definition withhold_create_gas_def:
+  withhold_create_gas = do
+    gasLeft <- get_gas_left;
+    childGas <<- gasLeft - gasLeft DIV 64;
+    consume_gas childGas;
+    return childGas
+  od
+End
+
+(* Empty the frame's reservoir into a child frame's meter, which starts
+   with it as both its reservoir and its baseline.  The parent's reservoir
+   comes back with the child's, at the merge. *)
+Definition drain_state_gas_reservoir_def:
+  drain_state_gas_reservoir = do
+    context <- get_current_context;
+    set_current_context $ context with stateGasLeft := 0;
+    return context.stateGasLeft
+  od
+End
+
+(* Return a child frame's execution grant and drained reservoir to the
+   parent, for the paths that never entered the child. *)
+Definition restore_child_gas_def:
+  restore_child_gas gas reservoir = do
+    unuse_gas gas;
+    context <- get_current_context;
+    set_current_context $
+      context with stateGasLeft updated_by ($+ reservoir)
+  od
+End
+
+(* The top frame's charges run before any step, so they cannot fail through
+   the monad: this is `charge_state_gas`'s arithmetic as a function of the
+   context, `NONE` for EELS's `OutOfGas`.  Both are the same cases, with
+   `consume_gas`'s guard turned into the middle test; a zero charge is the
+   identity, as a zero `charge_state_gas` is. *)
+Definition charge_state_gas_context_def:
+  charge_state_gas_context ctxt n =
+    if n = 0 then SOME ctxt
+    else if n ≤ ctxt.stateGasLeft then
+      SOME $ ctxt with stateGasLeft := ctxt.stateGasLeft - n
+    else if n ≤ ctxt.stateGasLeft + (ctxt.msgParams.gasLimit - ctxt.gasUsed)
+    then let spilled = n - ctxt.stateGasLeft in
+      SOME $ ctxt with <|
+        gasUsed := ctxt.gasUsed + spilled;
+        stateGasLeft := 0;
+        stateGasSpilled updated_by ($+ spilled) |>
+    else NONE
+End
+
+(* EIP-8037: EIP-7702's authorization costs, settled on the top frame in the
+   order the fold decided them and stopping at the first one the frame cannot
+   cover.  An execution charge comes off the frame's own budget, exactly as
+   EELS's `charge_gas_from_meter`; a state charge draws on the reservoir and
+   spills into that budget, as `charge_state_gas_context` does. *)
+Definition apply_authorization_charges_def:
+  apply_authorization_charges [] ctxt = SOME ctxt ∧
+  apply_authorization_charges ((isStateGas, n)::cs) ctxt =
+    (case (if isStateGas
+           then charge_state_gas_context ctxt n
+           else if n ≤ ctxt.msgParams.gasLimit - ctxt.gasUsed
+                then SOME $ ctxt with gasUsed := ctxt.gasUsed + n
+                else NONE)
+     of NONE => NONE
+      | SOME ctxt' => apply_authorization_charges cs ctxt')
+End
+
+Definition apply_and_commit_authorization_charges_def:
+  apply_and_commit_authorization_charges [] ctxt = SOME ctxt ∧
+  apply_and_commit_authorization_charges (charge::charges) ctxt =
+    OPTION_MAP commit_state_gas_context
+      (apply_authorization_charges (charge::charges) ctxt)
+End
+
 Definition pop_stack_def:
   pop_stack n =
   do
@@ -477,6 +751,19 @@ Definition domain_check_def:
       if check d then cont s else fail (OutsideDomain err) s
   | Collect d =>
       ignore_bind (set_domain (Collect (add d))) cont s
+End
+
+Definition touch_address_def:
+  touch_address a s =
+    return () (s with touched updated_by
+      (λt. t with addresses updated_by fINSERT a))
+End
+
+Definition touch_slot_def:
+  touch_slot a k s =
+    return () (s with touched updated_by
+      (λt. t with <| addresses updated_by fINSERT a;
+                     storageKeys updated_by fINSERT (SK a k) |>))
 End
 
 Definition access_address_def:
@@ -714,6 +1001,7 @@ Definition step_sload_def:
       tStorage <- get_tStorage;
       return $ lookup_transient_storage address tStorage
     od else do
+      touch_slot address key;
       accounts <- get_accounts;
       return $ (lookup_account address accounts).storage
     od;
@@ -722,58 +1010,92 @@ Definition step_sload_def:
   od
 End
 
-(* SSTORE pricing and refund deltas, independent of the state operations. *)
+(* SSTORE pricing, refund deltas and state gas, independent of the state
+   operations.  All three read the same original/current/new comparison. *)
+
+(* EIP-8038: the refund counter moves when the slot's value changes.  A
+   slot cleared at transaction start is refunded; a clear that is undone
+   takes that refund back; and a slot restored to its transaction-start
+   value refunds the STORAGE_WRITE that moving it away charged.  The last
+   one applies however the slot got there, a first-ever set included, so
+   it is the write cost itself and no longer a set-or-update difference. *)
 Definition sstore_refund_updates_def:
   sstore_refund_updates originalValue currentValue (value:bytes32) =
      if currentValue ≠ value then
-       let storageSetRefund =
-         if originalValue = value then
-           if originalValue = 0w then
-             storage_set_cost - warm_access_cost
-           else storage_update_cost - cold_sload_cost - warm_access_cost
-         else 0
+       let writeRefund =
+         if originalValue = value then storage_write_cost else 0
        in if originalValue ≠ 0w ∧ currentValue ≠ 0w ∧ value = 0w
-          then (storageSetRefund + storage_clear_refund,0)
+          then (writeRefund + storage_clear_refund,0)
           else if originalValue ≠ 0w ∧ currentValue = 0w
-          then (storageSetRefund,storage_clear_refund)
-          else (storageSetRefund,0)
+          then (writeRefund,storage_clear_refund)
+          else (writeRefund,0)
      else (0,0)
 End
 
+(* The execution gas an SSTORE charges on top of the access cost: moving a
+   slot off its transaction-start value. *)
 Definition sstore_base_gas_def:
   sstore_base_gas originalValue currentValue (value:bytes32) =
     if originalValue = currentValue ∧ currentValue ≠ value
-    then if originalValue = 0w then storage_set_cost
-    else storage_update_cost - cold_sload_cost
-    else warm_access_cost
+    then storage_write_cost else 0
+End
+
+(* EIP-8037: the state gas the write creates, charged before it happens:
+   a first-time set of a zero slot pays for the state it creates. *)
+Definition sstore_state_gas_def:
+  sstore_state_gas originalValue currentValue (value:bytes32) =
+    if originalValue = currentValue ∧ currentValue ≠ value ∧ originalValue = 0w
+    then storage_set_state_gas
+    else 0
+End
+
+(* EIP-8037: and what a slot set then cleared gives back -- the state the
+   cleared slot no longer occupies. *)
+Definition sstore_state_gas_refund_def:
+  sstore_state_gas_refund originalValue currentValue (value:bytes32) =
+    if currentValue ≠ value ∧ originalValue = value ∧ originalValue = 0w
+    then storage_set_state_gas
+    else 0
 End
 
 Definition step_sstore_gas_consumption_def:
   step_sstore_gas_consumption address key value = do
     gasLeft <- get_gas_left;
+    (* EIP-2200's stipend sentry, on execution gas alone: it fires before
+       the slot read, and the reservoir does not count towards it. *)
     assert (call_stipend < gasLeft) OutOfGas;
+    accessCost <- access_slot (SK address key);
+    assert (accessCost ≤ gasLeft) OutOfGas;
+    touch_slot address key;
     accounts <- get_accounts;
     currentValue <<- lookup_storage key (lookup_account address accounts).storage;
     original <- get_original;
     originalValue <<- lookup_storage key (lookup_account address original).storage;
-    accessCost <- access_slot (SK address key);
     dynamicGas <<- sstore_base_gas originalValue currentValue value +
-                   zero_warm accessCost;
+                   accessCost;
     refundUpdates <<- sstore_refund_updates originalValue currentValue value;
     update_gas_refund refundUpdates;
+    stateGasRefund <<- sstore_state_gas_refund originalValue currentValue value;
+    if stateGasRefund = 0 then return ()
+    else credit_state_gas_refund stateGasRefund;
+    stateGas <<- sstore_state_gas originalValue currentValue value;
+    (* Execution gas before state gas, so an execution-gas out-of-gas
+       never spends state gas that a failing frame would leave in the
+       parent's reservoir. *)
     consume_gas dynamicGas;
+    charge_state_gas stateGas;
   od
 End
 
 Definition step_sstore_def:
   step_sstore transient = do
     args <- pop_stack 2;
+    assert_not_static;
     key <<- EL 0 args;
     value <<- EL 1 args;
     address <- get_callee;
     if transient then consume_gas warm_access_cost
     else step_sstore_gas_consumption address key value;
-    assert_not_static;
     (if transient then write_transient_storage
                   else write_storage)
       address key value
@@ -786,6 +1108,7 @@ Definition step_balance_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas Balance + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     balance <<- n2w $ (lookup_account address accounts).balance;
     push_stack balance
@@ -830,6 +1153,7 @@ Definition step_ext_code_size_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas ExtCodeSize + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     code <<- (lookup_account address accounts).code;
     push_stack $ n2w (LENGTH code)
@@ -845,7 +1169,10 @@ Definition step_ext_code_copy_def:
     size <<- w2n $ EL 3 args;
     accessCost <- access_address address;
     copy_to_memory (static_gas ExtCodeCopy + accessCost)
-      offset sourceOffset size (SOME $ get_code address)
+      offset sourceOffset size (SOME $ do
+        touch_address address;
+        get_code address
+      od)
   od
 End
 
@@ -855,6 +1182,7 @@ Definition step_ext_code_hash_def:
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
     consume_gas $ static_gas ExtCodeHash + accessCost;
+    touch_address address;
     accounts <- get_accounts;
     account <<- lookup_account address accounts;
     hash <<- if account_empty account then 0w
@@ -988,6 +1316,71 @@ Definition step_swap_def:
   od
 End
 
+(* EIP-8024: the operand byte of DUPN, SWAPN and EXCHANGE is the code byte
+   after the opcode, read at run time rather than parsed into the
+   instruction.  Past the end of the code it reads as zero, as for PUSH. *)
+Definition code_byte_def:
+  code_byte code pc = if pc < LENGTH code then EL pc code else 0w
+End
+
+(* EIP-8024 EXCHANGE swaps the items n and m deep (0-based) in the stack.
+   The indices are in range whenever the instruction's guards pass; the
+   guard keeps the function total for the translated evaluator. *)
+Definition exchange_stack_def:
+  exchange_stack n m stack =
+  if n < m ∧ m < LENGTH stack then
+    LUPDATE (EL m stack) n (LUPDATE (EL n stack) m stack)
+  else stack
+End
+
+Definition step_dupn_def:
+  step_dupn = do
+    consume_gas $ static_gas DupN;
+    context <- get_current_context;
+    stack <<- context.stack;
+    b <<- code_byte context.msgParams.code (context.pc + 1);
+    assert (valid_single b) InvalidParameter;
+    n <<- decode_single b - 1;
+    assert (n < LENGTH stack) StackUnderflow;
+    word <<- EL n stack;
+    push_stack word
+  od
+End
+
+Definition step_swapn_def:
+  step_swapn = do
+    consume_gas $ static_gas SwapN;
+    context <- get_current_context;
+    stack <<- context.stack;
+    b <<- code_byte context.msgParams.code (context.pc + 1);
+    assert (valid_single b) InvalidParameter;
+    (* EIP-8024 counts SWAPN's operand as `stack[top - n]`, one deeper than
+       DUPN's `stack[top - n + 1]`, so the decode comes off by one the way
+       `step_dupn`'s does and the guard is the EIP's `n + 1 <= len(stack)`. *)
+    n <<- decode_single b - 1;
+    assert (SUC n < LENGTH stack) StackUnderflow;
+    top <<- HD stack;
+    swap <<- EL n (TL stack);
+    ignored <<- TAKE n (TL stack);
+    rest <<- DROP (SUC n) (TL stack);
+    newStack <<- [swap] ++ ignored ++ [top] ++ rest;
+    set_current_context $ context with stack := newStack
+  od
+End
+
+Definition step_exchange_def:
+  step_exchange = do
+    consume_gas $ static_gas Exchange;
+    context <- get_current_context;
+    stack <<- context.stack;
+    b <<- code_byte context.msgParams.code (context.pc + 1);
+    assert (valid_pair b) InvalidParameter;
+    nm <<- decode_pair b;
+    assert (SND nm < LENGTH stack) StackUnderflow;
+    set_current_context $ context with stack := exchange_stack (FST nm) (SND nm) stack
+  od
+End
+
 Definition step_log_def:
   step_log n = do
     args <- pop_stack $ 2 + n;
@@ -1023,8 +1416,13 @@ End
 Definition step_self_destruct_def:
   step_self_destruct = do
     args <- pop_stack 1;
+    assert_not_static;
     address <<- w2w $ EL 0 args;
     accessCost <- access_address address;
+    baseCost <<- static_gas SelfDestruct + zero_warm accessCost;
+    gasLeft <- get_gas_left;
+    assert (baseCost ≤ gasLeft) OutOfGas;
+    touch_address address;
     senderAddress <- get_callee;
     set_return_data [];
     accounts <- get_accounts;
@@ -1032,17 +1430,24 @@ Definition step_self_destruct_def:
     balance <<- sender.balance;
     beneficiaryEmpty <<- account_empty $ lookup_account address accounts;
     transferCost <<- if 0 < balance ∧ beneficiaryEmpty
-                     then self_destruct_new_account_cost else 0;
-    consume_gas $ static_gas SelfDestruct + zero_warm accessCost + transferCost;
-    assert_not_static;
+                     then account_write_cost else 0;
+    consume_gas $ baseCost + transferCost;
+    (* EIP-8037: the account leaf the sweep creates, in state gas, after the
+       execution gas above so an execution out-of-gas never consumes state
+       gas that would inflate the parent's reservoir on this frame's failure.
+       It refills only through the frame's own rollback, which is why the
+       condition is the same one `transferCost` was decided by. *)
+    charge_new_account (0 < balance ∧ beneficiaryEmpty);
     update_accounts $ transfer_value senderAddress address balance;
+    (* EIP-7708: sweeping the balance is a transfer too. *)
+    push_logs $ transfer_log senderAddress address balance;
     original <- get_original;
     originalContract <<- lookup_account senderAddress original;
-    if account_empty originalContract then do
-      update_accounts $
-        update_account senderAddress (sender with balance := 0);
-      add_to_delete senderAddress
-    od else return ();
+    (* EIP-8246: the account keeps its balance when it is deleted, so a
+       sweep to itself is not burned either. *)
+    if account_empty originalContract
+    then add_to_delete senderAddress
+    else return ();
     finish
   od
 End
@@ -1062,6 +1467,16 @@ Definition abort_unuse_def:
   od
 End
 
+(* A create that aborts before its child is entered: nothing was charged for
+   the child and its grant was never withheld, so the zero the opcode pushes
+   is all that is left to do. *)
+Definition abort_create_def:
+  abort_create = do
+    push_stack $ b2w F;
+    inc_pc
+  od
+End
+
 Definition abort_create_exists_def:
   abort_create_exists senderAddress = do
     update_accounts $ increment_nonce senderAddress;
@@ -1073,6 +1488,17 @@ End
 Definition proceed_create_def:
   proceed_create senderAddress address value code cappedGas =
   do
+    (* EIP-8037: the creation `step_create` charged for this child, so the
+       frame that charged it can refill it if the child fails.  Read here,
+       before the transfer below, from the same accounts the charge was
+       decided by. *)
+    accounts <- get_accounts;
+    charged <<- account_empty $ lookup_account address accounts;
+    (* EIP-8037: a child's whole state gas reservoir rides along with it,
+       and comes back with it; the creating frame holds none while the
+       child runs.  A colliding target never gets this far, so its
+       reservoir never leaves the parent. *)
+    reservoir <- drain_state_gas_reservoir;
     update_accounts $ increment_nonce senderAddress;
     subContextTx <<- <|
         from     := senderAddress
@@ -1093,8 +1519,10 @@ Definition proceed_create_def:
       transfer_value senderAddress address value o
       increment_nonce address o
       clear_storage address;
+    (* EIP-7708: the created frame starts with its endowment logged. *)
     push_context
-      (initial_context address code F (Code address) subContextTx, rollback)
+      (initial_context address code F (Code address) charged reservoir subContextTx with
+         logs := transfer_log senderAddress address value, rollback)
   od
 End
 
@@ -1121,20 +1549,31 @@ Definition step_create_def:
                 then address_for_create2 senderAddress salt code
                 else address_for_create senderAddress nonce;
     assert (LENGTH code ≤ 2 * max_code_size) OutOfGas;
-    gasLeft <- get_gas_left;
-    cappedGas <<- gasLeft - gasLeft DIV 64;
-    consume_gas cappedGas;
     assert_not_static;
     set_return_data [];
     sucDepth <- get_num_contexts;
+    (* The aborts below charge nothing: the destination's creation, the
+       child's execution grant and its state gas reservoir all belong to a
+       child frame that is never entered. *)
     if sender.balance < value ∨
        SUC nonce ≥ 2 ** 64 ∨
        sucDepth > 1024
-    then abort_unuse cappedGas
+    then abort_create
     else do
       access_address address;
+      touch_address address;
       ensure_storage_in_domain address;
       toCreate <<- lookup_account address accounts;
+      (* EIP-8037: the destination's creation, charged before the child's
+         grant is withheld so a spill thins what is withheld.  A destination
+         that already exists is never charged for: one that exists by a nonce
+         or by code is alive, so EELS's `new_account_charged` is false for it,
+         and one that exists by storage alone is the collision below, where
+         the create aborts before its child is entered and so charges
+         nothing. *)
+      newAccountCharged <<- account_empty toCreate ∧ ¬account_already_created toCreate;
+      charge_new_account newAccountCharged;
+      cappedGas <- withhold_create_gas;
       if account_already_created toCreate
       then abort_create_exists senderAddress
       else proceed_create senderAddress address value code cappedGas
@@ -1465,6 +1904,18 @@ Definition proceed_call_def:
   proceed_call op sender address value
     argsOffset argsSize code stipend
     outputTo = do
+    (* EIP-8037: the creation `step_call` charged for this child, so the
+       frame that charged it can refill it if the child fails.  Read here,
+       before the transfer below, from the same accounts the charge was
+       decided by. *)
+    accounts <- get_accounts;
+    charged <<- op = Call ∧ 0 < value ∧
+               account_empty $ lookup_account address accounts;
+    (* EIP-8037: a child's whole state gas reservoir rides along with it,
+       and comes back with it at the merge; the calling frame holds none
+       while the child runs.  The paths that never enter the child -- a
+       failed balance or depth check -- never drain it. *)
+    reservoir <- drain_state_gas_reservoir;
     rollback <- get_rollback;
     data <- read_memory argsOffset argsSize;
     if op ≠ CallCode (* otherwise to := sender *) ∧ 0 < value then
@@ -1488,8 +1939,11 @@ Definition proceed_call_def:
     |>;
     static <- get_static;
     subStatic <<- (op = StaticCall ∨ static);
-    context <<- initial_context callee code subStatic outputTo subContextTx;
-    push_context (context, rollback);
+    context <<- initial_context callee code subStatic outputTo charged reservoir subContextTx;
+    (* EIP-7708: the new frame starts with its incoming transfer logged,
+       so a frame that fails takes the log down with it.  A CALLCODE moves
+       nothing and so logs nothing: its recipient is the caller itself. *)
+    push_context (context with logs := transfer_log sender callee value, rollback);
     if fIN address precompile_addresses
     then dispatch_precompiles address
     else return ()
@@ -1503,6 +1957,7 @@ Definition step_call_def:
     gas <<- w2n $ EL 0 args;
     address <<- w2w $ EL 1 args;
     value <<- if 0 < valueOffset then w2n $ EL 2 args else 0;
+    if op = Call ∧ 0 < value then assert_not_static else return ();
     argsOffset <<- w2n $ EL (2 + valueOffset) args;
     argsSize <<- w2n $ EL (3 + valueOffset) args;
     retOffset <<- w2n $ EL (4 + valueOffset) args;
@@ -1511,31 +1966,54 @@ Definition step_call_def:
       (argsOffset, argsSize) (retOffset, retSize);
     mx <- memory_expansion_info offset size;
     accessCost <- access_address address;
-    positiveValueCost <<- if 0 < value then call_value_cost else 0;
+    baseCost <<- static_gas op + accessCost + mx.cost +
+                 (if 0 < value then call_value_cost else 0);
+    gasLeft <- get_gas_left;
+    assert (baseCost ≤ gasLeft) OutOfGas;
+    touch_address address;
     accounts <- get_accounts;
     toAccount <<- lookup_account address accounts;
-    (code, delegateCost) <- case get_delegate toAccount.code of
+    delegate <<- get_delegate toAccount.code;
+    (code, delegateCost) <- case delegate of
                NONE => return (toAccount.code, 0)
              | SOME delegate => do
                  cost <- access_address delegate;
                  return ((lookup_account delegate accounts).code, cost)
                od;
-    createCost <<- if op = Call ∧ 0 < value ∧ account_empty toAccount
-                   then new_account_cost else 0;
-    gasLeft <- get_gas_left;
-    (dynamicGas, stipend) <<- call_gas value gas gasLeft mx.cost $
-                                accessCost + positiveValueCost + createCost + delegateCost;
-    consume_gas $ static_gas op + dynamicGas + mx.cost;
-    if op = Call ∧ 0 < value then assert_not_static else return ();
+    (* EIP-8037: a value transfer that creates its recipient is charged by
+       this frame, in state gas, and refilled here if the child is never
+       entered and at the pop if the child fails.  EIP-8038 dropped the
+       25000 execution gas this used to carry. *)
+    newAccountCharged <<- op = Call ∧ 0 < value ∧ account_empty toAccount;
+    (* EIP-8038: the opcode's own cost, the address and value it touches and
+       the memory it expands, all in execution gas, charged before the
+       recipient's creation so an execution out-of-gas never consumes state
+       gas that would inflate this frame's reservoir on its failure. *)
+    consume_gas $ baseCost + delegateCost;
+    case delegate of NONE => return () | SOME a => touch_address a;
+    (* The creation is charged before the child's grant is computed, so a
+       spill thins the gas the 63/64 rule applies to. *)
+    charge_new_account newAccountCharged;
     expand_memory mx.expand_by;
+    gasLeft <- get_gas_left;
+    (callGas, stipend) <<- call_gas value gas gasLeft 0 0;
+    consume_gas callGas;
     sender <- get_callee;
     if (lookup_account sender accounts).balance < value
-    then abort_call_value stipend
+    then do
+      (* The child is never entered: its creation refills and its grant,
+         which this frame has already paid for, comes back. *)
+      credit_new_account newAccountCharged;
+      abort_call_value stipend
+    od
     else do
       set_return_data [];
       sucDepth <- get_num_contexts;
       if sucDepth > 1024
-      then abort_unuse stipend
+      then do
+        credit_new_account newAccountCharged;
+        abort_unuse stipend
+      od
       else proceed_call op sender address value
              argsOffset argsSize code stipend
              (Memory <| offset := retOffset; size := retSize |>)
@@ -1603,6 +2081,7 @@ Definition step_inst_def:
   ∧ step_inst BaseFee = step_txParams BaseFee (λt. n2w t.baseFeePerGas)
   ∧ step_inst BlobHash = step_blob_hash
   ∧ step_inst BlobBaseFee = step_txParams BlobBaseFee (λt. n2w t.baseFeePerBlobGas)
+  ∧ step_inst SlotNumber = step_txParams SlotNumber (λt. n2w t.slotNumber)
   ∧ step_inst Pop = step_pop
   ∧ step_inst MLoad = step_mload
   ∧ step_inst MStore = step_mstore MStore
@@ -1623,6 +2102,9 @@ Definition step_inst_def:
   ∧ step_inst (Dup n) = step_dup n
   ∧ step_inst (Swap n) = step_swap n
   ∧ step_inst (Log n) = step_log n
+  ∧ step_inst DupN = step_dupn
+  ∧ step_inst SwapN = step_swapn
+  ∧ step_inst Exchange = step_exchange
   ∧ step_inst Create = step_create F
   ∧ step_inst Call = step_call Call
   ∧ step_inst CallCode = step_call CallCode
@@ -1645,10 +2127,32 @@ Definition is_call_def:
   is_call _ = F
 End
 
+(* EIP-8024: the instruction carries an operand byte the parser does not
+   consume, so execution advances two bytes rather than one. *)
+Definition inst_length_def:
+    inst_length DupN = 2
+  ∧ inst_length SwapN = 2
+  ∧ inst_length Exchange = 2
+  ∧ inst_length op = LENGTH (opcode op)
+End
+
+Theorem inst_length_operand[simp]:
+  inst_length DupN = 2 ∧ inst_length SwapN = 2 ∧ inst_length Exchange = 2
+Proof
+  rw[inst_length_def]
+QED
+
+Theorem inst_length_other[simp]:
+  op ≠ DupN ∧ op ≠ SwapN ∧ op ≠ Exchange ⇒
+  inst_length op = LENGTH (opcode op)
+Proof
+  Cases_on `op` \\ simp[inst_length_def]
+QED
+
 Definition inc_pc_or_jump_def:
   inc_pc_or_jump op =
   if is_call op then return () else do
-    n <<- LENGTH (opcode op);
+    n <<- inst_length op;
     context <- get_current_context;
     case context.jumpDest of
     | NONE => set_current_context $ context with pc := context.pc + n
@@ -1669,11 +2173,28 @@ Definition pop_and_incorporate_context_def:
     callee_rb <- pop_context;
     callee <<- FST callee_rb;
     unuse_gas calleeGasLeft;
+    (* EIP-8037: the child's meter comes back to the parent whatever
+       became of it.  A failed child has already rolled its own state gas
+       back to its baseline, so what it gives back is exactly the
+       reservoir the parent handed it. *)
+    context <- get_current_context;
+    set_current_context (absorb_state_gas context callee.stateGasLeft
+                           callee.stateGasSpilled callee.stateGasCommitted);
     if success then do
       push_logs callee.logs;
-      update_gas_refund (callee.addRefund, callee.subRefund)
-    od else
+      update_gas_refund (callee.addRefund, callee.subRefund);
+      (* A successful merge is where a charge's claim and a refund's
+         credit, which can land in different frames, first share a meter:
+         the reservoir repays the execution gas they drifted across. *)
+      repay_state_gas_spill
+    od else do
+      (* EIP-8037: a failed child never made the account its parent charged
+         to enter it, so the charge refills, over the merged meter.  The
+         flag rides on the child itself, so a frame that charged one and
+         then aborted without entering its child cannot leave it set. *)
+      credit_new_account callee.msgParams.newAccountCharged;
       set_rollback (SND callee_rb)
+    od
   od
 End
 
@@ -1684,10 +2205,17 @@ Definition handle_create_def:
     case (e, outputTo) of
     | (NONE, Code address) => do
       codeLen <<- LENGTH code;
-      codeGas <<- code_deposit_cost * codeLen;
+      (* EIP-8038: the deposit's execution gas is the keccak word cost of the
+         code, not EIP-170's 200 a byte. *)
+      codeGas <<- keccak256_per_word_cost * word_size codeLen;
       assert (case code of h::_ => h ≠ n2w 0xef | _ => T) InvalidContractPrefix;
       consume_gas codeGas;
       assert (codeLen ≤ max_code_size) OutOfGas;
+      (* EIP-8037: the bytes the deposit writes to state, after the hash cost
+         above so an execution out-of-gas does not consume state gas.  A
+         failure here -- of either charge, or of either assert -- restores
+         this frame's state gas and forfeits its grant in `handle_exception`. *)
+      charge_state_gas (cost_per_state_byte * codeLen);
       update_accounts $ (λaccounts.
         update_account address
           (lookup_account address accounts with code := code)
@@ -1700,9 +2228,13 @@ End
 Definition handle_exception_def:
   handle_exception e = do
     success <<- (e = NONE);
+    (* EIP-8037: a frame that fails gives its state gas back -- the
+       reservoir to its baseline, the spill to execution gas -- before it
+       is settled or merged into its parent.  A frame that finished
+       normally keeps what it spent. *)
+    if success then return () else restore_state_gas;
     if ¬success ∧ e ≠ SOME Reverted then do
-      gasLeft <- get_gas_left;
-      consume_gas gasLeft;
+      forfeit_remaining_gas;
       set_return_data [];
     od else return ();
     n <- get_num_contexts;
@@ -1795,46 +2327,77 @@ Definition run_within_frame_def:
            (step o SND) (INL (), es)
 End
 
+(* The receipt reports `gasUsed`, which a refund reduces; the block sums
+   the transaction's two pre-refund dimensions, `executionGasUsed` and
+   `stateGasUsed`, which it does not ([EIP-7778]). *)
 Datatype:
   transaction_result =
-  <| gasUsed  : num
-   ; logs     : event list
-   ; output   : byte list
-   ; result   : exception option
-   ; domain   : domain_mode
+  <| gasUsed           : num
+   ; executionGasUsed  : num
+   ; stateGasUsed      : num
+   ; logs              : event list
+   ; output            : byte list
+   ; result            : exception option
+   ; domain            : domain_mode
+   ; touched           : access_sets
    |>
 End
 
+(* EIP-8246: a deleted account is cleared, not emptied: it keeps its
+   balance, so a self-destructed account that is paid before the end of
+   the transaction keeps what it was paid. *)
 Definition process_deletions_def:
   process_deletions [] acc = acc ∧
   process_deletions (a::as) acc =
-  process_deletions as (update_account a empty_account_state acc)
+  process_deletions as (update_account a (clear_account $ lookup_account a acc) acc)
 End
 
-(* Gas charged and the two credits, before any account is updated. *)
+(* Gas charged and the two credits, before any account is updated.  The
+   receipt's gas is the post-refund usage; the block's is the pre-refund
+   usage, split by dimension, and the calldata floor raises both
+   ([EIP-7778]).  `gasLeft` is execution gas and `stateGasLeft` the
+   reservoir, both as the top frame gave them back, so what the
+   transaction spent is what the transaction's limit is short of the two
+   together.  EIP-8037's state gas used is measured off the top frame's
+   finished meter: the reservoir drawn down since the grant, plus the
+   spill, outstanding or committed; the block takes it clamped at zero,
+   and the execution dimension takes what is left of the pre-refund
+   usage once that is removed. *)
 Definition transaction_gas_accounting_def:
-  transaction_gas_accounting gasPrice baseFee txGasLimit floorCost
-                             (gasLeft, storageRefund, authRefund) =
-  let txGasUsed = txGasLimit - gasLeft in
-  let gasRefund = MIN (txGasUsed DIV 5) (authRefund + storageRefund) in
-  let totalGasUsed = MAX (txGasUsed - gasRefund) floorCost in
-    (totalGasUsed, (txGasLimit - totalGasUsed) * gasPrice,
+  transaction_gas_accounting gasPrice baseFee txGasLimit
+                             stateGasReservoir stateGasSpilled stateGasCommitted
+                             floorCost
+                             (gasLeft, stateGasLeft, storageRefund, authRefund) =
+  let gasUsedBeforeRefund = txGasLimit - gasLeft - stateGasLeft in
+  let gasRefund = MIN (gasUsedBeforeRefund DIV 5) (authRefund + storageRefund) in
+  let totalGasUsed = MAX (gasUsedBeforeRefund - gasRefund) floorCost in
+  let stateGasUsed = (stateGasReservoir - stateGasLeft) +
+                     stateGasSpilled + stateGasCommitted in
+  let executionGasUsed = MAX (gasUsedBeforeRefund - stateGasUsed) floorCost in
+    (totalGasUsed, executionGasUsed, stateGasUsed,
+     (txGasLimit - totalGasUsed) * gasPrice,
      totalGasUsed * (gasPrice - baseFee))
 End
 
 Definition post_transaction_accounting_def:
   post_transaction_accounting blk tx result acc t =
-  let (gasLimit, gasUsed, addRefund, subRefund, logs, returnData) =
+  let (gasLimit, gasUsed, stateGasLeft, stateGasSpilled, stateGasCommitted,
+       addRefund, subRefund, logs, returnData) =
     if NULL t.contexts ∨ ¬NULL (TL t.contexts)
-    then (0, 0, 0, 0, [], MAP (n2w o ORD) "not exactly one remaining context")
+    then (0, 0, 0, 0, 0, 0, 0, [], MAP (n2w o ORD) "not exactly one remaining context")
     else let ctxt = FST $ HD t.contexts in
-      (ctxt.msgParams.gasLimit, ctxt.gasUsed,
+      (ctxt.msgParams.gasLimit, ctxt.gasUsed, ctxt.stateGasLeft,
+       ctxt.stateGasSpilled, ctxt.stateGasCommitted,
        ctxt.addRefund, ctxt.subRefund, ctxt.logs, ctxt.returnData) in
   let gasLeft = gasLimit - gasUsed in
   let storageRefund = if result ≠ NONE then 0 else addRefund - subRefund in
-  let (totalGasUsed, refundEther, transactionFee) =
+  let (totalGasUsed, executionGasUsed, stateGasUsed, refundEther, transactionFee) =
     transaction_gas_accounting tx.gasPrice blk.baseFeePerGas tx.gasLimit
-      (calldata_floor_cost tx.data) (gasLeft, storageRefund, t.txParams.authRefund) in
+      t.txParams.stateGasReservoir stateGasSpilled
+      stateGasCommitted
+      (calldata_floor_cost tx.accessList (IS_NONE tx.to)
+                          (tx.to = SOME tx.from) tx.value tx.data)
+      (gasLeft, stateGasLeft, storageRefund, t.txParams.authRefund) in
   let accounts = if result = NONE then t.rollback.accounts else acc in
   let sender = lookup_account tx.from accounts in
   let accounts = update_account tx.from
@@ -1847,11 +2410,41 @@ Definition post_transaction_accounting_def:
                     else accounts in
   let logs = if result = NONE then logs else [] in
   let tr = <| gasUsed := totalGasUsed;
+              executionGasUsed := executionGasUsed;
+              stateGasUsed := stateGasUsed;
               logs := logs;
               result := result;
               output := returnData;
-              domain := t.msdomain |> in
+              domain := t.msdomain;
+              touched := t.touched |> in
   (tr, newAccounts)
+End
+
+(* A failing authorization still reads its authority. The recipient is only
+   read once all the authorization charges have been paid. *)
+Definition preparation_failure_touches_def:
+  preparation_failure_touches callee [] ctxt touched =
+    touched with addresses updated_by fINSERT callee ∧
+  preparation_failure_touches callee ((authority, charges)::steps) ctxt touched =
+    let touched = union_access_sets touched authority in
+    case apply_authorization_charges charges ctxt of
+    | NONE => touched
+    | SOME ctxt' => preparation_failure_touches callee steps ctxt' touched
+End
+
+(* A preparation failure retains only the upfront nonce and fee updates.
+   Exhaust the original execution grant and leave its reservoir intact. *)
+Definition settle_preparation_failure_def:
+  settle_preparation_failure chainId blk tx preAuthAccounts s (ctxt, rb) error =
+    let callee = ctxt.msgParams.callee in
+    let paidWrites = authorization_paid_writes tx callee in
+    let steps = authorization_access_steps chainId paidWrites preAuthAccounts
+      tx.authorizationList preAuthAccounts paidWrites fEMPTY in
+    let touched = preparation_failure_touches callee steps ctxt
+      (transaction_settlement_touches blk.coinBase tx.from) in
+    post_transaction_accounting blk tx (SOME error) preAuthAccounts
+      (s with <| touched := touched; contexts := [
+        (ctxt with gasUsed := ctxt.msgParams.gasLimit, rb)] |>)
 End
 
 Definition run_create_def:
@@ -1862,31 +2455,48 @@ Definition run_create_def:
     let crb = HD s.contexts in
     let ctxt = FST crb in
     let calleeAddress = ctxt.msgParams.callee in
-    if IS_SOME tx.to then
-      INR $ (s.rollback.accounts, s with rollback updated_by
-                                   (λr. r with accounts updated_by
-             transfer_value tx.from calleeAddress tx.value),
+    let rbAccounts = s.rollback.accounts in
+    let preAuthAccounts =
+          THE $ pre_transaction_updates accounts
+                  (base_fee_per_blob_gas blk.excessBlobGas) tx in
+    let (authCharges, delegationCharges) =
+      authorization_and_delegation_charges chainId blk accounts tx in
+    (* Only authorization state gas survives a failure after dispatch. *)
+    case apply_and_commit_authorization_charges authCharges ctxt of
+    | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+    | SOME authorized =>
+      if IS_SOME tx.to then
+        let charge =
+          if 0 < tx.value ∧ account_empty (lookup_account calleeAddress rbAccounts)
+          then new_account_state_gas else 0 in
+        (* Charge creation before resolving and reading delegated code. *)
+        (case OPTION_BIND (charge_state_gas_context authorized charge)
+                          (apply_authorization_charges delegationCharges) of
+         | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+         | SOME entry =>
+           INR $ (rbAccounts, s with <|
+             contexts := [(entry, SND crb)];
+             rollback updated_by (λr. r with accounts updated_by
+               transfer_value tx.from calleeAddress tx.value) |>,
              if fIN calleeAddress precompile_addresses
-             then SOME calleeAddress else NONE)
-    else
-      let accounts = s.rollback.accounts in
-      let callee = lookup_account calleeAddress accounts in
-      if account_already_created callee then
-        INL $ post_transaction_accounting blk tx (SOME AddressCollision) accounts
-              (s with contexts := [
-                (ctxt with gasUsed := ctxt.msgParams.gasLimit,
-                 SND crb)
-               ])
+             then SOME calleeAddress else NONE))
+      else if account_already_created (lookup_account calleeAddress rbAccounts) then
+        INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb AddressCollision)
       else
-        INR $ (accounts, s with <|
-            rollback updated_by (λr. r with accounts updated_by (
-              transfer_value tx.from calleeAddress tx.value o
-              increment_nonce calleeAddress o
-              clear_storage calleeAddress
-            ));
-            originalAccounts :=
-              update_account calleeAddress empty_account_state s.originalAccounts
-            |>, NONE)
+        let charge = if account_empty (lookup_account calleeAddress accounts)
+                     then new_account_state_gas else 0 in
+        (case charge_state_gas_context authorized charge of
+         | NONE => INL (settle_preparation_failure chainId blk tx preAuthAccounts s crb OutOfGas)
+         | SOME entry =>
+           INR $ (rbAccounts, s with <|
+             contexts := [(entry, SND crb)];
+             rollback updated_by (λr. r with accounts updated_by (
+               transfer_value tx.from calleeAddress tx.value o
+               increment_nonce calleeAddress o
+               clear_storage calleeAddress));
+             originalAccounts :=
+               update_account calleeAddress empty_account_state s.originalAccounts
+           |>, NONE))
 End
 
 Definition run_transaction_def:
@@ -1917,13 +2527,16 @@ Definition run_system_transaction_def:
               gasPrice := blk.baseFeePerGas; accessList := [];
               blobVersionedHashes := []; maxFeePerGas := NONE;
               maxFeePerBlobGas := NONE; authorizationList := [] |> in
-  let (code, accesses) = code_from_tx accounts
-    <| addresses := fEMPTY; storageKeys := fEMPTY |> tx in
+  let (code, accesses) = code_from_tx accounts empty_access_sets tx in
+  let touched = accesses with addresses updated_by fINSERT target in
   let rb = initial_rollback accounts accesses in
-  let ctxt = initial_context target code F empty_return_destination tx in
+  let ctxt = initial_context target code F empty_return_destination F
+               system_state_gas_reservoir tx in
   let st = <| contexts := [(ctxt, rb)];
-              txParams := initial_tx_params chainId prevHashes blk tx 0;
-              rollback := rb; originalAccounts := accounts; msdomain := dom |> in
+              txParams := initial_tx_params chainId prevHashes blk tx 0
+                             system_state_gas_reservoir;
+              rollback := rb; originalAccounts := accounts; msdomain := dom;
+              touched := touched |> in
   let check_domain = do
     domain_check (INL target)
       (λd. fIN target d.addresses)
@@ -1945,7 +2558,7 @@ Definition run_system_transaction_def:
                       if e = NONE then
                         process_deletions s.rollback.toDelete s.rollback.accounts
                       else accounts,
-                      s.msdomain)
+                      s.msdomain, s.touched)
             | _ => NONE)
        | _ => NONE)
   | _ => NONE
@@ -2046,6 +2659,35 @@ Definition extract_deposit_requests_def:
   parse_deposit_events (FILTER is_deposit_event logs)
 End
 
+(* EIP-7685: the request types the block's post-execution phase produces, each
+   by calling its contract after the transactions, in ascending type order (as
+   EELS's `process_general_purpose_requests` calls them).  Deposits are the
+   other source, out of the block's logs, and are type 0x00. *)
+Definition general_purpose_requests_def:
+  general_purpose_requests : (byte # address) list =
+  [ (0x01w, withdrawal_request_contract)
+  ; (0x02w, consolidation_request_contract)
+  ; (0x03w, builder_deposit_request_contract)
+  ; (0x04w, builder_exit_request_contract) ]
+End
+
+Definition run_general_purpose_requests_def:
+  run_general_purpose_requests dom chainId prevHashes blk accounts [] =
+    SOME (accounts, [], dom, empty_access_sets) ∧
+  run_general_purpose_requests dom chainId prevHashes blk accounts
+                               ((ty, target) :: rest) =
+  case run_system_transaction T dom chainId prevHashes blk accounts target [] of
+    NONE => NONE
+  | SOME (data, accounts, dom', touched) =>
+    case run_general_purpose_requests dom' chainId prevHashes blk accounts
+                                        rest of
+      NONE => NONE
+    | SOME (accounts, requests, dom'', restTouched) =>
+      SOME (accounts, if NULL data then requests
+                      else (ty :: data) :: requests, dom'',
+            union_access_sets touched restTouched)
+End
+
 Definition read_withdrawal_request_def:
   read_withdrawal_request storage idx =
   let base = 4 + idx * 3 in
@@ -2113,21 +2755,12 @@ Definition dequeue_consolidation_requests_def:
       target_consolidation_requests_per_block read_consolidation_request accounts
 End
 
+(* EIP-7685: the header commits to the SHA2-256 hash of the concatenation of
+   the SHA2-256 hashes of the block's type-prefixed requests. *)
 Definition compute_requests_hash_def:
-  compute_requests_hash (deposits: byte list list)
-                        (withdrawals: byte list list)
-                        (consolidations: byte list list) =
-  let deposit_data = FLAT deposits in
-  let deposit_hash = if NULL deposit_data then []
-                     else word_to_bytes (SHA_256_bytes (0x00w :: deposit_data)) T in
-  let withdrawal_data = FLAT withdrawals in
-  let withdrawal_hash = if NULL withdrawal_data then []
-                        else word_to_bytes (SHA_256_bytes (0x01w :: withdrawal_data)) T in
-  let consolidation_data = FLAT consolidations in
-  let consolidation_hash = if NULL consolidation_data then []
-                           else word_to_bytes (SHA_256_bytes (0x02w :: consolidation_data)) T in
-  let all_hashes = deposit_hash ++ withdrawal_hash ++ consolidation_hash in
-  SHA_256_bytes all_hashes
+  compute_requests_hash (requests: byte list list) =
+  SHA_256_bytes $
+    FLAT $ MAP (λr. word_to_bytes (SHA_256_bytes r) T) requests
 End
 
 Definition expected_base_fee_def:
@@ -2177,14 +2810,17 @@ Definition header_invalid_def:
 End
 
 Definition block_invalid_def:
-  block_invalid rs deposits withdrawals consolidations b ⇔
+  block_invalid rs requests b ⇔
     let blobGasUsed = SUM (MAP total_blob_gas b.transactions) in
-    let gasUsed = SUM (MAP (λr. r.gasUsed) rs) in
-    let requestsHash = compute_requests_hash deposits withdrawals consolidations in
+    let blockGasUsed = SUM (MAP (λr. r.executionGasUsed) rs) in
+    let blockStateGasUsed = SUM (MAP (λr. r.stateGasUsed) rs) in
+    let requestsHash = compute_requests_hash requests in
     let expectedWithdrawalsRoot = word_of_bytes T 0w (withdrawals_root b.withdrawals) in
     ¬(blobGasUsed ≤ max_blob_gas_per_block ∧
       blobGasUsed = b.blobGasUsed ∧
-      gasUsed = b.gasUsed ∧
+      (* EIP-8037: the header reports the larger of the block's two
+         dimensions, not their sum. *)
+      MAX blockGasUsed blockStateGasUsed = b.gasUsed ∧
       requestsHash = b.requestsHash ∧
       expectedWithdrawalsRoot = b.withdrawalsRoot)
 End
@@ -2192,7 +2828,10 @@ End
 (* The EIP-7934 size limit and the header are checked before any transaction
    runs, as in EELS state_transition: executing under an invalid header can be
    infeasible, e.g. the blob base fee for an excessBlobGas near 2^64 takes
-   ~10^13 fake_exponential steps on ever larger numbers. *)
+   ~10^13 fake_exponential steps on ever larger numbers.  Each transaction is
+   admitted against each dimension's own remaining budget (EIP-8037): at most
+   `tx_max_gas_limit` of execution gas, and at most the transaction's whole
+   limit of state gas. *)
 Definition run_block_def:
   run_block dom chainId prevHashes parent accounts b =
   if b.rlpSize > max_rlp_block_size then NONE else
@@ -2200,35 +2839,50 @@ Definition run_block_def:
   OPTION_BIND
     (run_system_transaction F dom chainId prevHashes b accounts
        beacon_roots_address (word_to_bytes b.parentBeaconBlockRoot T))
-  (λ(_, a, dom).
+  (λ(_, a, dom, beaconTouched).
   OPTION_BIND
     (run_system_transaction F dom chainId prevHashes b a
        history_storage_address (word_to_bytes parent.hash T))
-  (λ(_, a, dom).
+  (λ(_, a, dom, historyTouched).
+  let preStep = <| touched := union_access_sets beaconTouched historyTouched;
+                   beforeAccounts := accounts; afterAccounts := a |> in
   OPTION_BIND (
     FOLDL
       (λx tx.
-         OPTION_BIND x (λ(ls, a, dom).
-           if tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.gasUsed) ls) ∨
+         OPTION_BIND x (λ(ls, beforeTx, dom, steps).
+           if MIN tx_max_gas_limit tx.gasLimit >
+                b.gasLimit - SUM (MAP (λr. r.executionGasUsed) ls) ∨
+              tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.stateGasUsed) ls) ∨
               (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
                 < b.baseFeePerGas
            then NONE else
-           OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
-           run_transaction dom F chainId prevHashes b a tx))
-      (SOME ([], a, dom))
+           OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain,
+             <| touched := r.touched; beforeAccounts := beforeTx;
+                afterAccounts := a |> :: steps)) $
+           run_transaction dom F chainId prevHashes b beforeTx tx))
+      (SOME ([], a, dom, [preStep]))
       b.transactions )
-  (λ(rs, a, d).
-    OPTION_BIND (process_withdrawals b.withdrawals (a, d)) (λ(a, d).
+  (λ(rs, beforePost, d, steps).
+    OPTION_BIND (process_withdrawals b.withdrawals (beforePost, d)) (λ(a, d).
     let all_logs = FLAT (MAP (λr. r.logs) rs) in
     OPTION_BIND (extract_deposit_requests all_logs) (λdeposits.
+      (* EIP-7685: the withdrawals are credited before the request contracts
+         are called, and the requests the block commits to are the deposits
+         from its logs followed by what those calls returned. *)
       OPTION_BIND
-        (run_system_transaction T d chainId prevHashes b a
-           withdrawal_request_contract []) (λ(withdrawals, a, d).
-      OPTION_BIND
-        (run_system_transaction T d chainId prevHashes b a
-           consolidation_request_contract []) (λ(consolidations, a, d).
-      if block_invalid rs deposits [withdrawals] [consolidations] b then NONE
-      else SOME (rs, a, d))))))))
+        (run_general_purpose_requests d chainId prevHashes b a
+                                      general_purpose_requests)
+        (λ(a, requests, d, requestTouched).
+          let requests = if NULL deposits then requests
+                         else (0x00w :: FLAT deposits) :: requests in
+          let withdrawalTouched = empty_access_sets with addresses :=
+            fset_ABS (MAP (λw. w.withdrawalAddress) b.withdrawals) in
+          let postStep =
+            <| touched := union_access_sets withdrawalTouched requestTouched;
+               beforeAccounts := beforePost; afterAccounts := a |> in
+          if block_invalid rs requests b ∨
+             block_access_list_invalid (REVERSE (postStep :: steps)) b then NONE
+          else SOME (rs, a, d)))))))
 End
 
 Definition run_blocks_def:

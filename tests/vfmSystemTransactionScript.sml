@@ -186,7 +186,7 @@ Theorem system_target_starts_cold:
   system_output_words 2 (system_test_call T
     [0x5aw; 0x30w; 0x31w; 0x50w; 0x5aw; 0x90w; 0x03w; 0x5fw; 0x52w;
      0x5aw; 0x30w; 0x31w; 0x50w; 0x5aw; 0x90w; 0x03w; 0x60w; 0x20w; 0x52w;
-     0x60w; 0x40w; 0x5fw; 0xf3w]) = SOME [2606w; 106w]
+     0x60w; 0x40w; 0x5fw; 0xf3w]) = SOME [3006w; 106w]
 Proof
   CONV_TAC cv_eval
 QED
@@ -286,7 +286,9 @@ Definition system_block_def:
       parentBeaconBlockRoot := 42w;
       withdrawals := withdrawals;
       withdrawalsRoot := word_of_bytes T 0w (withdrawals_root withdrawals);
-      requestsHash := compute_requests_hash [] [withdrawal_data] [consolidation_data] |>
+      requestsHash := compute_requests_hash
+        ((if NULL withdrawal_data then [] else [0x01w :: withdrawal_data]) ++
+         (if NULL consolidation_data then [] else [0x02w :: consolidation_data])) |>
 End
 val () = cv_auto_trans $
   REWRITE_RULE [GSYM byteTheory.word_of_bytes_be_def] system_block_def;
@@ -299,9 +301,13 @@ Definition system_block_accounts_def:
     (update_account history_storage_address
       (empty_account_state with <| nonce := 1;
         code := [0x5fw; 0x35w; 0x5fw; 0x55w; 0w] |>)
+    (update_account builder_deposit_request_contract
+      (empty_account_state with <| nonce := 1; code := [0w] |>)
+    (update_account builder_exit_request_contract
+      (empty_account_state with <| nonce := 1; code := [0w] |>)
     (update_account consolidation_request_contract
       (empty_account_state with <| nonce := 1; code := consolidation_code |>)
-      (system_test_accounts withdrawal_code)))
+      (system_test_accounts withdrawal_code)))))
 End
 val () = cv_auto_trans system_block_accounts_def;
 

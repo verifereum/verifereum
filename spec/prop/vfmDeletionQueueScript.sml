@@ -4,7 +4,7 @@ Ancestors
   vfmTypes vfmState vfmContext vfmExecution vfmExecutionProp
   vfmWfState vfmHandleStep vfmStaticCalls vfmStoragePredicates
   vfmAccountFrame vfmAccountDeletion vfmOriginalState vfmRunCall
-  vfmRunWithinFrame vfmToDelete
+  vfmRunWithinFrame vfmToDelete vfmDecreasesGas
 
 (* A finite trace is unchanged up to deletion-queue erasure at every step. *)
 Theorem step_funpow_toDelete:
@@ -19,16 +19,40 @@ Proof
   irule step_toDelete >> simp[]
 QED
 
+Theorem charge_new_account_fail_not_none[local]:
+  charge_new_account charged s = (INR e, t) ==> e <> NONE
+Proof
+  Cases_on `charged` >> simp[charge_new_account_def] >>
+  rw[charge_state_gas_def, bind_def, ignore_bind_def,
+     get_current_context_def, set_current_context_def, consume_gas_def,
+     get_gas_left_def, assert_def, return_def, fail_def, COND_RATOR] >>
+  Cases_on `new_account_state_gas ≤ (FST (HD s.contexts)).stateGasLeft` >>
+  gvs[COND_RATOR] >>
+  Cases_on `new_account_state_gas ≤ (FST (HD s.contexts)).stateGasLeft +
+      ((FST (HD s.contexts)).msgParams.gasLimit -
+       (FST (HD s.contexts)).gasUsed)` >>
+  gvs[COND_RATOR]
+QED
+
+Theorem cp_charge_new_account[local]:
+  cp (charge_new_account charged)
+Proof
+  Cases_on `charged` >>
+  simp[charge_new_account_def, vfmStaticCallsTheory.cp_state_gas_meter]
+QED
+
 (* Membership in an active deletion queue can only be introduced by
    SELFDESTRUCT executed as the account being added. *)
-Theorem step_self_destruct_guarded_deletions[local]:
-  s.contexts <> [] /\ ~MEM a s.rollback.toDelete /\
-  ((FST (HD s.contexts)).msgParams.static \/
-   (FST (HD s.contexts)).msgParams.callee <> a) /\
-  step_self_destruct s = (r,t) ==>
-  ~MEM a t.rollback.toDelete
+Theorem step_self_destruct_deletion_selector[local]:
+  s.contexts <> [] /\ step_self_destruct s = (r,t) ==>
+  t.rollback.toDelete =
+    if r = INR NONE /\
+       account_empty (lookup_account (FST (HD s.contexts)).msgParams.callee
+                        s.originalAccounts)
+    then (FST (HD s.contexts)).msgParams.callee :: s.rollback.toDelete
+    else s.rollback.toDelete
 Proof
-  Cases_on `s.contexts` >>
+  Cases_on `s.contexts` >> simp[] >>
   simp[step_self_destruct_def, bind_def, ignore_bind_def] >>
   rpt strip_tac >> gvs[AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
@@ -45,12 +69,95 @@ Proof
     (cj 5 vfmStaticCallsTheory.cp_leaves)) >>
   gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
+    cp_charge_new_account) >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac charge_new_account_fail_not_none >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
     (cj 12 vfmStaticCallsTheory.cp_leaves)) >>
   gvs[update_accounts_def, get_original_def, bind_def, return_def,
       add_to_delete_def, finish_def, fail_def, DISJ_IMP_THM, FORALL_AND_THM,
       COND_RATOR, AllCaseEqs()] >>
-  qpat_x_assum `assert_not_static _ = _` mp_tac >>
-  simp[vfmStaticCallsTheory.assert_not_static_static]
+  gvs[assert_not_static_def, get_static_def, pop_stack_def, access_address_def,
+      consume_gas_def, set_return_data_def, push_logs_def, bind_def,
+      ignore_bind_def, get_current_context_def, set_current_context_def,
+      return_def, assert_def, fail_def, AllCaseEqs()] >>
+  gvs[domain_check_def, set_domain_def, ignore_bind_def, bind_def,
+      return_def, fail_def, AllCaseEqs()]
+QED
+
+Theorem step_self_destruct_finishes[local]:
+  s.contexts = (c,rb)::rest ==>
+  (FST (step_self_destruct s) = INR NONE <=>
+   1 <= LENGTH c.stack /\
+   (case s.msdomain of Collect d => T
+    | Enforce d => fIN (w2w (HD c.stack)) d.addresses) /\
+   c.gasUsed +
+     (static_gas SelfDestruct +
+      zero_warm (if fIN (w2w (HD c.stack)) s.rollback.accesses.addresses
+                 then warm_access_cost else cold_access_cost) +
+      (if 0 < (lookup_account c.msgParams.callee s.rollback.accounts).balance /\
+          account_empty (lookup_account (w2w (HD c.stack)) s.rollback.accounts)
+       then account_write_cost else 0)) <= c.msgParams.gasLimit /\
+   (if 0 < (lookup_account c.msgParams.callee s.rollback.accounts).balance /\
+       account_empty (lookup_account (w2w (HD c.stack)) s.rollback.accounts)
+    then new_account_state_gas <= c.stateGasLeft +
+      (c.msgParams.gasLimit -
+       (c.gasUsed +
+        (static_gas SelfDestruct +
+         zero_warm (if fIN (w2w (HD c.stack)) s.rollback.accesses.addresses
+                    then warm_access_cost else cold_access_cost) +
+         account_write_cost)))
+    else T) /\
+   ~c.msgParams.static)
+Proof
+  strip_tac >> Cases_on `1 <= LENGTH c.stack` >>
+  simp[step_self_destruct_def, pop_stack_def, get_current_context_def,
+       set_current_context_def, bind_def, ignore_bind_def, return_def,
+       assert_def, fail_def] >>
+  Cases_on `s.msdomain` >>
+  simp[access_address_def, domain_check_def, set_domain_def, bind_def,
+       ignore_bind_def, return_def, fail_def] >>
+  simp[HD_TAKE] >>
+  rpt (IF_CASES_TAC >> simp[]) >>
+  simp[get_callee_def, get_current_context_def, set_return_data_def,
+       set_current_context_def, get_accounts_def, bind_def, ignore_bind_def,
+       return_def, consume_gas_def, assert_def, fail_def,
+       charge_new_account_def, charge_state_gas_def] >>
+  rpt (IF_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
+        get_current_context_def, set_current_context_def, consume_gas_def,
+        assert_def, fail_def, charge_state_gas_def, COND_RATOR]) >>
+  simp[assert_not_static_def, get_static_def, get_current_context_def,
+       bind_def, ignore_bind_def, return_def, assert_def, fail_def] >>
+  Cases_on `c.msgParams.static` >> simp[] >>
+  simp[push_logs_def, get_original_def, update_accounts_def,
+       get_current_context_def, set_current_context_def, bind_def,
+       ignore_bind_def, return_def, add_to_delete_def, finish_def,
+       fail_def, COND_RATOR] >>
+  rpt (IF_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
+        push_logs_def, update_accounts_def, add_to_delete_def, finish_def])
+QED
+
+Theorem step_self_destruct_guarded_deletions[local]:
+  s.contexts <> [] /\ ~MEM a s.rollback.toDelete /\
+  ((FST (HD s.contexts)).msgParams.static \/
+   (FST (HD s.contexts)).msgParams.callee <> a) /\
+  step_self_destruct s = (r,t) ==>
+  ~MEM a t.rollback.toDelete
+Proof
+  strip_tac >>
+  Cases_on `s.contexts` >> gvs[] >>
+  PairCases_on `h` >> gvs[] >>
+  `s.contexts <> []` by simp[] >>
+  drule_all step_self_destruct_deletion_selector >> strip_tac >>
+  `r = INR NONE ==> h0.msgParams.callee <> a` by (
+    strip_tac >>
+    `~h0.msgParams.static` by
+      (drule_all step_self_destruct_finishes >> gvs[]) >>
+    gvs[]) >>
+  Cases_on `r = INR NONE` >> gvs[COND_RAND, listTheory.MEM] >>
+  qpat_x_assum `if _ then _ else _` mp_tac >>
+  COND_CASES_TAC >> gvs[]
 QED
 
 Theorem step_inst_guarded_deletion_projections[local]:
@@ -479,35 +586,99 @@ Proof
   simp[] >> irule active_deletion_queues_saved_push >> simp[]
 QED
 
+Theorem pop_success_deletion_projections[local]:
+  s.contexts = (callee,rb)::parent::rest /\
+  pop_and_incorporate_context T s = (r,t) ==>
+  t.contexts <> [] /\
+  t.rollback.toDelete = s.rollback.toDelete /\
+  MAP (\p. (SND p).toDelete) t.contexts =
+    TL (MAP (\p. (SND p).toDelete) s.contexts)
+Proof
+  strip_tac >> Cases_on `parent` >>
+  gvs[pop_and_incorporate_context_def, bind_def, ignore_bind_def,
+      get_gas_left_def, get_current_context_def, return_def,
+      pop_context_def, unuse_gas_def, assert_def, fail_def,
+      set_current_context_def, absorb_state_gas_def,
+      push_logs_def, update_gas_refund_def,
+      repay_state_gas_spill_def, repay_state_gas_spill_context_def,
+      AllCaseEqs()]
+QED
+
+Theorem after_pop_deletion_projections[local]:
+  s.contexts <> [] /\ after_pop output outputTo success s = (r,t) ==>
+  t.rollback.toDelete = s.rollback.toDelete /\
+  MAP (\p. (SND p).toDelete) t.contexts =
+    MAP (\p. (SND p).toDelete) s.contexts
+Proof
+  strip_tac >>
+  `cp (after_pop output outputTo success)` by simp[] >>
+  pop_assum (strip_assume_tac o REWRITE_RULE[cp_def]) >>
+  first_x_assum drule >> simp[] >> strip_tac >>
+  Cases_on `s.contexts` >> gvs[]
+QED
+
+Theorem pop_failure_deletion_selector[local]:
+  s.contexts = (callee,rb)::parent::rest /\
+  pop_and_incorporate_context F s = (r,t) ==>
+  t.contexts <> [] /\
+  t.rollback.toDelete =
+    (if callee.msgParams.gasLimit - callee.gasUsed <= (FST parent).gasUsed
+     then rb.toDelete else s.rollback.toDelete) /\
+  MAP (\p. (SND p).toDelete) t.contexts =
+    TL (MAP (\p. (SND p).toDelete) s.contexts)
+Proof
+  Cases_on `parent` >> strip_tac >>
+  Cases_on `callee.msgParams.newAccountCharged` >>
+  gvs[pop_and_incorporate_context_def, bind_def, ignore_bind_def,
+      get_gas_left_def, get_current_context_def, return_def,
+      pop_context_def, unuse_gas_def, assert_def, fail_def,
+      set_current_context_def, absorb_state_gas_def,
+      repay_state_gas_spill_def, repay_state_gas_spill_context_def,
+      credit_new_account_def, credit_state_gas_refund_def,
+      set_rollback_def, AllCaseEqs()]
+QED
+
 Theorem handle_exception_deletion_selector[local]:
   s.contexts = (callee,rb)::parent::rest /\
   handle_exception e s = (r,t) ==>
   t.rollback.toDelete =
     (if e <> NONE /\
        (if e = SOME Reverted then
-          callee.msgParams.gasLimit - callee.gasUsed <= (FST parent).gasUsed
-        else callee.gasUsed <= callee.msgParams.gasLimit)
+          callee.msgParams.gasLimit -
+            (callee.gasUsed - callee.stateGasSpilled) <= (FST parent).gasUsed
+        else callee.gasUsed - callee.stateGasSpilled <= callee.msgParams.gasLimit)
     then rb.toDelete else s.rollback.toDelete) /\
   MAP (\p. (SND p).toDelete) t.contexts =
     if e <> NONE /\ e <> SOME Reverted /\
-       ~(callee.gasUsed <= callee.msgParams.gasLimit)
+       ~(callee.gasUsed - callee.stateGasSpilled <= callee.msgParams.gasLimit)
     then MAP (\p. (SND p).toDelete) s.contexts
     else TL (MAP (\p. (SND p).toDelete) s.contexts)
 Proof
   strip_tac >> Cases_on `parent` >>
-  Cases_on `e = NONE` >> Cases_on `e = SOME Reverted` >>
-  gvs[handle_exception_def, bind_def, ignore_bind_def,
-      get_gas_left_def, get_current_context_def, return_def,
-      consume_gas_def, set_return_data_def, set_current_context_def,
-      get_num_contexts_def, get_return_data_def, get_output_to_def,
-      reraise_def, assert_def, fail_def,
-      inc_pc_def, push_stack_def, write_memory_def,
-      pop_and_incorporate_context_def, pop_context_def,
-      set_rollback_def, unuse_gas_def,
-      update_gas_refund_def, push_logs_def, AllCaseEqs()] >>
-  Cases_on `callee.msgParams.outputTo` >>
-  gvs[bind_def, ignore_bind_def, get_current_context_def,
-      set_current_context_def, assert_def, fail_def, return_def, AllCaseEqs()]
+  Cases_on `e = NONE`
+  >- (gvs[handle_exception_decomp, handle_ex_helper_def, LET_THM,
+          bind_def, ignore_bind_def, restore_state_gas_def,
+          forfeit_remaining_gas_def, get_gas_left_def, consume_gas_def,
+          assert_def, get_num_contexts_def, get_return_data_def,
+          get_output_to_def, get_current_context_def, set_current_context_def,
+          set_return_data_def, return_def, fail_def, reraise_def,
+          AllCaseEqs()] >>
+      imp_res_tac pop_success_deletion_projections >>
+      imp_res_tac after_pop_deletion_projections >>
+      gvs[])
+  >- (Cases_on `e = SOME Reverted` >>
+      gvs[handle_exception_decomp, handle_ex_helper_def, LET_THM,
+          bind_def, ignore_bind_def, restore_state_gas_def,
+          forfeit_remaining_gas_def, get_gas_left_def, consume_gas_def,
+          assert_def, get_num_contexts_def, get_return_data_def,
+          get_output_to_def, get_current_context_def, set_current_context_def,
+          set_return_data_def, return_def, fail_def, reraise_def,
+          AllCaseEqs()] >>
+      imp_res_tac pop_failure_deletion_selector >>
+      imp_res_tac after_pop_deletion_projections >>
+      gvs[] >>
+      qpat_x_assum `t.rollback.toDelete = _` mp_tac >>
+      COND_CASES_TAC >> gvs[])
 QED
 
 Theorem active_deletion_queues_saved_pop[local]:
@@ -550,12 +721,13 @@ Theorem handle_exception_queue_selector[local]:
   MAP (\rb. rb.toDelete) (active_rollbacks d t) =
     (if e <> NONE /\
         (if e = SOME Reverted then
-           callee.msgParams.gasLimit - callee.gasUsed <= (FST parent).gasUsed
-         else callee.gasUsed <= callee.msgParams.gasLimit)
+           callee.msgParams.gasLimit -
+             (callee.gasUsed - callee.stateGasSpilled) <= (FST parent).gasUsed
+         else callee.gasUsed - callee.stateGasSpilled <= callee.msgParams.gasLimit)
      then HD (TL (MAP (\rb. rb.toDelete) (active_rollbacks d s)))
      else s.rollback.toDelete) ::
     (if e <> NONE /\ e <> SOME Reverted /\
-        ~(callee.gasUsed <= callee.msgParams.gasLimit)
+        ~(callee.gasUsed - callee.stateGasSpilled <= callee.msgParams.gasLimit)
      then TL (MAP (\rb. rb.toDelete) (active_rollbacks d s))
      else TL (TL (MAP (\rb. rb.toDelete) (active_rollbacks d s))))
 Proof
@@ -568,7 +740,7 @@ Proof
      simp[active_rollbacks_def]) >>
   drule_all handle_exception_deletion_selector >> strip_tac >>
   Cases_on `e <> NONE /\ e <> SOME Reverted /\
-            ~(callee.gasUsed <= callee.msgParams.gasLimit)`
+            ~(callee.gasUsed - callee.stateGasSpilled <= callee.msgParams.gasLimit)`
   >- (`MAP (\p. (SND p).toDelete) t.contexts =
        MAP (\p. (SND p).toDelete) s.contexts` by gvs[] >>
       drule active_deletion_queues_saved_exact >>
@@ -633,22 +805,78 @@ Theorem handle_create_control[local]:
        (NONE,Code address) =>
          if ~(case c.returnData of h::_ => h <> n2w 0xef | _ => T)
          then SOME InvalidContractPrefix
-         else if c.gasUsed + code_deposit_cost * LENGTH c.returnData >
-                 c.msgParams.gasLimit \/ LENGTH c.returnData > max_code_size
+         else if c.gasUsed +
+                   keccak256_per_word_cost * word_size (LENGTH c.returnData) >
+                 c.msgParams.gasLimit \/
+                 LENGTH c.returnData > max_code_size
+         then SOME OutOfGas
+         else if cost_per_state_byte * LENGTH c.returnData >
+                 c.stateGasLeft +
+                 (c.msgParams.gasLimit -
+                  (c.gasUsed +
+                   keccak256_per_word_cost * word_size (LENGTH c.returnData)))
          then SOME OutOfGas else NONE
-     | _ => e) /\
-  FST (HD t.contexts) = c with gasUsed := c.gasUsed +
-    (if e = NONE /\ (?address. c.msgParams.outputTo = Code address) /\
-        (case c.returnData of h::_ => h <> n2w 0xef | _ => T) /\
-        c.gasUsed + code_deposit_cost * LENGTH c.returnData <= c.msgParams.gasLimit
-     then code_deposit_cost * LENGTH c.returnData else 0)
+     | _ => e)
 Proof
   strip_tac >> Cases_on `e` >> Cases_on `c.msgParams.outputTo` >>
   gvs[handle_create_def, get_return_data_def, get_output_to_def,
       get_current_context_def, bind_def, ignore_bind_def, return_def,
       assert_def, fail_def, consume_gas_def, set_current_context_def,
-      update_accounts_def, reraise_def, AllCaseEqs()] >>
-  Cases_on `c.returnData` >> gvs[AllCaseEqs()]
+      charge_state_gas_def, update_accounts_def, reraise_def,
+      AllCaseEqs()] >>
+  Cases_on `c.returnData` >>
+  gvs[AllCaseEqs(), COND_RATOR, fail_def, return_def,
+      bind_def, ignore_bind_def, get_current_context_def,
+      set_current_context_def, assert_def]
+QED
+
+Theorem handle_create_head_same[local]:
+  s.contexts = (c,rb)::rest /\
+  u.contexts = (c,rb')::rest' /\
+  handle_create e s = (q,s') /\
+  handle_create e u = (q',u') ==>
+  FST (HD s'.contexts) = FST (HD u'.contexts)
+Proof
+  rpt strip_tac >>
+  Cases_on `e` >> Cases_on `c.msgParams.outputTo` >>
+  Cases_on `c.returnData` >>
+  gvs[handle_create_def, get_return_data_def, get_output_to_def,
+      get_current_context_def, bind_def, ignore_bind_def, return_def,
+      assert_def, fail_def, consume_gas_def, set_current_context_def,
+      charge_state_gas_def, update_accounts_def, reraise_def,
+      AllCaseEqs(), COND_RATOR]
+QED
+
+Theorem map_fst_contexts_head_tl[local]:
+  x <> [] /\ y <> [] /\ FST (HD x) = FST (HD y) /\
+  MAP FST (TL x) = MAP FST (TL y) ==> MAP FST x = MAP FST y
+Proof
+  Cases_on `x` >> Cases_on `y` >> simp[]
+QED
+
+Theorem handle_create_fst_contexts[local]:
+  s.contexts = (c,rb)::rest /\
+  u.contexts = (c,rb')::rest' /\
+  MAP FST rest = MAP FST rest' /\
+  handle_create e s = (r,t) /\ handle_create e u = (q,v) ==>
+  MAP FST t.contexts = MAP FST v.contexts
+Proof
+  strip_tac >>
+  `s.contexts <> []` by simp[] >>
+  `u.contexts <> []` by simp[] >>
+  `FST (HD t.contexts) = FST (HD v.contexts)` by
+    metis_tac[handle_create_head_same] >>
+  qpat_x_assum `handle_create e s = _` (fn ths =>
+    qpat_x_assum `s.contexts <> []` (fn thne =>
+      assume_tac (MATCH_MP handle_create_preserves_tl_and_snd_hd
+        (CONJ ths thne)))) >>
+  qpat_x_assum `handle_create e u = _` (fn thu =>
+    qpat_x_assum `u.contexts <> []` (fn thne =>
+      assume_tac (MATCH_MP handle_create_preserves_tl_and_snd_hd
+        (CONJ thu thne)))) >>
+  qpat_x_assum `t.contexts <> [] /\ _` STRIP_ASSUME_TAC >>
+  qpat_x_assum `v.contexts <> [] /\ _` STRIP_ASSUME_TAC >>
+  metis_tac[map_fst_contexts_head_tl, TL]
 QED
 
 Theorem handle_create_control_queue_suffix[local]:
@@ -662,19 +890,37 @@ Theorem handle_create_control_queue_suffix[local]:
 Proof
   Cases_on `s.contexts` >> simp[] >> Cases_on `u.contexts` >> simp[] >>
   PairCases_on `h` >> PairCases_on `h'` >> strip_tac >> gvs[] >>
+  `s.contexts <> []` by simp[] >>
+  `u.contexts <> []` by simp[] >>
   imp_res_tac handle_create_control >>
   imp_res_tac handle_create_preserves_tl_and_snd_hd >>
-  imp_res_tac (SRULE [vfmPreservesTheory.preserves_when_def]
-                handle_create_deletion_exact) >>
-  gvs[] >> reverse conj_tac
-  >- (`MAP (\rb. rb.toDelete) (active_rollbacks d t) =
+  imp_res_tac handle_create_head_same >>
+  `MAP FST t.contexts = MAP FST v.contexts` by
+    (drule_all handle_create_fst_contexts >> simp[]) >>
+  `v.contexts <> [] /\ v.originalAccounts = u.originalAccounts /\
+   MAP (\p. (SND p).toDelete) v.contexts =
+     MAP (\p. (SND p).toDelete) u.contexts /\
+   v.rollback.toDelete = u.rollback.toDelete` by
+    (drule_all (SRULE [vfmPreservesTheory.preserves_when_def]
+                  handle_create_deletion_exact) >> simp[]) >>
+  qpat_x_assum `handle_create e u = _` kall_tac >>
+  `t.contexts <> [] /\ t.originalAccounts = s.originalAccounts /\
+   MAP (\p. (SND p).toDelete) t.contexts =
+     MAP (\p. (SND p).toDelete) s.contexts /\
+   t.rollback.toDelete = s.rollback.toDelete` by
+    (drule_all (SRULE [vfmPreservesTheory.preserves_when_def]
+                  handle_create_deletion_exact) >> simp[]) >>
+  `r = q` by metis_tac[] >>
+  qpat_x_assum `handle_create e s = _` kall_tac >>
+  qpat_x_assum `r = INR _` kall_tac >>
+  qpat_x_assum `q = INR _` kall_tac >>
+  `MAP (\rb. rb.toDelete) (active_rollbacks d t) =
        MAP (\rb. rb.toDelete) (active_rollbacks d s)` by
-        (irule active_deletion_queues_exact >> simp[]) >>
-      `MAP (\rb. rb.toDelete) (active_rollbacks d v) =
+    (irule active_deletion_queues_exact >> simp[]) >>
+  `MAP (\rb. rb.toDelete) (active_rollbacks d v) =
        MAP (\rb. rb.toDelete) (active_rollbacks d u)` by
-        (irule active_deletion_queues_exact >> simp[]) >>
-      metis_tac[]) >>
-  Cases_on `t.contexts` >> Cases_on `v.contexts` >> gvs[]
+    (irule active_deletion_queues_exact >> simp[]) >>
+  metis_tac[]
 QED
 
 Theorem handle_step_queue_suffix[local]:
@@ -699,81 +945,6 @@ Proof
   gvs[handle_step_def, handle_def] >>
   `d <= LENGTH cs.contexts` by simp[] >>
   drule_all handle_exception_queue_suffix >> simp[]
-QED
-
-Theorem step_self_destruct_deletion_selector[local]:
-  s.contexts <> [] /\ step_self_destruct s = (r,t) ==>
-  t.rollback.toDelete =
-    if r = INR NONE /\
-       account_empty (lookup_account (FST (HD s.contexts)).msgParams.callee
-                        s.originalAccounts)
-    then (FST (HD s.contexts)).msgParams.callee :: s.rollback.toDelete
-    else s.rollback.toDelete
-Proof
-  Cases_on `s.contexts` >> simp[] >>
-  simp[step_self_destruct_def, bind_def, ignore_bind_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
-    (cj 7 vfmStaticCallsTheory.cp_leaves)) >>
-  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
-    (cj 13 vfmStaticCallsTheory.cp_leaves)) >>
-  gvs[get_callee_def, get_current_context_def, bind_def, return_def,
-      DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
-    (cj 8 vfmStaticCallsTheory.cp_leaves)) >>
-  gvs[get_accounts_def, bind_def, return_def, DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
-    (cj 5 vfmStaticCallsTheory.cp_leaves)) >>
-  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
-    (cj 12 vfmStaticCallsTheory.cp_leaves)) >>
-  gvs[update_accounts_def, get_original_def, bind_def, return_def,
-      add_to_delete_def, finish_def, fail_def, DISJ_IMP_THM, FORALL_AND_THM,
-      COND_RATOR, AllCaseEqs()] >>
-  gvs[assert_not_static_def, get_static_def, pop_stack_def, access_address_def,
-      consume_gas_def, set_return_data_def, bind_def, ignore_bind_def,
-      get_current_context_def, set_current_context_def, return_def,
-      assert_def, fail_def, AllCaseEqs()] >>
-  gvs[domain_check_def, set_domain_def, ignore_bind_def, bind_def,
-      return_def, fail_def, AllCaseEqs()]
-QED
-
-Theorem step_self_destruct_finishes[local]:
-  s.contexts = (c,rb)::rest ==>
-  (FST (step_self_destruct s) = INR NONE <=>
-   1 <= LENGTH c.stack /\
-   (case s.msdomain of Collect d => T
-    | Enforce d => fIN (w2w (HD c.stack)) d.addresses) /\
-   c.gasUsed +
-     (static_gas SelfDestruct +
-      zero_warm (if fIN (w2w (HD c.stack)) s.rollback.accesses.addresses
-                 then warm_access_cost else cold_access_cost) +
-      (if 0 < (lookup_account c.msgParams.callee s.rollback.accounts).balance /\
-          account_empty (lookup_account (w2w (HD c.stack)) s.rollback.accounts)
-       then self_destruct_new_account_cost else 0)) <= c.msgParams.gasLimit /\
-   ~c.msgParams.static)
-Proof
-  strip_tac >> Cases_on `1 <= LENGTH c.stack` >>
-  simp[step_self_destruct_def, pop_stack_def, get_current_context_def,
-       set_current_context_def, bind_def, ignore_bind_def, return_def,
-       assert_def, fail_def] >>
-  Cases_on `s.msdomain` >>
-  simp[access_address_def, domain_check_def, set_domain_def, bind_def,
-       ignore_bind_def, return_def, fail_def] >>
-  simp[HD_TAKE] >>
-  rpt (IF_CASES_TAC >> simp[]) >>
-  simp[get_callee_def, get_current_context_def, set_return_data_def,
-       set_current_context_def, get_accounts_def, bind_def, ignore_bind_def,
-       return_def, consume_gas_def, assert_def, fail_def] >>
-  IF_CASES_TAC >> simp[] >>
-  simp[assert_not_static_def, get_static_def, get_current_context_def,
-       bind_def, ignore_bind_def, return_def, assert_def, fail_def] >>
-  Cases_on `c.msgParams.static` >> simp[] >>
-  simp[update_accounts_def, get_original_def, bind_def, ignore_bind_def,
-       return_def, add_to_delete_def, finish_def, COND_RATOR] >>
-  IF_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
-                      update_accounts_def, add_to_delete_def, finish_def]
 QED
 
 Theorem step_self_destruct_queue_selector[local]:
@@ -812,15 +983,21 @@ Proof
   rpt (IF_CASES_TAC >> simp[]) >>
   simp[get_callee_def, get_current_context_def, set_return_data_def,
        set_current_context_def, get_accounts_def, bind_def, ignore_bind_def,
-       return_def, consume_gas_def, assert_def, fail_def] >>
-  rpt (COND_CASES_TAC >> simp[]) >>
+       return_def, consume_gas_def, assert_def, fail_def,
+       charge_new_account_def, charge_state_gas_def] >>
+  rpt (IF_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
+        get_current_context_def, set_current_context_def, consume_gas_def,
+        assert_def, fail_def, charge_state_gas_def, get_gas_left_def,
+        COND_RATOR]) >>
   simp[assert_not_static_def, get_static_def, get_current_context_def,
        bind_def, ignore_bind_def, return_def, assert_def, fail_def] >>
   rpt (COND_CASES_TAC >> simp[]) >>
   simp[update_accounts_def, get_original_def, bind_def, ignore_bind_def,
-       return_def, add_to_delete_def, finish_def, COND_RATOR] >>
+       return_def, add_to_delete_def, finish_def, COND_RATOR,
+       push_logs_def, get_current_context_def, set_current_context_def] >>
   rpt (COND_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
-       update_accounts_def, add_to_delete_def, finish_def]) >>
+       update_accounts_def, add_to_delete_def, finish_def, push_logs_def,
+       get_current_context_def, set_current_context_def]) >>
   rpt strip_tac >> gvs[]
 QED
 
@@ -849,7 +1026,7 @@ Proof
     (mp_tac o AP_TERM ``LENGTH : address list list -> num``) >>
   simp[] >> strip_tac >>
   Cases_on `e = NONE` >>
-  Cases_on `h0.gasUsed <= h0.msgParams.gasLimit` >>
+  Cases_on `h0.gasUsed <= h0.stateGasSpilled + h0.msgParams.gasLimit` >>
   gvs[active_rollbacks_def]
 QED
 
@@ -876,7 +1053,8 @@ Proof
     (Cases_on `s.contexts` >> gvs[] >> PairCases_on `h` >>
      drule_all handle_create_control >> strip_tac >>
      Cases_on `e` >> Cases_on `h0.msgParams.outputTo` >>
-     gvs[]) >>
+     gvs[vfmConstantsTheory.word_size_def,
+         vfmConstantsTheory.keccak256_per_word_cost_def]) >>
   `LENGTH cs.contexts = LENGTH s.contexts` by
     metis_tac[handle_create_preserves_length, SND] >>
   `MAP (\rb. rb.toDelete) (active_rollbacks d cs) =
@@ -906,7 +1084,17 @@ Theorem step_self_destruct_complete_queue_selector[local]:
                       then warm_access_cost else cold_access_cost) +
            (if 0 < (lookup_account c.msgParams.callee s.rollback.accounts).balance /\
                account_empty (lookup_account (w2w (HD c.stack)) s.rollback.accounts)
-            then self_destruct_new_account_cost else 0)) <= c.msgParams.gasLimit /\
+            then account_write_cost else 0)) <= c.msgParams.gasLimit /\
+        (if 0 < (lookup_account c.msgParams.callee s.rollback.accounts).balance /\
+            account_empty (lookup_account (w2w (HD c.stack)) s.rollback.accounts)
+         then new_account_state_gas <= c.stateGasLeft +
+           (c.msgParams.gasLimit -
+            (c.gasUsed +
+             (static_gas SelfDestruct +
+              zero_warm (if fIN (w2w (HD c.stack)) s.rollback.accesses.addresses
+                         then warm_access_cost else cold_access_cost) +
+              account_write_cost)))
+         else T) /\
         ~c.msgParams.static
      then (if account_empty (lookup_account c.msgParams.callee s.originalAccounts)
            then c.msgParams.callee :: HD (MAP (\rb. rb.toDelete) (active_rollbacks d s))
@@ -1097,7 +1285,12 @@ Theorem context_exception_class[local]:
   (set_jump_dest j s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (push_logs logs s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (update_gas_refund refunds s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
-  (assert_not_static s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted)
+  (assert_not_static s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (credit_state_gas_refund n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (charge_state_gas n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (charge_new_account charged s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (credit_new_account charged s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (withhold_create_gas s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted)
 Proof
   PairCases_on `refunds` >>
   simp[get_callee_def, get_call_data_def, get_current_code_def, get_code_def,
@@ -1105,8 +1298,15 @@ Proof
        get_return_data_def, set_jump_dest_def, push_logs_def,
        update_gas_refund_def, assert_not_static_def, get_static_def,
        get_current_context_def, set_current_context_def, get_accounts_def,
-       ignore_bind_def, bind_def, return_def, assert_def, fail_def] >>
-  rpt (COND_CASES_TAC >> simp[])
+       ignore_bind_def, bind_def, return_def, assert_def, fail_def,
+       consume_gas_def, credit_state_gas_refund_def, charge_state_gas_def,
+       charge_new_account_def, credit_new_account_def,
+       withhold_create_gas_def, COND_RATOR] >>
+  rpt (COND_CASES_TAC >> simp[bind_def, ignore_bind_def, return_def,
+       assert_def, fail_def, get_current_context_def, set_current_context_def,
+       get_gas_left_def, consume_gas_def, credit_state_gas_refund_def,
+       charge_state_gas_def, charge_new_account_def, credit_new_account_def,
+       withhold_create_gas_def, COND_RATOR])
 QED
 
 Theorem access_exception_class[local]:
@@ -1139,11 +1339,15 @@ Theorem stack_instruction_exception_class[local]:
   (step_push n ws s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (step_pop s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (step_dup n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
-  (step_swap n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted)
+  (step_swap n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (step_dupn s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (step_swapn s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (step_exchange s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted)
 Proof
   rewrite_tac[step_modop_def, step_context_def, step_txParams_def,
               step_exp_def, step_push_def, step_pop_def, step_dup_def,
-              step_swap_def, ignore_bind_def, LET_THM] >>
+              step_swap_def, step_dupn_def, step_swapn_def,
+              step_exchange_def, ignore_bind_def, LET_THM] >>
   rpt conj_tac >>
   rpt (FIRST [gen_tac, ho_match_mp_tac bind_exception_class >> conj_tac]) >>
   simp[get_tx_params_def, return_def, assert_def] >>
@@ -1257,7 +1461,12 @@ Proof
       rpt (FIRST [gen_tac, ho_match_mp_tac bind_exception_class >> conj_tac]) >>
       simp[get_accounts_def, return_def, assert_def] >>
       rpt (FIRST [gen_tac, ho_match_mp_tac bind_exception_class >> conj_tac]) >>
-      metis_tac[basic_exception_class, context_exception_class, access_exception_class]) >>
+      rpt (COND_CASES_TAC >> simp[return_def, bind_def, ignore_bind_def,
+           get_current_context_def, set_current_context_def, consume_gas_def,
+           credit_state_gas_refund_def, charge_state_gas_def, fail_def,
+           assert_def, COND_RATOR]) >>
+      metis_tac[basic_exception_class, context_exception_class,
+                access_exception_class]) >>
   Cases_on `transient` >>
   rewrite_tac[step_sstore_def, ignore_bind_def, LET_THM] >>
   rpt (FIRST [gen_tac, ho_match_mp_tac bind_exception_class >> conj_tac]) >>
@@ -1288,6 +1497,9 @@ Proof
   >>~- ([`step_push _ _ _ = _`], metis_tac[stack_instruction_exception_class])
   >>~- ([`step_dup _ _ = _`], metis_tac[stack_instruction_exception_class])
   >>~- ([`step_swap _ _ = _`], metis_tac[stack_instruction_exception_class])
+  >>~- ([`step_dupn _ = _`], metis_tac[stack_instruction_exception_class])
+  >>~- ([`step_swapn _ = _`], metis_tac[stack_instruction_exception_class])
+  >>~- ([`step_exchange _ = _`], metis_tac[stack_instruction_exception_class])
   >>~- ([`step_keccak256 _ = _`], metis_tac[memory_instruction_exception_class])
   >>~- ([`step_mload _ = _`], metis_tac[memory_instruction_exception_class])
   >>~- ([`step_mstore _ _ = _`], metis_tac[memory_instruction_exception_class])
@@ -1333,7 +1545,9 @@ Proof
   Cases_on `s.contexts` >>
   simp[proceed_call_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_caller_def, get_value_def,
-       get_static_def, get_current_context_def, push_context_def,
+       get_static_def, get_current_context_def, set_current_context_def,
+       push_context_def, vfmExecutionTheory.get_accounts_def,
+       vfmExecutionTheory.drain_state_gas_reservoir_def,
        vfmExecutionTheory.update_accounts_def, return_def, fail_def] >>
   rpt (COND_CASES_TAC >> simp[]) >>
   simp[vfmExecutionTheory.update_accounts_def, return_def] >>
@@ -1345,15 +1559,20 @@ QED
 Theorem call_create_helpers_exception_class[local]:
   (abort_unuse n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (abort_call_value n s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
+  (abort_create s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (abort_create_exists a s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted) /\
   (proceed_create a b v code gas s = (INR e,t) ==> e <> NONE /\ e <> SOME Reverted)
 Proof
-  rewrite_tac[abort_unuse_def, abort_call_value_def, abort_create_exists_def,
+  rewrite_tac[abort_unuse_def, abort_call_value_def, abort_create_def,
+              abort_create_exists_def,
               proceed_create_def, ignore_bind_def, LET_THM] >>
   rpt conj_tac >>
   rpt (FIRST [gen_tac, ho_match_mp_tac bind_exception_class >> conj_tac]) >>
   simp[unuse_gas_def, inc_pc_def, set_return_data_def,
-       vfmExecutionTheory.update_accounts_def, get_rollback_def,
+       vfmExecutionTheory.update_accounts_def,
+       vfmExecutionTheory.get_accounts_def,
+       vfmExecutionTheory.drain_state_gas_reservoir_def,
+       get_rollback_def,
        get_original_def, set_original_def, push_context_def,
        get_current_context_def, set_current_context_def,
        return_def, fail_def] >>
@@ -1409,6 +1628,9 @@ Proof
   rpt (COND_CASES_TAC >> simp[]) >>
   all_tac
   >>~- ([`access_address _ _ = _ ==> _`], metis_tac[access_exception_class])
+  >>~- ([`abort_create _ = _ ==> _`], metis_tac[call_create_helpers_exception_class])
+  >>~- ([`charge_new_account _ _ = _ ==> _`], metis_tac[context_exception_class])
+  >>~- ([`withhold_create_gas _ = _ ==> _`], metis_tac[context_exception_class])
   >>~- ([`abort_create_exists _ _ = _ ==> _`], metis_tac[call_create_helpers_exception_class])
   >>~- ([`proceed_create _ _ _ _ _ _ = _ ==> _`], metis_tac[call_create_helpers_exception_class]) >>
   Cases_on `s.msdomain` >>
@@ -1448,6 +1670,8 @@ Proof
   >>~- ([`get_callee _ = _ ==> _`], metis_tac[context_exception_class])
   >>~- ([`consume_gas _ _ = _ ==> _`], metis_tac[basic_exception_class])
   >>~- ([`expand_memory _ _ = _ ==> _`], metis_tac[memory_exception_class])
+  >>~- ([`charge_new_account _ _ = _ ==> _`], metis_tac[context_exception_class])
+  >>~- ([`credit_new_account _ _ = _ ==> _`], metis_tac[context_exception_class])
   >>~- ([`abort_call_value _ _ = _ ==> _`], metis_tac[call_create_helpers_exception_class])
   >>~- ([`abort_unuse _ _ = _ ==> _`], metis_tac[call_create_helpers_exception_class])
   >>~- ([`proceed_call _ _ _ _ _ _ _ _ _ _ = _ ==> _`], metis_tac[proceed_call_exception_not_reverted]) >>
@@ -1467,6 +1691,36 @@ Proof
   rw[bind_def, AllCaseEqs()] >>
   metis_tac[vfmSameFrameTheory.cp_imp_length_contexts_preserved,
             vfmStaticCallsTheory.cp_contexts_ne_pair]
+QED
+
+Theorem credit_new_account_abort_unuse_growth[local]:
+  !charged stipend s t.
+    s.contexts <> [] /\
+    bind (credit_new_account charged) (\x. abort_unuse stipend) s =
+      (INR NONE,t) ==>
+    LENGTH s.contexts < LENGTH t.contexts
+Proof
+  gen_tac >> gen_tac >>
+  ho_match_mp_tac bind_normal_finish_growth >>
+  simp[cp_new_account_charge] >>
+  conj_tac >- metis_tac[context_exception_class] >>
+  rpt gen_tac >> strip_tac >>
+  metis_tac[call_create_helpers_exception_class]
+QED
+
+Theorem credit_new_account_abort_call_value_growth[local]:
+  !charged stipend s t.
+    s.contexts <> [] /\
+    bind (credit_new_account charged) (\x. abort_call_value stipend) s =
+      (INR NONE,t) ==>
+    LENGTH s.contexts < LENGTH t.contexts
+Proof
+  gen_tac >> gen_tac >>
+  ho_match_mp_tac bind_normal_finish_growth >>
+  simp[cp_new_account_charge] >>
+  conj_tac >- metis_tac[context_exception_class] >>
+  rpt gen_tac >> strip_tac >>
+  metis_tac[call_create_helpers_exception_class]
 QED
 
 Theorem step_call_normal_finish_growth[local]:
@@ -1494,18 +1748,41 @@ Proof
               gen_tac]) >>
   map_every qid_spec_tac [`t`,`s`] >>
   ho_match_mp_tac bind_normal_finish_growth >> simp[] >>
-  conj_tac >- metis_tac[context_exception_class] >>
-  gen_tac >> pairarg_tac >> simp[] >>
+  conj_tac >- metis_tac[basic_exception_class, context_exception_class] >>
+  gen_tac >> qid_spec_tac `s` >>
+  ho_match_mp_tac bind_normal_finish_growth >> simp[] >>
+  conj_tac >- metis_tac[charge_new_account_fail_not_none] >>
   rpt (FIRST [ho_match_mp_tac bind_normal_finish_growth >> simp[] >> conj_tac,
               gen_tac]) >>
   all_tac
   >>~- ([`consume_gas _ _ <> _`], metis_tac[basic_exception_class])
   >>~- ([`expand_memory _ _ <> _`], metis_tac[memory_exception_class])
+  >>~- ([`get_gas_left _ <> _`], metis_tac[context_exception_class])
   >>~- ([`get_callee _ <> _`], metis_tac[context_exception_class]) >>
   all_tac
   >- (COND_CASES_TAC >> simp[return_def, assert_not_static_def,
         get_static_def, get_current_context_def, bind_def,
         assert_def, fail_def] >> rpt (COND_CASES_TAC >> simp[])) >>
+  pairarg_tac >> simp[] >>
+  map_every qid_spec_tac [`t`,`s`] >>
+  ho_match_mp_tac bind_normal_finish_growth >> simp[] >>
+  conj_tac >- metis_tac[basic_exception_class] >>
+  rpt (FIRST [ho_match_mp_tac bind_normal_finish_growth >> simp[] >> conj_tac,
+              gen_tac]) >>
+  all_tac
+  >>~- ([`consume_gas _ _ <> _`], metis_tac[basic_exception_class])
+  >>~- ([`get_callee _ <> _`], metis_tac[context_exception_class])
+  >>~- ([`credit_new_account _ _ <> _`], metis_tac[context_exception_class]) >>
+  rpt (COND_CASES_TAC >> simp[]) >>
+  rpt (FIRST [map_every qid_spec_tac [`t`,`s`] >>
+                ho_match_mp_tac bind_normal_finish_growth >> simp[] >> conj_tac,
+              gen_tac]) >>
+  all_tac
+  >>~- ([`charge_new_account _ _ <> _`], metis_tac[charge_new_account_fail_not_none])
+  >>~- ([`credit_new_account _ _ <> _`], metis_tac[context_exception_class])
+  >>~- ([`consume_gas _ _ <> _`], metis_tac[basic_exception_class])
+  >>~- ([`abort_call_value _ _ <> _`], metis_tac[call_create_helpers_exception_class])
+  >>~- ([`abort_unuse _ _ <> _`], metis_tac[call_create_helpers_exception_class]) >>
   rpt (COND_CASES_TAC >> simp[]) >>
   all_tac
   >>~- ([`_ /\ abort_call_value _ _ = _ ==> _`],
@@ -1515,6 +1792,12 @@ Proof
   rpt (COND_CASES_TAC >> simp[]) >>
   rpt strip_tac >>
   all_tac
+  >>~- ([`abort_unuse _ _`],
+        irule credit_new_account_abort_unuse_growth >>
+        simp[bind_def] >> metis_tac[])
+  >>~- ([`abort_call_value _ _`],
+        irule credit_new_account_abort_call_value_growth >>
+        simp[bind_def] >> metis_tac[])
   >>~- ([`abort_unuse _ _ = _`], metis_tac[call_create_helpers_exception_class]) >>
   drule_at (Pos last) vfmAccountDeletionTheory.proceed_call_deletion_projections >>
   simp[] >> Cases_on `s.contexts` >> gvs[]

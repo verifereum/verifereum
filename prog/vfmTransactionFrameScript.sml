@@ -20,20 +20,58 @@ Ancestors
 Libs
   BasicProvers cv_transLib
 
+val tf_arith_tac =
+  rpt (W (fn (_, w) =>
+    let val sub = find_term (can numSyntax.dest_minus) w in
+      CONV_TAC (UNBETA_CONV sub THENC REWR_CONV SUB_ELIM_THM) >>
+      BETA_TAC >> rpt gen_tac
+    end)) >>
+  numLib.ARITH_TAC;
+
+Triviality apply_intrinsic_cost_entry[local]:
+  apply_intrinsic_cost a n c = SOME c' ==>
+  c'.msgParams.gasLimit = c.msgParams.gasLimit - intrinsic_cost a n c.msgParams /\
+  c'.msgParams.gasLimit <= c.msgParams.gasLimit /\
+  c'.msgParams.code = c.msgParams.code /\
+  c'.msgParams.parsed = c.msgParams.parsed /\
+  c'.msgParams.callee = c.msgParams.callee /\
+  c'.msgParams.caller = c.msgParams.caller /\
+  c'.msgParams.static = c.msgParams.static /\
+  c'.msgParams.value = c.msgParams.value /\
+  c'.msgParams.data = c.msgParams.data /\
+  c'.msgParams.outputTo = c.msgParams.outputTo /\
+  c'.stateGasLeft = c.stateGasLeft /\
+  c'.stateGasBaseline = c.stateGasBaseline /\
+  c'.stateGasSpilled = c.stateGasSpilled /\
+  c'.gasUsed = c.gasUsed /\ c'.pc = c.pc /\ c'.stack = c.stack /\
+  c'.logs = c.logs /\ c'.memory = c.memory /\
+  c'.returnData = c.returnData /\ c'.jumpDest = c.jumpDest
+Proof
+  rw[apply_intrinsic_cost_def] \\ gvs[]
+  \\ rw[] \\ decide_tac
+QED
+
 Triviality initial_state_entry:
   initial_state dom static chainId ph blk accs tx = SOME s ==>
-  ?ctxt accesses debited authAccesses authRefund.
+  ?ctxt accesses debited authAccesses authPaidWrites authDelegations
+   authCharges reservoir.
     s.contexts = [(ctxt, s.rollback)] /\ s.msdomain = dom /\
     s.rollback = initial_rollback s.originalAccounts accesses /\
     pre_transaction_updates accs (base_fee_per_blob_gas blk.excessBlobGas) tx =
       SOME debited /\
-    process_authorizations chainId tx.authorizationList debited
+    process_authorizations chainId
+      (authorization_paid_writes tx
+        (callee_from_tx_to tx.from tx.nonce tx.to))
+      debited tx.authorizationList debited
       (initial_access_sets blk.coinBase
-        (callee_from_tx_to tx.from tx.nonce tx.to) tx) 0 =
-      (s.originalAccounts, authAccesses, authRefund) /\
-    s.txParams = initial_tx_params chainId ph blk tx authRefund /\
+        (callee_from_tx_to tx.from tx.nonce tx.to) tx)
+      fEMPTY fEMPTY [] =
+      (s.originalAccounts, authAccesses, authPaidWrites, authDelegations,
+       authCharges) /\
+    s.txParams = initial_tx_params chainId ph blk tx 0 reservoir /\
     (ctxt.msgParams.code, accesses) =
       code_from_tx s.originalAccounts authAccesses tx /\
+    ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code /\
     ctxt.msgParams.callee = callee_from_tx_to tx.from tx.nonce tx.to /\
     ctxt.msgParams.caller = tx.from /\ ctxt.msgParams.static = static /\
     ctxt.msgParams.value = tx.value /\
@@ -41,45 +79,117 @@ Triviality initial_state_entry:
     ctxt.msgParams.outputTo =
       (if IS_SOME tx.to then empty_return_destination
        else Code (callee_from_tx_to tx.from tx.nonce tx.to)) /\
-    ctxt.msgParams.gasLimit <= tx.gasLimit /\ tx.gasLimit <= 2 ** 24 /\
-    ctxt.pc = 0 /\ ctxt.stack = [] /\ ctxt.logs = [] /\
+    ctxt.msgParams.gasLimit <= tx.gasLimit /\
+    ctxt.msgParams.gasLimit <= 2 ** 24 /\
+    ctxt.stateGasLeft = reservoir /\ ctxt.stateGasBaseline = reservoir /\
+    ctxt.stateGasSpilled = 0 /\ ctxt.gasUsed = 0 /\
+    ctxt.pc = 0 /\ ctxt.stack = [] /\
+    ctxt.logs = transfer_log tx.from
+      (callee_from_tx_to tx.from tx.nonce tx.to) tx.value /\
     ctxt.returnData = [] /\ ctxt.memory = empty_buffer /\
-    ctxt.jumpDest = NONE /\ ctxt.gasUsed = 0
+    ctxt.jumpDest = NONE
 Proof
   strip_tac >> gvs[initial_state_def, AllCaseEqs()] >>
   rpt (pairarg_tac >> gvs[]) >>
-  gvs[apply_intrinsic_cost_def, AllCaseEqs(), initial_msg_params_def] >>
-  `tx.gasLimit <= 2 ** 24` by
-    (qpat_x_assum `pre_transaction_updates _ _ _ = SOME _` mp_tac >>
-     rw[pre_transaction_updates_def, AllCaseEqs()]) >>
-  Cases_on `tx.to` >> gvs[] >> metis_tac[]
+  Cases_on `apply_intrinsic_cost tx.accessList (LENGTH tx.authorizationList)
+     (initial_context (callee_from_tx_to tx.from tx.nonce tx.to) code static
+        (if IS_SOME tx.to then empty_return_destination
+         else Code (callee_from_tx_to tx.from tx.nonce NONE)) F 0 tx)` >>
+  gvs[] >>
+  rename1 `apply_intrinsic_cost _ _ _ = SOME c0` >>
+  drule apply_intrinsic_cost_entry >> strip_tac >>
+  Cases_on `16777216 < tx.gasLimit - c0.msgParams.gasLimit` >> gvs[] >>
+  gvs[initial_context_simp, initial_msg_params_def] >>
+  rw[] >>
+  Cases_on `tx.to` >> gvs[callee_from_tx_to_def] >>
+  tf_arith_tac
+QED
+
+Triviality charge_state_gas_context_entry[local]:
+  charge_state_gas_context c n = SOME c' /\
+  c.stateGasSpilled <= c.gasUsed /\ c.gasUsed <= c.msgParams.gasLimit ==>
+  c'.msgParams = c.msgParams /\ c'.memory = c.memory /\ c'.stack = c.stack /\
+  c'.pc = c.pc /\ c'.logs = c.logs /\ c'.returnData = c.returnData /\
+  c'.jumpDest = c.jumpDest /\
+  c'.stateGasSpilled <= c'.gasUsed /\
+  c'.gasUsed <= c'.msgParams.gasLimit /\
+  frame_unused_gas c' <= c.msgParams.gasLimit
+Proof
+  rw[charge_state_gas_context_def] \\ gvs[]
+  \\ rw[frame_unused_gas_def] \\ tf_arith_tac
+QED
+
+Triviality apply_authorization_charges_entry[local]:
+  !cs c c'. apply_authorization_charges cs c = SOME c' /\
+  c.stateGasSpilled <= c.gasUsed /\ c.gasUsed <= c.msgParams.gasLimit ==>
+  c'.msgParams = c.msgParams /\ c'.memory = c.memory /\ c'.stack = c.stack /\
+  c'.pc = c.pc /\ c'.logs = c.logs /\ c'.returnData = c.returnData /\
+  c'.jumpDest = c.jumpDest /\
+  c'.stateGasSpilled <= c'.gasUsed /\
+  c'.gasUsed <= c'.msgParams.gasLimit /\
+  frame_unused_gas c' <= c.msgParams.gasLimit
+Proof
+  Induct
+  >- (rw[apply_authorization_charges_def, frame_unused_gas_def]
+      \\ gvs[] \\ tf_arith_tac)
+  \\ rpt (gen_tac ORELSE disch_tac)
+  \\ pop_assum strip_assume_tac
+  \\ Cases_on `h` \\ rename1 `(isStateGas, amt)`
+  \\ Cases_on `isStateGas` >| [
+    gvs[apply_authorization_charges_def, frame_unused_gas_def, AllCaseEqs()]
+    \\ rename1 `charge_state_gas_context c amt = SOME mid`
+    \\ drule_all charge_state_gas_context_entry
+    \\ strip_tac
+    \\ qpat_x_assum `!x y. _` (qspecl_then [`mid`, `c'`] mp_tac)
+    \\ impl_tac >- gvs[]
+    \\ strip_tac
+    \\ gvs[] \\ tf_arith_tac,
+    gvs[apply_authorization_charges_def, frame_unused_gas_def, AllCaseEqs()]
+    \\ qpat_x_assum `!x y. _`
+         (qspecl_then [`c with gasUsed := amt + c.gasUsed`, `c'`] mp_tac)
+    \\ impl_tac >- (gvs[] \\ tf_arith_tac)
+    \\ strip_tac
+    \\ gvs[] \\ tf_arith_tac
+  ]
 QED
 
 (* The snapshot precedes the value transfer, including on creation. *)
 Theorem run_create_entry_fields:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) ==>
-  ?start ctxt rb accesses debited authAccesses authRefund.
+  ?start ctxt rb accesses debited authAccesses authPaidWrites
+   authDelegations authCharges reservoir.
     initial_state dom static chainId ph blk accs tx = SOME start /\
-    start.contexts = s.contexts /\ start.rollback = rb /\
+    start.rollback = rb /\
     s.contexts = [(ctxt, rb)] /\ s.msdomain = dom /\
     rb = initial_rollback acc accesses /\
     pre_transaction_updates accs (base_fee_per_blob_gas blk.excessBlobGas) tx =
       SOME debited /\
-    process_authorizations chainId tx.authorizationList debited
+    process_authorizations chainId
+      (authorization_paid_writes tx
+        (callee_from_tx_to tx.from tx.nonce tx.to))
+      debited tx.authorizationList debited
       (initial_access_sets blk.coinBase
-        (callee_from_tx_to tx.from tx.nonce tx.to) tx) 0 =
-      (acc, authAccesses, authRefund) /\
-    s.txParams = initial_tx_params chainId ph blk tx authRefund /\
+        (callee_from_tx_to tx.from tx.nonce tx.to) tx)
+      fEMPTY fEMPTY [] =
+      (acc, authAccesses, authPaidWrites, authDelegations, authCharges) /\
+    s.txParams = initial_tx_params chainId ph blk tx 0 reservoir /\
     (ctxt.msgParams.code, accesses) = code_from_tx acc authAccesses tx /\
+    ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code /\
     ctxt.msgParams.callee = callee_from_tx_to tx.from tx.nonce tx.to /\
     ctxt.msgParams.caller = tx.from /\ ctxt.msgParams.static = static /\
     ctxt.msgParams.value = tx.value /\
     ctxt.msgParams.data = buffer_of_list (if tx.to = NONE then [] else tx.data) /\
-    ctxt.pc = 0 /\ ctxt.stack = [] /\ ctxt.logs = [] /\ ctxt.returnData = [] /\
-    buffer_to_list ctxt.memory = [] /\ ctxt.jumpDest = NONE /\ ctxt.gasUsed = 0 /\
+    ctxt.pc = 0 /\ ctxt.stack = [] /\
+    ctxt.logs = transfer_log tx.from
+      (callee_from_tx_to tx.from tx.nonce tx.to) tx.value /\
+    ctxt.returnData = [] /\ buffer_to_list ctxt.memory = [] /\
+    ctxt.jumpDest = NONE /\
+    ctxt.msgParams.gasLimit <= 2 ** 24 /\
+    ctxt.stateGasSpilled <= ctxt.gasUsed /\
+    ctxt.gasUsed <= ctxt.msgParams.gasLimit /\
+    frame_unused_gas ctxt <= ctxt.msgParams.gasLimit /\
     rb.accounts = acc /\ rb.tStorage = empty_transient_storage /\ rb.toDelete = [] /\
     s.rollback.tStorage = rb.tStorage /\ s.rollback.toDelete = rb.toDelete /\
-    unused_gas (MAP FST s.contexts) <= tx.gasLimit /\ tx.gasLimit <= 2 ** 24 /\
     (case tx.to of
      | SOME a =>
        ctxt.msgParams.outputTo = empty_return_destination /\
@@ -97,19 +207,29 @@ Theorem run_create_entry_fields:
 Proof
   strip_tac >>
   Cases_on `initial_state dom static chainId ph blk accs tx` >>
-  gvs[run_create_def] >>
+  Cases_on `authorization_and_delegation_charges chainId blk accs tx` >>
+  gvs[run_create_def, AllCaseEqs()] >>
   drule initial_state_entry >> strip_tac >>
   Cases_on `tx.to` >>
-  gvs[AllCaseEqs(), initial_rollback_def, callee_from_tx_to_def, code_from_tx_def,
-      unused_gas_def] >>
-  metis_tac[]
+  gvs[AllCaseEqs(), initial_rollback_def, callee_from_tx_to_def, code_from_tx_def] >>
+  rename1 `apply_authorization_charges ac ctxt = SOME c0` >>
+  `ctxt.stateGasSpilled <= ctxt.gasUsed /\
+   ctxt.gasUsed <= ctxt.msgParams.gasLimit` by gvs[] >>
+  drule_all apply_authorization_charges_entry >> strip_tac >>
+  rename1 `charge_state_gas_context c0 ch = SOME c1` >>
+  drule_all charge_state_gas_context_entry >> strip_tac >>
+  qexists_tac `ctxt.stateGasLeft` >> gvs[]
 QED
 
 Theorem run_create_gas_budget:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) ==>
   LENGTH s.contexts = 1 /\ unused_gas (MAP FST s.contexts) < 2 ** 64
 Proof
-  strip_tac >> drule run_create_entry_fields >> strip_tac >> gvs[]
+  strip_tac >> drule run_create_entry_fields >> strip_tac >>
+  gvs[unused_gas_def] >>
+  irule LESS_EQ_LESS_TRANS >>
+  qexists_tac `ctxt.msgParams.gasLimit` >>
+  gvs[] >> decide_tac
 QED
 
 Theorem run_create_wf_state:
@@ -122,7 +242,9 @@ Proof
   drule_all wf_initial_state >> strip_tac >>
   gvs[wf_state_def, all_accounts_def, FRONT_DEF, stack_room_ok_def,
       gas_stack_ok_def, outputTo_consistent_stack_def, initial_rollback_def] >>
-  Cases_on `tx.to` >> gvs[] >>
+  Cases_on `tx.to` >>
+  gvs[wf_context_def, outputTo_consistent_ctx_def,
+      empty_return_destination_def] >>
   irule wf_accounts_transfer_value >>
   irule wf_accounts_increment_nonce >>
   gvs[account_already_created_def, lookup_account_def, clear_storage_apply]
@@ -145,7 +267,24 @@ Proof
   `tx.value <= (lookup_account tx.from acc).balance` by gvs[] >>
   `total_balance s.rollback.accounts = total_balance acc` by
     (Cases_on `tx.to` >> gvs[total_balance_transfer_value]) >>
-  `0 < tx.gasLimit` by gvs[calldata_floor_cost_def, base_cost_def] >>
+  `0 < calldata_floor_cost tx.accessList (tx.to = NONE) (tx.to = SOME tx.from)
+         tx.value tx.data` by
+    simp[calldata_floor_cost_def, tx_intrinsic_base_def, base_cost_def,
+         floor_call_data_cost_def, ZERO_LESS_ADD] >>
+  `calldata_floor_cost tx.accessList (tx.to = NONE) (tx.to = SOME tx.from)
+     tx.value tx.data <= tx.gasLimit` by gvs[] >>
+  `0 < tx.gasLimit` by decide_tac >>
+  `LENGTH (if tx.to = NONE then [] else tx.data) < 2 ** 64` by
+    (drule pre_transaction_updates_data_length >> strip_tac >>
+     Cases_on `tx.to` >> gvs[] >> decide_tac) >>
+  `frames_paid 0 [ctxt]` by (
+    `buffer_length ctxt.memory = 0` by
+      (qpat_x_assum `buffer_to_list ctxt.memory = []` mp_tac >>
+       REWRITE_TAC [GSYM LENGTH_buffer_to_list] >>
+       strip_tac >> gvs[]) >>
+    gvs[frames_paid_def, frame_gas_used_def] >>
+    tf_arith_tac) >>
+  `outputs_fit [ctxt]` by gvs[outputs_fit_def] >>
   assume_tac (Q.SPECL [`tx.from`, `acc`]
     (GEN_ALL lookup_balance_le_total_balance)) >>
   gvs[balance_bounded_one_context, calldata_bounded_def,
@@ -217,7 +356,10 @@ Theorem post_transaction_accounting_lookup:
   post_transaction_accounting blk tx e acc s = (r,acc') ==>
   !a. ?balance.
     lookup_account a acc' =
-    if e = NONE /\ MEM a s.rollback.toDelete then empty_account_state
+    if e = NONE /\ MEM a s.rollback.toDelete then
+      (lookup_account a s.rollback.accounts) with <|
+        nonce := 0; balance := balance;
+        storage := empty_storage; code := [] |>
     else
       (lookup_account a (if e = NONE then s.rollback.accounts else acc))
         with balance := balance
@@ -228,7 +370,8 @@ Proof
   Cases_on `e` >> Cases_on `MEM a s.rollback.toDelete` >>
   gvs[vfmExecutionPropTheory.lookup_account_two_credits, account_state_component_equality,
        vfmExecutionPropTheory.lookup_account_process_deletions_other,
-       vfmExecutionPropTheory.lookup_account_process_deletions_deleted]
+       vfmExecutionPropTheory.lookup_account_process_deletions_deleted,
+       clear_account_def]
 QED
 
 Triviality wf_post_transaction_accounting:
@@ -248,18 +391,32 @@ Proof
       empty_account_state_def]
 QED
 
-Triviality run_create_collision_accounting:
+Triviality run_create_inl_accounting:
+  wf_accounts accs /\
   run_create dom static chainId ph blk accs tx = SOME (INL (r,acc')) ==>
-  ?start s.
+  ?start s e acc0.
     initial_state dom static chainId ph blk accs tx = SOME start /\
-    post_transaction_accounting blk tx (SOME AddressCollision)
-      start.rollback.accounts s = (r,acc')
+    post_transaction_accounting blk tx (SOME e) acc0 s = (r,acc') /\
+    (acc0 = start.rollback.accounts \/
+     pre_transaction_updates accs (base_fee_per_blob_gas blk.excessBlobGas) tx =
+       SOME acc0) /\
+    wf_accounts acc0
 Proof
   strip_tac >>
-  gvs[run_create_def, AllCaseEqs()] >> metis_tac[]
+  Cases_on `authorization_and_delegation_charges chainId blk accs tx` >>
+  Cases_on `initial_state dom static chainId ph blk accs tx` >>
+  gvs[run_create_def, AllCaseEqs()] >>
+  drule initial_state_entry >> strip_tac >>
+  `wf_accounts debited` by
+    (drule_all wf_accounts_pre_transaction_updates >> gvs[]) >>
+  `wf_accounts x.originalAccounts` by
+    (drule_all wf_accounts_process_authorizations >> gvs[]) >>
+  gvs[initial_rollback_def] >>
+  metis_tac[]
 QED
 
 Theorem run_create_collision_contract:
+  wf_accounts accs /\
   run_create dom static chainId ph blk accs tx = SOME (INL (r,acc')) /\
   (lookup_account a accs).code <> [] /\
   ~is_delegation (lookup_account a accs).code ==>
@@ -267,10 +424,16 @@ Theorem run_create_collision_contract:
   (lookup_account a acc').storage = (lookup_account a accs).storage
 Proof
   strip_tac >>
-  drule run_create_collision_accounting >> strip_tac >>
-  drule_all initial_state_contract_fields >> strip_tac >>
+  drule_all run_create_inl_accounting >> strip_tac >>
   drule post_transaction_accounting_lookup >>
-  disch_then (qspec_then `a` strip_assume_tac) >> gvs[]
+  disch_then (qspec_then `a` strip_assume_tac) >>
+  `(lookup_account a acc0).code = (lookup_account a accs).code /\
+   (lookup_account a acc0).storage = (lookup_account a accs).storage` by (
+    Cases_on `acc0 = start.rollback.accounts` >> gvs[]
+    >- (drule_all initial_state_contract_fields >> gvs[])
+    >> drule vfmExecutionPropTheory.pre_transaction_updates_contract >>
+       disch_then (qspec_then `a` strip_assume_tac) >> gvs[]) >>
+  gvs[]
 QED
 
 Triviality run_create_precompile_rollback:
@@ -311,10 +474,10 @@ Proof
   strip_tac >> gvs[run_transaction_def, AllCaseEqs()]
   >~ [`run_create _ _ _ _ _ _ _ = SOME (INL _)`]
   >- (
-    drule run_create_collision_accounting >> strip_tac >>
-    drule_all wf_initial_state >> strip_tac >>
-    gvs[wf_state_def, all_accounts_def] >>
-    drule wf_post_transaction_accounting >> simp[]) >>
+    drule_all run_create_inl_accounting >> strip_tac >>
+    `wf_accounts (if (SOME e) = NONE then s.rollback.accounts else acc0)`
+      by gvs[] >>
+    drule_all wf_post_transaction_accounting >> gvs[]) >>
   drule_all run_create_wf_state >> strip_tac
   >~ [`run _ = SOME _`]
   >- (
@@ -636,6 +799,15 @@ Proof
   decide_tac
 QED
 
+Theorem consume_gas_affordable_head[local]:
+  s.contexts ≠ [] ∧ consume_gas charge s = (INL (),t) ⇒
+  (FST (HD s.contexts)).gasUsed ≤ (FST (HD s.contexts)).msgParams.gasLimit
+Proof
+  rw[consume_gas_def, bind_def, ignore_bind_def, get_current_context_def,
+     return_def, fail_def, assert_def, set_current_context_def, AllCaseEqs()] >>
+  decide_tac
+QED
+
 Theorem gas_left_value[local]:
   get_gas_left s = (INL gas,t) ⇒
   t = s ∧ gas = (FST (HD s.contexts)).msgParams.gasLimit -
@@ -700,7 +872,42 @@ Proof
   irule preserves_head_gas_mono_bind >> simp[]
 QED
 
+Theorem preserves_head_gas_mono_withhold_create_gas[local,simp]:
+  preserves_head_gas_mono withhold_create_gas
+Proof
+  simp[withhold_create_gas_def] >>
+  irule preserves_head_gas_mono_bind >> simp[] >> gen_tac >>
+  irule preserves_head_gas_mono_ignore_bind >> simp[]
+QED
+
+Theorem withhold_create_gas_bound[local]:
+  s.contexts ≠ [] ∧
+  create_cost ≤ (FST (HD s.contexts)).gasUsed ∧
+  withhold_create_gas s = (INL cappedGas,t) ⇒
+  64 * cappedGas ≤ 63 * (FST (HD s.contexts)).msgParams.gasLimit
+Proof
+  strip_tac >>
+  qpat_x_assum `withhold_create_gas s = _` mp_tac >>
+  simp[withhold_create_gas_def, get_gas_left_def, get_current_context_def,
+       bind_def, ignore_bind_def, return_def, set_current_context_def,
+       fail_def, assert_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  `(FST (HD s.contexts)).gasUsed ≤ (FST (HD s.contexts)).msgParams.gasLimit` by
+    (drule_all consume_gas_affordable_head >> simp[]) >>
+  `64 * ((FST (HD s.contexts)).msgParams.gasLimit -
+         (FST (HD s.contexts)).gasUsed -
+         ((FST (HD s.contexts)).msgParams.gasLimit -
+          (FST (HD s.contexts)).gasUsed) DIV 64) ≤
+     63 * (FST (HD s.contexts)).msgParams.gasLimit` by
+    (irule create_forwarding_contracts >>
+     qexists_tac `(FST (HD s.contexts)).msgParams.gasLimit -
+                  (FST (HD s.contexts)).gasUsed` >>
+     simp[] >> decide_tac) >>
+  gvs[]
+QED
+
 val peel_gas_prefix =
+  gvs[ignore_bind_def] >>
   drule_at (Pat `bind _ _ _ = _`) growing_bind_gas_prefix >>
   simp[] >>
   qpat_x_assum `bind _ _ _ = _` kall_tac >>
@@ -712,45 +919,82 @@ Theorem step_call_forwarding_bound[local]:
   63 * (FST (HD s.contexts)).msgParams.gasLimit
 Proof
   simp[step_call_def] >> strip_tac >>
+  peel_gas_prefix >>
+  rename1 `pop_stack _ s = (INL argsList, afterPop)` >>
+  pairarg_tac >> gvs[] >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  rename1 `access_address _ _ = (INL accessCost, accessAfter)` >>
   peel_gas_prefix >> pairarg_tac >> gvs[] >>
   peel_gas_prefix >>
+  qmatch_asmsub_abbrev_tac `if 0 < callValue then call_value_cost else 0` >>
+  qmatch_asmsub_abbrev_tac `consume_gas preCharge _ = _` >>
+  rename1 `consume_gas preCharge beforeCharge = (INL (),afterCharge)` >>
+  `preCharge ≤ (FST (HD afterCharge.contexts)).gasUsed` by
+    (drule_all consume_gas_head_gas_ge >> decide_tac) >>
+  `(if 0 < callValue then call_value_cost else 0) ≤ preCharge` by
+    (fs[Abbr `preCharge`] >> Cases_on `0 < callValue` >> simp[] >> decide_tac) >>
+  `warm_access_cost ≤ preCharge` by
+    (drule access_address_min_cost >> strip_tac >>
+     fs[Abbr `preCharge`] >> decide_tac) >>
   peel_gas_prefix >>
   peel_gas_prefix >>
-  peel_gas_prefix >> pairarg_tac >> gvs[] >>
+  peel_gas_prefix >>
   peel_gas_prefix >>
   drule gas_left_value >> strip_tac >> gvs[] >>
   pairarg_tac >> gvs[ignore_bind_def] >>
+  qmatch_asmsub_abbrev_tac `call_gas callValue requested gasLeft 0 0` >>
   peel_gas_prefix >>
-  rename1 `consume_gas _ chargeState = (INL (),_)` >>
+  rename1 `consume_gas callGas chargeState = (INL (),_)` >>
   drule_all consume_gas_fits >> strip_tac >>
-  `64 * stipend ≤ 63 * (FST (HD chargeState.contexts)).msgParams.gasLimit` by
-    (irule LESS_EQ_TRANS >>
-     qexists_tac `63 * ((FST (HD chargeState.contexts)).msgParams.gasLimit -
-                         (FST (HD chargeState.contexts)).gasUsed)` >>
-     reverse conj_tac >- simp[] >>
-     qpat_x_assum `call_gas _ _ _ _ _ = _` (mp_tac o MATCH_MP
-       (REWRITE_RULE[GSYM AND_IMP_INTRO] call_forwarding_contracts)) >>
-     simp[] >>
-     drule access_address_min_cost >>
-     qmatch_goalsub_abbrev_tac `if 0 < callValue then call_value_cost else 0` >>
-     qmatch_goalsub_abbrev_tac `if newAccount then new_account_cost else 0` >>
-     Cases_on `callValue = 0` >> Cases_on `newAccount` >> simp[] >> decide_tac) >>
-  peel_gas_prefix >>
-  peel_gas_prefix >>
+  drule_all consume_gas_affordable_head >> strip_tac >>
+  `preCharge ≤ (FST (HD chargeState.contexts)).gasUsed` by
+    metis_tac[LESS_EQ_TRANS] >>
+  `64 * stipend ≤ 63 * (preCharge + gasLeft)` by (
+    qpat_x_assum `call_gas callValue requested gasLeft 0 0 = (callGas,stipend)`
+      mp_tac >>
+    simp[call_gas_def, LET_THM] >>
+    strip_tac >> gvs[] >>
+    assume_tac (Q.SPEC `gasLeft` (MATCH_MP (Q.SPEC `64` DIVISION) (DECIDE “0 < 64n”))) >>
+    Cases_on `callValue = 0`
+    >- (fs[warm_access_cost_def] >>
+        `MIN requested (gasLeft - gasLeft DIV 64) ≤ gasLeft - gasLeft DIV 64` by
+          simp[MIN_LE] >>
+        `gasLeft MOD 64 < 64` by simp[MOD_LESS] >>
+        decide_tac) >>
+    `call_value_cost ≤ preCharge` by
+      (qpat_x_assum `(if 0 < callValue then call_value_cost else 0) ≤ preCharge`
+         mp_tac >> fs[]) >>
+    fs[call_value_cost_def, call_stipend_def] >>
+    `MIN requested (gasLeft - gasLeft DIV 64) ≤ gasLeft - gasLeft DIV 64` by
+      simp[MIN_LE] >>
+    `gasLeft MOD 64 < 64` by simp[MOD_LESS] >>
+    decide_tac) >>
+  `64 * stipend ≤ 63 * (FST (HD chargeState.contexts)).msgParams.gasLimit` by (
+    irule LESS_EQ_TRANS >>
+    qexists_tac `63 * (preCharge + gasLeft)` >>
+    conj_tac >- (qpat_x_assum `64 * stipend ≤ 63 * (preCharge + gasLeft)` ACCEPT_TAC) >>
+    `(FST (HD chargeState.contexts)).gasUsed ≤
+       (FST (HD chargeState.contexts)).msgParams.gasLimit` by decide_tac >>
+    fs[Abbr `gasLeft`] >> decide_tac) >>
   peel_gas_prefix >>
   gvs[COND_RATOR] >>
   qmatch_asmsub_abbrev_tac `(if insufficient then _ else _) = _` >>
   Cases_on `insufficient` >> gvs[]
-  >- (`preserves_same_frame (abort_call_value stipend)` by simp[] >>
+  >- (qmatch_asmsub_abbrev_tac `bind (credit_new_account chg) cont _ = _` >>
+      `preserves_same_frame (bind (credit_new_account chg) cont)` by
+        simp[Abbr `cont`] >>
       drule_then drule psf_imp_length_contexts_preserved >> simp[]) >>
   peel_gas_prefix >>
   peel_gas_prefix >>
   gvs[COND_RATOR] >>
   qmatch_asmsub_abbrev_tac `(if excessiveDepth then _ else _) = _` >>
   Cases_on `excessiveDepth` >> gvs[]
-  >- (qpat_x_assum `abort_unuse _ _ = _` mp_tac >>
-      simp[GSYM PULL_EXISTS, abort_unuse_def, ignore_bind_def] >>
-      strip_tac >> imp_res_tac psf_imp_length_contexts_preserved >> gvs[]) >>
+  >- (qmatch_asmsub_abbrev_tac `bind (credit_new_account chg) cont _ = _` >>
+      `preserves_same_frame (bind (credit_new_account chg) cont)` by
+        simp[Abbr `cont`] >>
+      drule_then drule psf_imp_length_contexts_preserved >> simp[]) >>
   drule_all proceed_call_gas_limit >> simp[]
 QED
 
@@ -785,32 +1029,25 @@ Proof
   peel_gas_prefix >>
   peel_gas_prefix >>
   peel_gas_prefix >>
-  rename1 `get_gas_left beforeForward = (INL remaining,_)` >>
-  `create_cost ≤ (FST (HD beforeForward.contexts)).gasUsed` by
-    metis_tac[LESS_EQ_TRANS] >>
-  drule gas_left_value >> strip_tac >> gvs[] >>
-  `64 * ((FST (HD beforeForward.contexts)).msgParams.gasLimit -
-          (FST (HD beforeForward.contexts)).gasUsed -
-          ((FST (HD beforeForward.contexts)).msgParams.gasLimit -
-           (FST (HD beforeForward.contexts)).gasUsed) DIV 64) ≤
-     63 * (FST (HD s.contexts)).msgParams.gasLimit` by
-    (irule create_forwarding_contracts >>
-     qexists_tac `(FST (HD s.contexts)).msgParams.gasLimit -
-                  (FST (HD beforeForward.contexts)).gasUsed` >>
-     simp[] >> decide_tac) >>
-  peel_gas_prefix >>
-  peel_gas_prefix >>
   peel_gas_prefix >>
   peel_gas_prefix >>
   gvs[COND_RATOR] >>
   qmatch_asmsub_abbrev_tac `(if rejected then _ else _) = _` >>
   Cases_on `rejected` >>
   qpat_x_assum `(if rejected then _ else _) = _` mp_tac >> simp[] >> strip_tac
-  >- (qmatch_asmsub_abbrev_tac `abort_unuse cappedGas _ = _` >>
-      `preserves_same_frame (abort_unuse cappedGas)` by simp[] >>
+  >- (`preserves_same_frame abort_create` by simp[] >>
       drule_then drule psf_imp_length_contexts_preserved >> simp[]) >>
   peel_gas_prefix >>
   peel_gas_prefix >>
+  peel_gas_prefix >>
+  peel_gas_prefix >>
+  rename1 `withhold_create_gas beforeWithhold = (INL cappedGas, afterWithhold)` >>
+  `create_cost ≤ (FST (HD beforeWithhold.contexts)).gasUsed` by
+    metis_tac[LESS_EQ_TRANS] >>
+  `64 * cappedGas ≤ 63 * (FST (HD beforeWithhold.contexts)).msgParams.gasLimit` by
+    (drule_all withhold_create_gas_bound >> simp[]) >>
+  `64 * cappedGas ≤ 63 * (FST (HD s.contexts)).msgParams.gasLimit` by
+    metis_tac[] >>
   gvs[COND_RATOR] >>
   qmatch_asmsub_abbrev_tac `(if collides then _ else _) = _` >>
   Cases_on `collides` >> gvs[]
@@ -985,33 +1222,56 @@ QED
 Theorem handle_exception_normalize[local]:
   s.contexts = (c,rb)::rest ⇒
   handle_exception e s =
-    if e = NONE ∨ e = SOME Reverted then handle_ex_helper e s
-    else if c.gasUsed ≤ c.msgParams.gasLimit then
+    if e = NONE then handle_ex_helper e s
+    else if e = SOME Reverted then
       handle_ex_helper e
         (s with contexts :=
-          (c with <|gasUsed := c.msgParams.gasLimit; returnData := []|>,rb)::rest)
-    else (INR (SOME OutOfGas),s)
+          (c with <| gasUsed := c.gasUsed - c.stateGasSpilled;
+                     stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                     addRefund := 0; subRefund := 0 |>, rb)::rest)
+    else if c.gasUsed - c.stateGasSpilled ≤ c.msgParams.gasLimit then
+      handle_ex_helper e
+        (s with contexts :=
+          (c with <| gasUsed := c.msgParams.gasLimit; returnData := [];
+                     stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                     addRefund := 0; subRefund := 0 |>, rb)::rest)
+    else (INR (SOME OutOfGas),
+      s with contexts :=
+        (c with <| gasUsed := c.gasUsed - c.stateGasSpilled;
+                   stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                   addRefund := 0; subRefund := 0 |>, rb)::rest)
 Proof
   strip_tac >>
-  `c.gasUsed + (c.msgParams.gasLimit - c.gasUsed) =
-    MAX c.gasUsed c.msgParams.gasLimit` by (simp[MAX_DEF] >> decide_tac) >>
   Cases_on `e = NONE` >> Cases_on `e = SOME Reverted` >>
-  Cases_on `c.gasUsed ≤ c.msgParams.gasLimit` >>
-  gvs[handle_exception_decomp, LET_THM, get_gas_left_def, consume_gas_def,
+  Cases_on `c.gasUsed - c.stateGasSpilled ≤ c.msgParams.gasLimit` >>
+  gvs[handle_exception_decomp, LET_THM, restore_state_gas_def,
+      forfeit_remaining_gas_def, get_gas_left_def, consume_gas_def,
       set_return_data_def, get_current_context_def, set_current_context_def,
       bind_def, ignore_bind_def, assert_def, return_def, fail_def,
-      MAX_DEF, context_component_equality]
+      context_component_equality]
 QED
 
 Theorem handle_exception_normalize_extended[local]:
   handle_exception e (s with contexts := (c,rb)::rest) =
-    if e = NONE ∨ e = SOME Reverted then
+    if e = NONE then
       handle_ex_helper e (s with contexts := (c,rb)::rest)
-    else if c.gasUsed ≤ c.msgParams.gasLimit then
+    else if e = SOME Reverted then
       handle_ex_helper e
         (s with contexts :=
-          (c with <|gasUsed := c.msgParams.gasLimit; returnData := []|>,rb)::rest)
-    else (INR (SOME OutOfGas),s with contexts := (c,rb)::rest)
+          (c with <| gasUsed := c.gasUsed - c.stateGasSpilled;
+                     stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                     addRefund := 0; subRefund := 0 |>, rb)::rest)
+    else if c.gasUsed - c.stateGasSpilled ≤ c.msgParams.gasLimit then
+      handle_ex_helper e
+        (s with contexts :=
+          (c with <| gasUsed := c.msgParams.gasLimit; returnData := [];
+                     stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                     addRefund := 0; subRefund := 0 |>, rb)::rest)
+    else (INR (SOME OutOfGas),
+      s with contexts :=
+        (c with <| gasUsed := c.gasUsed - c.stateGasSpilled;
+                   stateGasSpilled := 0; stateGasLeft := c.stateGasBaseline;
+                   addRefund := 0; subRefund := 0 |>, rb)::rest)
 Proof
   mp_tac (Q.INST [`s` |-> `s with contexts := (c,rb)::rest`]
     handle_exception_normalize) >> simp[]
@@ -1029,12 +1289,20 @@ Proof
   PairCases_on `head` >>
   rename1 `s.contexts = [(ctxt,rb)]` >>
   drule (Q.SPEC `e` (Q.GEN `e` handle_exception_normalize)) >>
-  disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
-  simp[handle_ex_helper_def, bind_def, get_num_contexts_def, return_def, reraise_def] >>
+  disch_then (fn th =>
+    RULE_ASSUM_TAC (REWRITE_RULE [th]) >>
+    ONCE_REWRITE_TAC [th]) >>
+  simp[handle_ex_helper_def, bind_def, ignore_bind_def, get_num_contexts_def,
+       return_def, reraise_def] >>
+  strip_tac >>
   Cases_on `e = NONE` >> Cases_on `e = SOME Reverted` >>
-  Cases_on `ctxt.gasUsed ≤ ctxt.msgParams.gasLimit` >>
-  strip_tac >> gvs[] >>
-  simp[handle_exception_normalize_extended, context_component_equality]
+  Cases_on `ctxt.gasUsed - ctxt.stateGasSpilled ≤ ctxt.msgParams.gasLimit` >>
+  Cases_on `tail` >>
+  gvs[handle_exception_normalize_extended, handle_ex_helper_def,
+      restore_state_gas_def, forfeit_remaining_gas_def, get_gas_left_def,
+      consume_gas_def, set_return_data_def, get_current_context_def,
+      set_current_context_def, bind_def, ignore_bind_def, assert_def,
+      return_def, fail_def, reraise_def, context_component_equality]
 QED
 
 (* A singleton SPEC that supplies a non-abort run feeds the same

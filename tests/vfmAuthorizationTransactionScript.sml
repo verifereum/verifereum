@@ -89,7 +89,7 @@ Theorem authorization_parity2_transaction_skips:
     0x4e679bdc9736dfddc01ee2d62c098358f5d81a1efcedefcc476a68e50eb2e0b7n
     0x7b43207c53c8e004ebd778d42d1c79d1b2e3329e7f7ca9c9dd43b2cdfd4ce44cn) =
   SOME (auth_tx_sender, SOME 0x200w, 0, 50000, 2, SOME 3,
-        NONE, 46000, 908000, 1, 0, [])
+        NONE, 22816, 954368, 1, 0, [])
 Proof
   CONV_TAC cv_eval
 QED
@@ -99,7 +99,7 @@ Theorem authorization_parity255_transaction_skips:
     0x8253d94b438a92e2b1a210bd3c6dedb1d46357b5dfb36face0feefacb93bfaf7n
     0x82528c8d545bbe1a016ce603ed33ba2c70df77205b32ec4a6cd8b0a3bd71d1an) =
   SOME (auth_tx_sender, SOME 0x200w, 0, 50000, 2, SOME 3,
-        NONE, 46000, 908000, 1, 0, [])
+        NONE, 22816, 954368, 1, 0, [])
 Proof
   CONV_TAC cv_eval
 QED
@@ -127,12 +127,14 @@ Definition auth_tx_process_observation_def:
           (empty_account_state with <| balance := 17; nonce := nonce |>)
           auth_tx_accounts in
     case authorization_from_rlp rlp of NONE => NONE | SOME auth =>
-    let (accounts', accesses, refund) = process_authorization 1 auth
-          (accounts, <| addresses := fEMPTY; storageKeys := fEMPTY |>, 7) in
+    let (accounts', accesses, _, _, charges) =
+          process_authorization 1 (fEMPTY : address fset) accounts auth
+            (accounts, <| addresses := fEMPTY; storageKeys := fEMPTY |>,
+             fEMPTY, fEMPTY, []) in
     SOME (auth.authority,
           (lookup_account auth_tx_authority accounts').nonce,
           (lookup_account auth_tx_authority accounts').code,
-          accesses, refund, (lookup_account auth_tx_authority accounts').balance)
+          accesses, charges, (lookup_account auth_tx_authority accounts').balance)
 End
 val () = cv_auto_trans auth_tx_process_observation_def;
 
@@ -140,7 +142,7 @@ Theorem authorization_valid_signature_applies:
   auth_tx_process_observation 0 auth_tx_valid_authorization =
   SOME (auth_tx_authority, 1, make_delegation 0x200w,
         <| addresses := fINSERT auth_tx_authority fEMPTY; storageKeys := fEMPTY |>,
-        12507, 17)
+        [(F, 9000); (T, 35190)], 17)
 Proof
   CONV_TAC cv_eval
 QED
@@ -153,7 +155,7 @@ Theorem authorization_max_nonce_decodes_but_skips:
       0x5e88df911951970847c3366142b3643c5d88610abb48948fbe305ad4c9622e4fn
       0x67f0ffe4dd9e1c4f4ff7b28d47655e7dc30d6399d3cee8a6913a430689e90462n) =
   SOME (auth_tx_authority, 2 ** 64 - 1, [],
-        <| addresses := fEMPTY; storageKeys := fEMPTY |>, 7, 17)
+        <| addresses := fEMPTY; storageKeys := fEMPTY |>, [], 17)
 Proof
   CONV_TAC cv_eval
 QED
