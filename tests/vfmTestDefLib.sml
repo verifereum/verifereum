@@ -177,11 +177,19 @@ structure vfmTestDefLib :> vfmTestDefLib = struct
   val accessListDecoder : access_list decoder = array accessListEntryDecoder
 
   val authorizationEntryDecoder : authorization_entry decoder =
-    JSONDecode.map (fn ((c,a,n,si),sv) => {chainId=c, address=a, nonce=n, signer=si, s=sv})
-      (tuple2 (tuple4 (field "chainId" string,
+    JSONDecode.map (fn ((chainId, address, nonce), signer, r, s) => let
+      (* Fixtures can retain the original signer after zeroing a scalar. *)
+      val signer =
+        if Arbnum.fromHexString r = Arbnum.zero orelse
+           Arbnum.fromHexString s = Arbnum.zero then "0" else signer
+    in
+      {chainId=chainId, address=address, nonce=nonce, signer=signer, s=s}
+    end)
+      (tuple4 (tuple3 (field "chainId" string,
                        field "address" string,
-                       field "nonce" string,
-                       orElse (field "signer" string, succeed "0")),
+                       field "nonce" string),
+               orElse (field "signer" string, succeed "0"),
+               field "r" string,
                field "s" string))
 
   val authorizationListDecoder : authorization_list decoder =
