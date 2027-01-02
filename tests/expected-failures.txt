@@ -8,5 +8,3 @@
 # main do not run here; their `fork_Amsterdam` counterparts below cover the
 # same cases. The list is the Amsterdam work still to be done: as an EIP
 # lands, its cases come out.
-tests/amsterdam/eip2780_reduce_intrinsic_tx_gas/test_warmth_invariants.py::test_top_frame_charges_delegation_is_authority[fork_Amsterdam-blockchain_test_from_state_test-invalid_reason_signature-non-zero_value]
-tests/amsterdam/eip2780_reduce_intrinsic_tx_gas/test_warmth_invariants.py::test_top_frame_charges_delegation_is_authority[fork_Amsterdam-blockchain_test_from_state_test-invalid_reason_signature-zero_value]
